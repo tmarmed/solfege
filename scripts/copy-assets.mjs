@@ -1,0 +1,17 @@
+// Copie dans public/ les fichiers lourds fournis par npm (non versionnés dans git) :
+// le moteur ONNX Runtime (WebAssembly) et le modèle de séparation Demucs.
+import fs from 'node:fs';
+import path from 'node:path';
+
+const root = path.dirname(path.dirname(new URL(import.meta.url).pathname));
+const copy = (from, to) => {
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  if (fs.existsSync(to) && fs.statSync(to).size === fs.statSync(from).size) return;
+  fs.copyFileSync(from, to);
+  console.log('copié', path.relative(root, to));
+};
+const ortDist = path.join(root, 'node_modules/onnxruntime-web/dist');
+for (const f of fs.readdirSync(ortDist)) {
+  if (/^ort-wasm-simd-threaded.*\.(mjs|wasm)$/.test(f)) copy(path.join(ortDist, f), path.join(root, 'public/ort', f));
+}
+copy(path.join(root, 'node_modules/demucs/htdemucs.onnx'), path.join(root, 'public/models/htdemucs.onnx'));

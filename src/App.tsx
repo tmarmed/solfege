@@ -1,0 +1,192 @@
+// Coque de l'application : connexion, en-tête et les deux onglets.
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { googleConfigure, isDemoMode, restoreSession, signIn, signOut, wasSignedIn } from './auth';
+import { createStorage } from './storage';
+import type { UserInfo } from './types';
+import { Connexion } from './ui/Connexion';
+import { Historique } from './ui/Historique';
+import { Nouveau } from './ui/Nouveau';
+
+type Onglet = 'nouveau' | 'historique';
+type Phase = 'chargement' | 'connexion' | 'pret';
+
+const DEMO = isDemoMode();
+
+function messageDe(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+function Logo() {
+  return (
+    <span className="logo" aria-hidden="true">
+      <svg viewBox="0 0 64 64" width="22" height="22">
+        <path
+          d="M26 44.5a6.5 6.5 0 1 1-3-5.48V18.5a2 2 0 0 1 1.5-1.94l18-4.5A2 2 0 0 1 45 14v24.5a6.5 6.5 0 1 1-3-5.48V22.06l-16 4V44.5z"
+          fill="#fff"
+        />
+      </svg>
+    </span>
+  );
+}
+
+export default function App() {
+  const [phase, setPhase] = useState<Phase>(DEMO ? 'pret' : wasSignedIn() ? 'chargement' : 'connexion');
+  const [utilisateur, setUtilisateur] = useState<UserInfo | null>(null);
+  const [connexionEnCours, setConnexionEnCours] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [onglet, setOnglet] = useState<Onglet>('nouveau');
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  // Au chargement : on tente de retrouver la session Google précédente, sans écran de consentement.
+  useEffect(() => {
+    if (DEMO) return;
+    let annule = false;
+    void restoreSession().then((profil) => {
+      if (annule) return;
+      if (profil) {
+        setUtilisateur(profil);
+        setPhase('pret');
+      } else {
+        setPhase((p) => (p === 'chargement' ? 'connexion' : p));
+      }
+    });
+    return () => {
+      annule = true;
+    };
+  }, []);
+
+  const storage = useMemo(() => (phase === 'pret' ? createStorage(DEMO ? 'demo' : 'google') : null), [phase]);
+  const refresh = useCallback(() => setRefreshKey((k) => k + 1), []);
+
+  const connecter = async () => {
+    setConnexionEnCours(true);
+    setErreur(null);
+    try {
+      setUtilisateur(await signIn());
+      setPhase('pret');
+    } catch (e) {
+      setErreur(messageDe(e));
+    } finally {
+      setConnexionEnCours(false);
+    }
+  };
+
+  const allerEnDemo = () => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('demo', '');
+    window.location.assign(url.toString().replace('demo=', 'demo'));
+  };
+
+  const quitterDemo = () => {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('demo');
+    window.location.assign(url.toString());
+  };
+
+  const deconnecter = () => {
+    signOut();
+    setUtilisateur(null);
+    setPhase('connexion');
+    setOnglet('nouveau');
+  };
+
+  if (phase === 'chargement') {
+    return (
+      <div className="connexion">
+        <p className="discret centre">
+          <span className="roue" aria-hidden="true" /> Connexion à Google…
+        </p>
+      </div>
+    );
+  }
+
+  if (phase === 'connexion' || !storage) {
+    return <Connexion enCours={connexionEnCours} erreur={erreur} onConnexion={() => void connecter()} onDemo={allerEnDemo} />;
+  }
+
+  return (
+    <div className="app">
+      <header className="entete">
+        <div className="entete-contenu">
+          <div className="marque">
+            <Logo />
+            <span className="marque-nom">Solfège</span>
+            {DEMO && <span className="badge-demo">Mode démo</span>}
+          </div>
+
+          <nav className="onglets" role="tablist" aria-label="Navigation principale">
+            <button
+              type="button"
+              role="tab"
+              id="onglet-nouveau"
+              aria-selected={onglet === 'nouveau'}
+              aria-controls="panneau-nouveau"
+              className="onglet"
+              onClick={() => setOnglet('nouveau')}
+            >
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                <path fill="currentColor" d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />
+              </svg>
+              Nouveau
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="onglet-historique"
+              aria-selected={onglet === 'historique'}
+              aria-controls="panneau-historique"
+              className="onglet"
+              onClick={() => setOnglet('historique')}
+            >
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                <path fill="currentColor" d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6a7 7 0 1 1 2.05 4.95l-1.42 1.42A9 9 0 1 0 13 3zm-1 5v5l4.25 2.52.77-1.28-3.52-2.09V8H12z" />
+              </svg>
+              Historique
+            </button>
+          </nav>
+
+          <div className="compte">
+            {utilisateur && (
+              <>
+                {utilisateur.photo ? (
+                  <img className="avatar" src={utilisateur.photo} alt="" referrerPolicy="no-referrer" />
+                ) : (
+                  <span className="avatar avatar-lettre" aria-hidden="true">
+                    {utilisateur.nom.charAt(0).toUpperCase()}
+                  </span>
+                )}
+                <span className="compte-nom" title={utilisateur.email}>
+                  {utilisateur.nom}
+                </span>
+                <button type="button" className="lien" onClick={deconnecter}>
+                  Se déconnecter
+                </button>
+              </>
+            )}
+            {DEMO && googleConfigure() && (
+              <button type="button" className="lien" onClick={quitterDemo}>
+                Quitter la démo
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <main className="contenu">
+        {DEMO && (
+          <p className="message message-info">
+            Mode démo : rien n’est envoyé à Google, l’historique et les fichiers restent dans ce navigateur.
+          </p>
+        )}
+        {/* « Nouveau » reste monté quand on change d'onglet : une analyse longue peut y être en cours. */}
+        <div role="tabpanel" id="panneau-nouveau" aria-labelledby="onglet-nouveau" hidden={onglet !== 'nouveau'}>
+          <Nouveau storage={storage} onSongChanged={refresh} />
+        </div>
+        <div role="tabpanel" id="panneau-historique" aria-labelledby="onglet-historique" hidden={onglet !== 'historique'}>
+          <Historique storage={storage} refreshKey={refreshKey} actif={onglet === 'historique'} />
+        </div>
+      </main>
+    </div>
+  );
+}
