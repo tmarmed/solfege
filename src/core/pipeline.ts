@@ -6,8 +6,8 @@ import { resample, rms, toMono } from './dsp';
 import { transcribeDrums } from './drums';
 import { detectKey } from './key';
 import type { OrtModule, OrtSession, Progress } from './ort';
-import { addNoteOnsets, detectMeter, detectSubdivision, estimateTempo, makeTimeToBeat, onsetEnvelope, smoothBeats, trackBeats } from './rhythm';
-import type { MeterInfo } from './rhythm';
+import { accentAt, addNoteOnsets, detectMeter, detectSubdivision, estimateTempo, makeBeatToTime, makeTimeToBeat, onsetEnvelope, smoothBeats, trackBeats } from './rhythm';
+import type { MeterInfo, MeterNote } from './rhythm';
 import { chooseGrid, FAMILY_LABEL, monophonic, quantizeNotes, splitHands, toStaffEvents, unitsPerBeat } from './score';
 import type { Family, PartScore, QNote, Score, ScoreLayout } from './score';
 import { DEMUCS_SR, separate } from './separation';
@@ -42,6 +42,8 @@ export interface RawAnalysis {
   /** Instants des temps (s). */
   beats: number[];
   stemEnergy?: Record<string, number>;
+  /** Ressemblance du rythme à lui-même décalé d'un demi-temps / d'un tiers de temps. */
+  tatum?: { half: number; third: number; quarter: number };
 }
 
 export interface ScoreOptions {
@@ -197,8 +199,22 @@ export async function analyzeAudio(
   if (drumNotes.length) env = addNoteOnsets(env, drumNotes, 1.5);
   const tempo = estimateTempo(env)[0].bpm;
   const beats = smoothBeats(trackBeats(env, tempo));
+  const tatum = tatumEvidence(env, beats);
   onProgress(1, 'Analyse terminée');
-  return { durationSeconds, separated, tracks, beats, stemEnergy };
+  return { durationSeconds, separated, tracks, beats, stemEnergy, tatum };
+}
+
+function tatumEvidence(env: Float32Array, beats: number[]): { half: number; third: number; quarter: number } {
+  if (beats.length < 4) return { half: 0, third: 0, quarter: 0 };
+  const fps = 22050 / 256;
+  const period = medianInterval(beats) * fps;
+  const ac = (lag: number) => {
+    const l0 = Math.floor(lag), f = lag - l0;
+    let a = 0, b = 0, e = 0;
+    for (let i = l0 + 1; i < env.length; i++) { a += env[i] * env[i - l0]; b += env[i] * env[i - l0 - 1]; e += env[i] * env[i]; }
+    return e ? (a * (1 - f) + b * f) / e : 0;
+  };
+  return { half: ac(period / 2), third: (ac(period / 3) + ac((2 * period) / 3)) / 2, quarter: ac(period / 4) };
 }
 
 export function isMultiInstrument(e: Record<string, number>): boolean {
@@ -210,7 +226,7 @@ export function guessFamily(notes: RawNote[]): 'piano' | 'guitare' {
   if (!notes.length) return 'piano';
   let below = 0, above = 0, maxPoly = 0;
   const sorted = [...notes].sort((a, b) => a.start - b.start);
-  for (const n of notes) { if (n.pitch < 40) below++; if (n.pitch > 88) above++; }
+  for (const n of notes) { if (n.pitch < 40) below++; if (n.pitch > 84) above++; }
   const active: RawNote[] = [];
   for (const n of sorted) {
     for (let i = active.length - 1; i >= 0; i--) if (active[i].end <= n.start + 0.03) active.splice(i, 1);
@@ -218,15 +234,26 @@ export function guessFamily(notes: RawNote[]): 'piano' | 'guitare' {
     if (active.length > maxPoly) maxPoly = active.length;
   }
   const outOfRange = (below + above) / notes.length;
-  if (outOfRange > 0.02 || maxPoly > 6) return 'piano';
-  return 'guitare';
+  if (outOfRange > 0.02 || below + above >= 2 || maxPoly > 6) return 'piano';
+  // Registre : la guitare sonne grave (centre vers sol 3), le piano se joue plus haut.
+  const ps = notes.map((n) => n.pitch).sort((a, b) => a - b);
+  return ps[Math.floor(ps.length / 2)] < 63 ? 'guitare' : 'piano';
 }
 
 interface Regrid { beats: number[]; subdivision: 2 | 3 }
 
 /** Positions des attaques dans les temps, pour décider binaire / ternaire. */
-function subdivisionOf(beats: number[], notes: RawNote[]): 2 | 3 {
+function subdivisionOf(beats: number[], notes: RawNote[], tatum?: RawAnalysis['tatum']): 2 | 3 {
+  // Le son d'abord : le rythme se ressemble-t-il à un demi-temps ou à un tiers de temps d'écart ?
+  if (tatum && Math.max(tatum.half, tatum.third, tatum.quarter) > 0.05) {
+    return tatum.third > 1.15 * Math.max(tatum.half, tatum.quarter) ? 3 : 2;
+  }
   const t2b = makeTimeToBeat(beats);
+  if ((globalThis as { SOLFEGE_DEBUG?: boolean }).SOLFEGE_DEBUG) {
+    const h = new Array(12).fill(0);
+    for (const n of notes) { const f = t2b(n.start); h[Math.round((f - Math.floor(f)) * 12) % 12] += 1; }
+    console.log('   positions dans le temps (12e)', h.join(' '));
+  }
   return detectSubdivision(notes.map((n) => t2b(n.start)), notes.map((n) => 0.3 + n.amplitude));
 }
 
@@ -240,21 +267,38 @@ export function buildScore(raw: RawAnalysis, options: ScoreOptions): Score {
   const pitchedTracks = raw.tracks.filter((t) => t.source !== 'drums');
   const allPitched = pitchedTracks.flatMap((t) => t.notes);
   const allNotes = raw.tracks.flatMap((t) => t.notes);
+  if (!allNotes.length) throw new Error('Aucune note n’a été reconnue dans ce morceau.');
   const key = detectKey(allPitched);
 
   let beats = raw.beats.length >= 4 ? raw.beats : [0, 0.5, 1, 1.5];
   const rhythmNotes = allPitched.length ? allPitched : allNotes;
-  let grid: Regrid = { beats, subdivision: subdivisionOf(beats, rhythmNotes) };
+  // La battue suivie peut être décalée d'un demi-temps (contretemps) : on la recale sur les
+  // notes accentuées (basses, notes longues).
+  {
+    const mn = meterNotes(beats, rhythmNotes);
+    if (accentAt(mn, 0.5, 1) > 1.5 * accentAt(mn, 0, 1)) {
+      const b2t = makeBeatToTime(beats);
+      beats = beats.map((_, i) => b2t(i - 0.5)).concat(b2t(beats.length - 0.5));
+    }
+  }
+  let grid: Regrid = { beats, subdivision: subdivisionOf(beats, rhythmNotes, raw.tatum) };
   let meter = meterFor(grid, rhythmNotes, options.beatsPerMeasure);
   let bpm = 60 / medianInterval(grid.beats);
-  // Battue trop rapide en 3 temps : c'est une mesure composée (6/8…) dont on a suivi les croches.
-  if (grid.subdivision === 2 && meter.beatsPerMeasure === 3 && bpm > 150 && !options.beatsPerMeasure) {
-    const nb: number[] = [];
-    for (let i = meter.downbeat; i < grid.beats.length; i += 3) nb.push(grid.beats[i]);
-    if (nb.length >= 4) {
-      // on prolonge vers le début
-      const per = nb[1] - nb[0];
-      while (nb[0] - per > -per) { nb.unshift(nb[0] - per); if (nb[0] < 0) break; }
+  if (grid.subdivision === 2 && meter.beatsPerMeasure === 3 && !options.beatsPerMeasure) {
+    const mn = meterNotes(grid.beats, rhythmNotes);
+    const d = meter.downbeat;
+    const b2t = makeBeatToTime(grid.beats);
+    let nb: number[] | null = null;
+    if (bpm > 150) {
+      // Battue rapide à 3 temps : mesure composée dont on a suivi les croches (1 temps = 3 croches).
+      nb = [];
+      for (let i = d - 3 * Math.ceil(d / 3); i < grid.beats.length + 3; i += 3) nb.push(b2t(i));
+    } else if (accentAt(mn, d + 1.5, 3) > 1.2 * Math.max(accentAt(mn, d + 1, 3), accentAt(mn, d + 2, 3))) {
+      // 6 croches par mesure accentuées 1 et 4 : c'est du 6/8 (deux temps de noire pointée), pas du 3/4.
+      nb = [];
+      for (let x = d - 3 * Math.ceil(d / 3); x < grid.beats.length + 1.5; x += 1.5) nb.push(b2t(x));
+    }
+    if (nb && nb.length >= 4) {
       grid = { beats: nb, subdivision: 3 };
       meter = meterFor(grid, rhythmNotes, undefined);
       bpm = 60 / medianInterval(nb);
@@ -322,11 +366,15 @@ export function buildScore(raw: RawAnalysis, options: ScoreOptions): Score {
   return { layout, parts };
 }
 
+function meterNotes(beats: number[], notes: RawNote[]): MeterNote[] {
+  const t2b = makeTimeToBeat(beats);
+  const per = medianInterval(beats);
+  return notes.map((n) => ({ beat: t2b(n.start), durBeats: (n.end - n.start) / per, pitch: n.pitch, amplitude: n.amplitude }));
+}
+
 function meterFor(grid: Regrid, notes: RawNote[], forced?: number): MeterInfo {
-  const t2b = makeTimeToBeat(grid.beats);
-  const per = medianInterval(grid.beats);
   return detectMeter(
-    notes.map((n) => ({ beat: t2b(n.start), durBeats: (n.end - n.start) / per, pitch: n.pitch, amplitude: n.amplitude })),
+    meterNotes(grid.beats, notes),
     grid.beats.length + 8,
     grid.subdivision,
     { beatsPerMeasure: forced },

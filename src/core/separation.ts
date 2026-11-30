@@ -50,6 +50,12 @@ export async function separate(
     (step: number, total: number) => onProgress?.(total ? step / total : 0),
     0.25,
   );
+  // Une piste vide peut ressortir avec des valeurs invalides (NaN) : on les remet à zéro.
+  for (const k of ['drums', 'bass', 'other', 'vocals']) {
+    for (const ch of out[k].channelData as Float32Array[]) {
+      for (let i = 0; i < ch.length; i++) if (!Number.isFinite(ch[i])) ch[i] = 0;
+    }
+  }
   return {
     drums: out.drums.channelData,
     bass: out.bass.channelData,

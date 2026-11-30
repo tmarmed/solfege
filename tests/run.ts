@@ -18,6 +18,7 @@ const args = process.argv.slice(2);
 const modeIdx = args.indexOf('--mode');
 const mode = (modeIdx >= 0 ? args[modeIdx + 1] : 'auto') as SeparationMode;
 const fresh = args.includes('--fresh');
+if (args.includes('--debug')) (globalThis as { SOLFEGE_DEBUG?: boolean }).SOLFEGE_DEBUG = true;
 const names = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--mode');
 const all: string[] = names.length ? names : JSON.parse(fs.readFileSync(path.join(corpus, 'index.json'), 'utf8'));
 
@@ -68,6 +69,7 @@ for (const name of all) {
     fs.writeFileSync(cache, JSON.stringify(raw));
   }
   const secs = (Date.now() - t0) / 1000;
+  if (raw.tatum && args.includes('--debug')) console.log('   tatum', JSON.stringify(raw.tatum));
   const score = buildScore(raw, { title: gt.titre, instrument: 'auto' });
   fs.writeFileSync(path.join(outDir, `${name}.musicxml`), toMusicXml(score));
   fs.writeFileSync(path.join(outDir, `${name}.mid`), toMidi(score));
@@ -86,11 +88,17 @@ for (const name of all) {
     if (r.f > bestQ.f) { bestQ = r; bestShift = s; }
   }
   const L = score.layout;
+  const firstQ = Math.min(...score.parts.flatMap((p) => p.notes.map((n) => n.start)));
+  const toBar = (((L.firstMeasureUnits - firstQ) % L.unitsPerMeasure) + L.unitsPerMeasure) % L.unitsPerMeasure;
+  const gtFirst = Math.min(...gt.instruments.flatMap((i: { notes: GtNote[] }) => i.notes.map((n) => n.debut_temps)));
+  const [gn, gd] = gt.mesure.split('/').map(Number);
+  const gtBar = (gn * 16) / gd;
+  const gtToBar = ((((gt.anacrouse_temps - gtFirst) * 4) % gtBar) + gtBar) % gtBar;
   const quarterBpm = L.unitsPerBeat === 6 ? L.bpm * 1.5 : L.bpm;
   const fams = score.parts.map((p) => p.family).join('+');
   rows.push(
     `${name.padEnd(30)} notes F=${pct(rawF.f)} (P${pct(rawF.p)} R${pct(rawF.r)})  partition F=${pct(bestQ.f)} (P${pct(bestQ.p)} R${pct(bestQ.r)}) déc=${bestShift}` +
-      `  | tempo ${quarterBpm.toFixed(0)} (réf ${gt.bpm})  mesure ${L.meter.label} (réf ${gt.mesure})  ton ${L.key.english} (réf ${gt.tonalite})  levée ${L.unitsPerMeasure - L.firstMeasureUnits}` +
+      `  | tempo ${quarterBpm.toFixed(0)} (réf ${gt.bpm})  mesure ${L.meter.label} (réf ${gt.mesure})  ton ${L.key.english} (réf ${gt.tonalite})  1re barre dans ${toBar} (réf ${gtToBar})` +
       `  | ${raw.separated ? 'séparé' : 'solo'} ${fams} ${raw.stemEnergy ? Object.entries(raw.stemEnergy).map(([k, v]) => k[0] + pct(v)).join(' ') : ''} ${secs.toFixed(0)}s`,
   );
   console.log(rows[rows.length - 1]);
