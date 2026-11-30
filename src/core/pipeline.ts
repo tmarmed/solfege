@@ -49,6 +49,8 @@ export interface ScoreOptions {
   instrument: InstrumentChoice;
   /** Forcer la mesure (temps par mesure), sinon détection. */
   beatsPerMeasure?: number;
+  /** Décalage manuel du premier temps, en temps (0 = détection). */
+  downbeatShift?: number;
 }
 
 const yieldToUi = () => new Promise<void>((r) => setTimeout(r, 0));
@@ -258,6 +260,7 @@ export function buildScore(raw: RawAnalysis, options: ScoreOptions): Score {
       bpm = 60 / medianInterval(nb);
     }
   }
+  if (options.downbeatShift) meter = { ...meter, downbeat: (((meter.downbeat + options.downbeatShift) % meter.beatsPerMeasure) + meter.beatsPerMeasure) % meter.beatsPerMeasure };
   beats = grid.beats;
   const timeToBeat = makeTimeToBeat(beats);
   const upb = unitsPerBeat(meter);
