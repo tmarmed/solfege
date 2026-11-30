@@ -8,7 +8,7 @@ import { detectKey } from './key';
 import type { OrtModule, OrtSession, Progress } from './ort';
 import { accentAt, addNoteOnsets, detectMeter, detectSubdivision, estimateTempo, makeBeatToTime, makeTimeToBeat, onsetEnvelope, smoothBeats, trackBeats } from './rhythm';
 import type { MeterInfo, MeterNote } from './rhythm';
-import { chooseGrid, FAMILY_LABEL, monophonic, quantizeNotes, splitHands, toStaffEvents, unitsPerBeat } from './score';
+import { chooseGrid, FAMILY_LABEL, monophonic, quantizeNotes, splitHands, toStaffEvents, toTablature, unitsPerBeat } from './score';
 import type { Family, PartScore, QNote, Score, ScoreLayout } from './score';
 import { DEMUCS_SR, separate } from './separation';
 import type { Stems } from './separation';
@@ -53,6 +53,8 @@ export interface ScoreOptions {
   beatsPerMeasure?: number;
   /** Décalage manuel du premier temps, en temps (0 = détection). */
   downbeatShift?: number;
+  /** Guitare : ajouter une portée de tablature sous la portée (oui par défaut). */
+  tablature?: boolean;
 }
 
 const yieldToUi = () => new Promise<void>((r) => setTimeout(r, 0));
@@ -123,7 +125,8 @@ function isGhostOf(n: RawNote, base: RawNote): boolean {
 
 async function transcribe(models: Models, audio22k: Float32Array, opts: NoteOptions, onProgress?: Progress): Promise<RawNote[]> {
   const act = await runBasicPitch(models.ort, models.basicPitch, audio22k, onProgress);
-  const notes = activationsToNotes(act, { ...opts, onsetThresh: opts.onsetThresh === 0.5 ? TUNE.onsetThresh : opts.onsetThresh, frameThresh: opts.frameThresh === 0.3 ? TUNE.frameThresh : opts.frameThresh, minNoteLen: opts.minNoteLen === 8 ? TUNE.minNoteLen : opts.minNoteLen });
+  // melodiaTrick désactivé : ces notes « sans attaque » sont presque toutes fausses (et le calcul est long).
+  const notes = activationsToNotes(act, { melodiaTrick: false, ...opts, onsetThresh: opts.onsetThresh === 0.5 ? TUNE.onsetThresh : opts.onsetThresh, frameThresh: opts.frameThresh === 0.3 ? TUNE.frameThresh : opts.frameThresh, minNoteLen: opts.minNoteLen === 8 ? TUNE.minNoteLen : opts.minNoteLen });
   return (globalThis as { SOLFEGE_NO_FILTER?: boolean }).SOLFEGE_NO_FILTER ? notes : ghostFilter(notes);
 }
 
@@ -355,7 +358,7 @@ export function buildScore(raw: RawAnalysis, options: ScoreOptions): Score {
   const nMeasures = Math.max(1, 1 + Math.ceil(Math.max(0, end - firstMeasureUnits) / unitsPerMeasure));
   const totalUnits = firstMeasureUnits + (nMeasures - 1) * unitsPerMeasure;
 
-  for (const p of parts) p.staves = stavesFor(p, totalUnits, upb, unitsPerMeasure, firstMeasureUnits);
+  for (const p of parts) p.staves = stavesFor(p, totalUnits, upb, unitsPerMeasure, firstMeasureUnits, options.tablature !== false);
 
   const layout: ScoreLayout = {
     unitsPerBeat: upb,
@@ -392,14 +395,17 @@ function meterFor(grid: Regrid, notes: RawNote[], forced?: number): MeterInfo {
   );
 }
 
-function stavesFor(p: PartScore, totalUnits: number, upb: number, measureUnits: number, firstMeasureUnits: number): PartScore['staves'] {
+function stavesFor(p: PartScore, totalUnits: number, upb: number, measureUnits: number, firstMeasureUnits: number, tablature: boolean): PartScore['staves'] {
   const ev = (n: QNote[]) => toStaffEvents(n, totalUnits, upb, { measureUnits, firstMeasureUnits, percussive: p.family === 'batterie' });
   switch (p.family) {
     case 'piano': {
       const { right, left } = splitHands(p.notes);
       return [{ clef: 'G', events: ev(right) }, { clef: 'F', events: ev(left) }];
     }
-    case 'guitare': return [{ clef: 'G8vb', events: ev(p.notes) }];
+    case 'guitare': {
+      const events = ev(p.notes);
+      return tablature ? [{ clef: 'G8vb', events }, { clef: 'TAB', events: toTablature(events) }] : [{ clef: 'G8vb', events }];
+    }
     case 'basse': return [{ clef: 'F8vb', events: ev(p.notes) }];
     case 'batterie': return [{ clef: 'percussion', events: ev(p.notes) }];
     default: return [{ clef: 'G', events: ev(p.notes) }];

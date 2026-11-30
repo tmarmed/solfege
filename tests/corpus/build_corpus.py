@@ -366,11 +366,187 @@ PIECES = [("01_piano_melodie", p01), ("02_piano_deux_mains", p02), ("03_guitare_
           ("09_groupe_complet", p09), ("10_orchestre", p10)]
 
 
+# --------------------------------------------------------------------------- conditions réalistes (11-15)
+def from_corpus_segments(path, segments):
+    """Comme from_corpus, mais par tranches [début, fin) en noires mises bout à bout (reprises)."""
+    from music21 import corpus
+    score = corpus.parse(path)
+    out, total = [], sum(b - a for a, b in segments)
+    for part in score.parts:
+        flat = []
+        for el in part.stripTies().flatten().notes:
+            if el.duration.isGrace or el.duration.quarterLength == 0:
+                continue
+            for p in el.pitches:
+                flat.append((float(el.offset), float(el.duration.quarterLength), p.midi))
+        notes, t = [], 0.0
+        for a, b in segments:
+            for off, d, p in flat:
+                if a - 1e-6 <= off < b - 1e-6:
+                    notes.append({"p": p, "b": t + off - a, "d": min(d, b - off), "v": 80})
+            t += b - a
+        out.append(notes)
+    return out, total
+
+
+def tempo_map(points, step=1 / 48):
+    """points = [(temps, bpm), ...] interpolés linéairement -> fonction temps (noires) -> secondes."""
+    grid = np.arange(0.0, points[-1][0] + 8 + step, step)
+    bpm = np.interp(grid, [p[0] for p in points], [p[1] for p in points])
+    secs = np.concatenate([[0.0], np.cumsum(60.0 / bpm[:-1] * step)])
+    return lambda b: float(np.interp(b, grid, secs))
+
+
+def p11():
+    piece = p02()
+    total = 48.0
+    tmap = tempo_map([(0, 96), (24, 108), (40, 107), (48, 84)])
+    ins = piece["instruments"][0]
+    ins["artic"] = 0.95
+    ins["cc"] = []
+    for hb in np.arange(0.0, total, 2.0):  # pédale forte changée à chaque demi-mesure
+        ins["cc"] += [(64, 127, tmap(hb) + 0.04), (64, 0, tmap(hb + 2.0) - 0.03)]
+    piece.update(
+        titre="Mozart, Sonate K. 545, 1er mouvement (mes. 1-12) — piano, jeu humain (rubato, pédale)",
+        niveau=11, bpm=round(total * 60.0 / tmap(total), 1), tempo_variable=True, tmap=tmap,
+        jitter_ms=15, vel_var=6,
+        vel_shape=lambda b: 9.0 * np.sin(np.pi * (b % 16) / 16) - 4.0 + (3.0 if b % 4 == 0 else 0.0),
+        conditions="tempo variable (96 → 108 → 84 à la noire), décalages ±15 ms, pédale forte (CC64) par demi-mesure",
+        source="corpus music21 mozart/k545/movement1_exposition (trille mes. 4 non réalisé)")
+    return piece
+
+
+def p12():
+    spec = ("C4:.5 D4:.5 | E4:1 G4:1 G4:1.5 A4:.5 | G4:1 E4:1 C4:1.5 D4:.5 | E4:1 E4:1 D4:1 C4:1 | D4:3 C4:.5 D4:.5 | "
+            "E4:1 G4:1 G4:1.5 A4:.5 | G4:1 E4:1 C4:1.5 D4:.5 | E4:1 E4:1 D4:1 D4:1 | C4:3 r:1 | "
+            "F4:2 F4:2 | A4:1 A4:2 A4:1 | G4:1 G4:1 E4:1 C4:1 | D4:3 C4:.5 D4:.5 | "
+            "E4:1 G4:1 G4:1.5 A4:.5 | G4:1 E4:1 C4:1.5 D4:.5 | E4:1 E4:1 D4:1 D4:1 | C4:3")
+    mel, _ = melody(spec, vel=104, transpose=7)  # joué en sol majeur
+    bars = ["G", "G", "G", "D", "G", "G", "G D7", "G", "C", "C", "G", "D", "G", "G", "G D7", "G"]
+    chords = expand_chords(bars, 4)
+    rng = random.Random(12)
+    notes = list(mel)
+    by_beat = {round(n["b"], 3): n for n in mel}
+    for bar in range(16):
+        b0 = 1.0 + 4 * bar
+        last = bar == 15
+        for k, down in ((0, True),) if last else ((0, True), (1.5, False), (2, True), (3.5, False)):
+            v = GUITAR[chords[4 * bar + int(k)]]
+            tones = v if down else v[-3:][::-1]  # aller : grave → aigu ; retour : 3 cordes aiguës, aigu → grave
+            spread = rng.uniform(0.025, 0.040) * (1.0 if down else 0.6)
+            for i, p in enumerate(tones):
+                notes.append({"p": p, "b": b0 + k, "d": 3.0 if last else (1.5 if down else 0.5),
+                              "v": (70 if down else 54) - 2 * abs(i - 1), "off": spread * i / (len(tones) - 1)})
+            m = by_beat.get(round(b0 + k, 3))
+            if m is not None and down:
+                m["off"] = spread + 0.006  # la note de mélodie est la dernière corde grattée
+    return dict(titre="Oh! Susanna (Stephen Foster, 1848) — guitare folk : accords grattés et mélodie",
+                niveau=12, bpm=100, mesure="4/4", tonalite="G major", anacrouse=1, jitter_ms=10, vel_var=6,
+                conditions="accords grattés en aller-retour : notes d'un même accord étalées sur 15 à 40 ms (même debut_temps)",
+                source="mélodie et arrangement codés à la main",
+                instruments=[inst("Guitare folk", "guitare", 25, notes, artic=1.0)])
+
+
+def p13():
+    # reprises réalisées à la main : intro, A, A, B, B, puis la suite sans reprise
+    segs = [(0, 47), (23, 47), (47, 95), (47, 95), (95, 216)]
+    parts, _ = from_corpus_segments("chopin/mazurka06-2", segs)
+    notes = merge_staves(parts, [1, 2], [88, 70])
+    return dict(titre="Chopin, Mazurka op. 6 n° 2 en do dièse mineur (entière, avec reprises) — piano, pièce longue",
+                niveau=13, bpm=108, mesure="3/4", tonalite="C# minor", anacrouse=0, jitter_ms=10, vel_var=7,
+                vel_shape=lambda b: 7.0 * np.sin(np.pi * (b % 24) / 24) - 3.0,
+                conditions="pièce longue (test de performance)",
+                source="corpus music21 chopin/mazurka06-2 (ornements non réalisés, tempo constant)",
+                instruments=[inst("Piano", "piano", 0, notes, artic=0.93)])
+
+
+def p14():
+    piece = p06()
+    piece.update(
+        titre="Scott Joplin, Maple Leaf Rag (début) — piano, mauvaises conditions d'enregistrement",
+        niveau=14, seed_name="06_piano_ragtime", la_hz=round(440 * 2 ** (20 / 1200), 1), max_onset_ms=30,
+        conditions="mêmes notes que 06 ; soundfont TimGM6mb, forte réverbération, bruit rose à −35 dBFS, "
+                   "désaccord +20 cents (la ≈ 445 Hz), mono, aller-retour MP3 96 kbit/s",
+        fx=dict(soundfont="/usr/share/sounds/sf2/TimGM6mb.sf2", reverb=110, bend_cents=20,
+                synth=["-o", "synth.reverb.room-size=0.85", "-o", "synth.reverb.level=1.0", "-o", "synth.reverb.damp=0.1",
+                       "-o", "synth.reverb.width=1.0"],
+                noise_dbfs=-35, mono=True, mp3_kbps=96))
+    return piece
+
+
+TOM_HI, TOM_LO, CRASH = 50, 45, 49
+
+
+def p15():
+    verse = ("A4:1 A4:.5 A4:.5 A4:1 A4:.5 A4:.5 | A4:1 D4:1 F4:1 A4:1 | G4:1 G4:.5 G4:.5 G4:1 G4:.5 G4:.5 | "
+             "G4:1 C4:1 E4:1 G4:1 | A4:1 A4:.5 A4:.5 A4:1 A4:.5 A4:.5 | A4:1 B4:1 C5:1 D5:1 | C5:1 A4:1 G4:1 E4:1 | D4:2 D4:2 | ")
+    chorus = ("A4:2 A4:1.5 A4:.5 | A4:1 D4:1 F4:1 A4:1 | G4:2 G4:1.5 G4:.5 | G4:1 C4:1 E4:1 G4:1 | "
+              "A4:2 A4:1.5 A4:.5 | A4:1 B4:1 C5:1 D5:1 | C5:1 A4:1 G4:1 E4:1 | D4:2 D4:2")
+    voix, _ = melody(verse + chorus, start=8.0, vel=104)
+    sect = ["Dm", "Dm", "C", "C", "Dm", "Dm", "F C", "Dm"]
+    chords = expand_chords(["Dm", "Dm"] + sect + sect + ["Dm"], 4)
+    power = {"Dm": [50, 57, 62], "C": [48, 55, 60], "F": [41, 48, 53]}
+    keys = {"Dm": [57, 62, 65], "C": [55, 60, 64], "F": [57, 60, 65]}
+    low = {"Dm": 38, "C": 36, "F": 41}
+    gtr, pno, bass, drums = [], [], [], []
+    nbars = len(chords) // 4
+    for bar in range(nbars):
+        b0 = 4.0 * bar
+        c = chords[4 * bar:4 * bar + 4]
+        if bar in (0, 2, 10, nbars - 1):
+            drums.append({"p": CRASH, "b": b0, "d": 0.25, "v": 100})
+        if bar == nbars - 1:
+            gtr += [{"p": p, "b": b0, "d": 4.0, "v": 96} for p in power[c[0]]]
+            pno += [{"p": p, "b": b0, "d": 4.0, "v": 84} for p in keys[c[0]]]
+            bass.append({"p": low[c[0]], "b": b0, "d": 4.0, "v": 100})
+            drums += [{"p": KICK, "b": b0, "d": 0.25, "v": 110}]
+            break
+        for k in range(8):
+            ch = c[k // 2]
+            gtr += [{"p": p, "b": b0 + k / 2, "d": 0.5, "v": 96 if k % 2 == 0 else 82} for p in power[ch]]
+            bass.append({"p": low[ch], "b": b0 + k / 2, "d": 0.5, "v": 100 if k % 2 == 0 else 88})
+        if bar >= 2:  # le piano entre avec la voix
+            if c[2] != c[0]:
+                hits = [(0, 2.0), (2, 2.0)]
+            else:
+                hits = [(0, 1.5), (1.5, 1.5), (3, 1.0)]
+            for k, d in hits:
+                pno += [{"p": p, "b": b0 + k, "d": d, "v": 80} for p in keys[c[int(k)]]]
+        fill = bar in (1, 9, 17)
+        for k in range(4 if fill else 8):
+            drums.append({"p": HIHAT, "b": b0 + k / 2, "d": 0.25, "v": 84 if k % 2 == 0 else 62})
+        for k in (0, 1.5) if fill else (0, 1.5, 2):
+            drums.append({"p": KICK, "b": b0 + k, "d": 0.25, "v": 108})
+        drums.append({"p": SNARE, "b": b0 + 1, "d": 0.25, "v": 104})
+        if fill:  # roulement : caisse claire puis toms en doubles croches
+            for k, p in enumerate([SNARE] * 4 + [TOM_HI, TOM_HI, TOM_LO, TOM_LO]):
+                drums.append({"p": p, "b": b0 + 2 + k / 4, "d": 0.25, "v": 84 + 3 * k})
+        else:
+            drums.append({"p": SNARE, "b": b0 + 3, "d": 0.25, "v": 104})
+    return dict(titre="Drunken Sailor (chant de marins traditionnel, ré dorien) — groupe rock : voix, guitare saturée, piano, basse, batterie",
+                niveau=15, bpm=128, mesure="4/4", tonalite="D minor", anacrouse=0, jitter_ms=10, vel_var=6,
+                conditions="tempo rapide, batterie chargée (croches + roulements), guitare saturée en power chords, basse en croches",
+                source="mélodie et arrangement codés à la main (2 mesures d'introduction ; mode de ré : si bécarre)",
+                instruments=[inst("Voix (« Voice Oohs »)", "voix", VOICE_PROGRAM, voix, artic=0.92, volume=V15[0]),
+                             inst("Guitare saturée", "guitare", 30, gtr, artic=0.8, volume=V15[1]),
+                             inst("Piano", "piano", 0, pno, artic=0.85, volume=V15[2]),
+                             inst("Basse électrique", "basse", 33, bass, artic=0.85, volume=V15[3]),
+                             inst("Batterie", "batterie", 0, drums, percussion=True, volume=V15[4])])
+
+
+V15 = (100, 80, 100, 90, 110)  # volumes MIDI (CC7) : voix, guitare, piano, basse, batterie
+
+PIECES += [("11_piano_rubato", p11), ("12_guitare_accords", p12), ("13_piano_long", p13),
+           ("14_piano_lofi", p14), ("15_groupe_rock", p15)]
+
+
 # --------------------------------------------------------------------------- rendu
 def realize(name, piece):
     """Humanise, quantifie sur la grille de ticks MIDI et calcule debut_s / fin_s."""
-    rng = random.Random(zlib.crc32(name.encode()))
+    rng = random.Random(zlib.crc32(piece.get("seed_name", name).encode()))
     spb = 60.0 / piece["bpm"]
+    sec = piece.get("tmap") or (lambda b: b * spb)
+    shape = piece.get("vel_shape")
     tick = spb / PPQ
     jit = piece["jitter_ms"] / 1000.0
     for ins in piece["instruments"]:
@@ -381,12 +557,14 @@ def realize(name, piece):
             if g not in group_jit:  # les notes d'un même accord partagent l'essentiel du décalage
                 group_jit[g] = rng.uniform(-jit, jit)
             dj = group_jit[g] + (rng.uniform(-0.003, 0.003) if jit else 0.0)
-            s = max(0.0, n["b"] * spb + dj)
+            s = max(0.0, sec(n["b"]) + dj + n.get("off", 0.0))
             if ins["percussion"]:
                 e = s + 0.12
             else:
-                e = max(s + 0.05, (n["b"] + n["d"] * ins["artic"]) * spb + (rng.uniform(-jit, jit) if jit else 0.0))
+                e = max(s + 0.05, sec(n["b"] + n["d"] * ins["artic"]) + (rng.uniform(-jit, jit) if jit else 0.0))
             n["s"], n["e"] = round(s / tick) * tick, round(e / tick) * tick
+            if shape:
+                n["v"] += float(shape(n["b"]))
             if piece["vel_var"]:
                 n["v"] = int(min(120, max(30, round(n["v"] + rng.gauss(0, piece["vel_var"])))))
         last = {}
@@ -401,26 +579,41 @@ def write_midi(piece, path):
     pm = pretty_midi.PrettyMIDI(resolution=PPQ, initial_tempo=piece["bpm"])
     num, den = map(int, piece["mesure"].split("/"))
     pm.time_signature_changes.append(pretty_midi.TimeSignature(num, den, 0))
-    end = 0.0
+    end, fx = 0.0, piece.get("fx", {})
     for ins in piece["instruments"]:
         pi = pretty_midi.Instrument(program=ins["programme"], is_drum=ins["percussion"], name=ins["nom"].encode("ascii", "ignore").decode())
         pi.control_changes.append(pretty_midi.ControlChange(7, ins["volume"], 0))
-        pi.control_changes.append(pretty_midi.ControlChange(91, 30, 0))
+        pi.control_changes.append(pretty_midi.ControlChange(91, fx.get("reverb", 30), 0))
+        if fx.get("bend_cents"):  # désaccord global (étendue de pitch bend par défaut : ±2 demi-tons)
+            pi.pitch_bends.append(pretty_midi.PitchBend(int(round(8192 * fx["bend_cents"] / 200.0)), 0))
+        for num_cc, val, t in ins.get("cc", []):
+            pi.control_changes.append(pretty_midi.ControlChange(num_cc, val, t))
         for n in ins["notes"]:
             pi.notes.append(pretty_midi.Note(velocity=n["v"], pitch=n["p"], start=n["s"], end=n["e"]))
             end = max(end, n["e"])
         pm.instruments.append(pi)
     # événement muet tardif : fluidsynth continue le rendu pendant la résonance
-    pm.instruments[0].control_changes.append(pretty_midi.ControlChange(91, 30, end + TAIL_S + 0.5))
+    pm.instruments[0].control_changes.append(pretty_midi.ControlChange(91, fx.get("reverb", 30), end + TAIL_S + 0.5))
     pm.write(path)
     return end
 
 
-def render(mid, ogg, end):
+def pink_noise(n, seed):
+    spec = np.fft.rfft(np.random.default_rng(seed).standard_normal(n))
+    f = np.fft.rfftfreq(n, 1 / SR)
+    spec[1:] /= np.sqrt(f[1:])
+    spec[f < 20] = 0
+    x = np.fft.irfft(spec, n)
+    return x / np.sqrt((x ** 2).mean())
+
+
+def render(mid, ogg, end, fx=None):
+    fx = fx or {}
     with tempfile.TemporaryDirectory() as tmp:
         raw, norm = os.path.join(tmp, "raw.wav"), os.path.join(tmp, "norm.wav")
         subprocess.run(["fluidsynth", "-ni", "-q", "-F", raw, "-r", str(SR), "-g", "0.5",
-                        "-o", "synth.reverb.active=1", "-o", "synth.chorus.active=0", SOUNDFONT, mid],
+                        "-o", "synth.reverb.active=1", "-o", "synth.chorus.active=0"]
+                       + fx.get("synth", []) + [fx.get("soundfont", SOUNDFONT), mid],
                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         x, sr = sf.read(raw, dtype="float64", always_2d=True)
         assert sr == SR and x.shape[1] == 2
@@ -429,9 +622,23 @@ def render(mid, ogg, end):
         fade = int(0.4 * SR)
         x[-fade:] *= np.linspace(1, 0, fade)[:, None]
         x *= PEAK / np.abs(x).max()
+        if fx.get("mono"):
+            x = x.mean(axis=1, keepdims=True)
+            x *= PEAK / np.abs(x).max()
+        if "noise_dbfs" in fx:
+            x += 10 ** (fx["noise_dbfs"] / 20) * pink_noise(len(x), 14)[:, None]
+            x *= PEAK / np.abs(x).max()
         sf.write(norm, x, SR, subtype="PCM_16")
+        if "mp3_kbps" in fx:  # aller-retour MP3 (artefacts de compression), recalé sur la longueur d'origine
+            mp3, back = os.path.join(tmp, "a.mp3"), os.path.join(tmp, "back.wav")
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", norm, "-c:a", "libmp3lame",
+                            "-b:a", f"{fx['mp3_kbps']}k", mp3], check=True)
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", mp3, "-ar", str(SR), back], check=True)
+            y, _ = sf.read(back, dtype="float64", always_2d=True)
+            y = np.vstack([y, np.zeros((max(0, n - len(y)), y.shape[1]))])[:n]
+            sf.write(norm, y * min(1.0, PEAK / np.abs(y).max()), SR, subtype="PCM_16")
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", norm, "-c:a", "libvorbis", "-q:a", "5",
-                        "-ar", str(SR), "-ac", "2", "-map_metadata", "-1", "-bitexact", ogg], check=True)
+                        "-ar", str(SR), "-ac", str(x.shape[1]), "-map_metadata", "-1", "-bitexact", ogg], check=True)
     return n / SR
 
 
@@ -452,12 +659,13 @@ def build(name, fn):
     realize(name, piece)
     mid, ogg = os.path.join(HERE, name + ".mid"), os.path.join(HERE, name + ".ogg")
     end = write_midi(piece, mid)
-    dur = render(mid, ogg, end)
+    dur = render(mid, ogg, end, piece.get("fx"))
     truth = {"name": name, "titre": piece["titre"], "niveau": piece["niveau"], "bpm": piece["bpm"],
              "mesure": piece["mesure"], "tonalite": piece["tonalite"], "anacrouse_temps": piece["anacrouse"],
              "duree_s": round(dur, 3)}
-    if "pulsation" in piece:
-        truth["pulsation"] = piece["pulsation"]
+    for key in ("pulsation", "tempo_variable", "la_hz", "conditions", "max_onset_ms"):
+        if key in piece:
+            truth[key] = piece[key]
     truth["source"] = piece["source"]
     truth["instruments"] = []
     for ins in piece["instruments"]:
@@ -488,12 +696,12 @@ def check(name):
     mono = np.abs(x).max(axis=1)
     peak = mono.max()
     rms = float(np.sqrt((x.astype("float64") ** 2).mean()))
-    onset = int(np.argmax(mono > 0.02 * peak)) / SR
+    onset = int(np.argmax(mono > (0.25 if "la_hz" in t else 0.02) * peak)) / SR  # seuil relevé si bruit de fond
     first = min(n["debut_s"] for i in t["instruments"] for n in i["notes"])
     pm = pretty_midi.PrettyMIDI(os.path.join(HERE, name + ".mid"))
     nmid = sum(len(i.notes) for i in pm.instruments)
     njson = sum(len(i["notes"]) for i in t["instruments"])
-    ok = (20 <= len(x) / SR <= 47 and 0.7 < peak <= 1.0 and rms > 0.01 and abs(onset - first) < 0.02 and nmid == njson)
+    ok = (20 <= len(x) / SR <= (215 if "long" in name else 47) and 0.7 < peak <= 1.0 and rms > 0.01 and abs(onset - first) < t.get("max_onset_ms", 20) / 1000 and nmid == njson)
     print(f"{name}: {len(x) / SR:.2f} s  pic {20 * np.log10(peak):+.2f} dBFS  rms {20 * np.log10(rms):+.1f} dB  "
           f"1er son {onset * 1000:.1f} ms (1re note {first * 1000:.1f} ms)  bpm {t['bpm']} {t['mesure']} {t['tonalite']}"
           f"  {os.path.getsize(os.path.join(HERE, name + '.ogg')) // 1024} ko")

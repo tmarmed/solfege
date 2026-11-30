@@ -1,32 +1,75 @@
-# React + TypeScript + Vite
+# Solfège — d'un morceau audio aux partitions par instrument
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Application web (React + TypeScript, installable comme une app sur iPhone et Android) :
+on lui donne un morceau (MP3, WAV, M4A, OGG, FLAC…), elle reconnaît les instruments et écrit
+la partition de chacun. **Tout le calcul se fait dans le navigateur** : aucun serveur, le morceau
+ne quitte pas l'appareil (sauf pour être rangé dans *votre* Google Drive).
 
-Currently, two official plugins are available:
+## Ce que fait l'application
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **Onglet « Nouveau »** : import du fichier → analyse → partitions affichées, avec le tempo,
+  la mesure, la tonalité et les instruments trouvés. Trois réglages permettent de corriger
+  sans relancer l'analyse : instrument (piano / guitare), mesure (2, 3 ou 4 temps), place du premier temps.
+- **Onglet « Historique »** : tous les morceaux, leur statut (en attente, analyse en cours, terminé, erreur)
+  et les fichiers produits.
+- **Fichiers produits**, par instrument et pour le conducteur : **PDF**, **MusicXML** (modifiable dans
+  MuseScore, Finale, Sibelius…) et **MIDI**.
+- **Connexion Google** : l'historique est un Google Sheet (« Solfège – Historique ») et les fichiers
+  sont rangés dans un dossier Google Drive « Solfège » (un sous-dossier par morceau). L'application
+  n'a accès qu'aux fichiers qu'elle a créés. Voir [`docs/connexion-google.md`](docs/connexion-google.md).
+- **Mode démo** (sans compte Google, ou avec `?demo` dans l'adresse) : tout reste dans le navigateur.
 
-## React Compiler
+## Comment ça marche
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+| Étape | Outil |
+|---|---|
+| Lecture du fichier audio | Web Audio API du navigateur |
+| Y a-t-il plusieurs instruments ? | sondage rapide d'un extrait avec Demucs |
+| Séparation batterie / basse / voix / reste | **Demucs** (Hybrid Transformer, ONNX Runtime Web, WebGPU si disponible) |
+| Audio → notes | **Basic Pitch** (Spotify, ONNX) + filtres maison (harmoniques, notes redéclenchées) |
+| Batterie | détection des frappes (grosse caisse, caisse claire, charleston) |
+| Tempo, temps, mesure, premier temps, binaire / ternaire | code maison (`src/core/rhythm.ts`) |
+| Tonalité et altérations | Krumhansl-Schmuckler (`src/core/key.ts`) |
+| Mise en mesures, mains du piano, liaisons, silences | `src/core/score.ts` |
+| Partition | MusicXML (`src/core/musicxml.ts`) affiché par OpenSheetMusicDisplay, PDF par jsPDF |
 
-## Expanding the Oxlint configuration
+## Lancer en local
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+cd solfege
+npm install
+npm run dev        # http://localhost:5173  (ajoutez ?demo pour le mode démo)
+npm run build      # version à publier, dans dist/
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+`npm run dev` et `npm run build` copient d'abord dans `public/` les fichiers lourds fournis par npm
+(moteur ONNX Runtime et modèle Demucs, 170 Mo) : ils ne sont pas dans git.
+
+Pour la connexion Google : créez `solfege/.env.local` avec `VITE_GOOGLE_CLIENT_ID=…`
+(voir [`docs/connexion-google.md`](docs/connexion-google.md)).
+
+## Mesure de la qualité
+
+`tests/corpus/` contient 10 morceaux de difficulté croissante (du piano seul au groupe complet),
+fabriqués à partir d'œuvres du domaine public, avec la « bonne » partition de chacun.
+
+```bash
+npm run test:corpus -- --mode solo 01_piano_melodie 02_piano_deux_mains   # un instrument
+npm run test:corpus -- --mode auto                                        # tout le corpus (long)
+npm run test:stockage                                                     # Google Sheet / Drive simulés
+node tests/e2e.cjs 02_piano_deux_mains solo                               # essai complet dans Chromium
+```
+
+Résultats actuels : voir [`docs/qualite.md`](docs/qualite.md).
+
+## Limites connues
+
+- Le modèle de séparation distingue **batterie, basse, voix et « le reste »** : un piano et une guitare
+  qui jouent ensemble sortent dans une même partie.
+- Piano ou guitare ? Le choix automatique se fait sur le registre et l'étendue ; il se corrige d'un clic.
+- Les cordes frottées, les vents et les musiques très denses sont nettement moins bien transcrits.
+- Les triolets isolés dans une mesure binaire ne sont pas écrits (les mesures ternaires 6/8, 9/8, 12/8 le sont).
+- Sans WebGPU, la séparation d'un morceau complet est lente (plusieurs fois la durée du morceau).
+- **Licence du modèle Demucs** : le code est sous licence MIT, mais le paquet npm qui fournit les poids
+  indique qu'ils sont dérivés de ceux de Meta, « pour un usage personnel et de recherche ». À vérifier
+  avant un usage commercial.

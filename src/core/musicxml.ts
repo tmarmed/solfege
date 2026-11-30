@@ -15,6 +15,7 @@ function clefXml(staff: StaffScore, number: number, multi: boolean): string {
     case 'F8vb': return `<clef${num}><sign>F</sign><line>4</line><clef-octave-change>-1</clef-octave-change></clef>`;
     case 'G8vb': return `<clef${num}><sign>G</sign><line>2</line><clef-octave-change>-1</clef-octave-change></clef>`;
     case 'percussion': return `<clef${num}><sign>percussion</sign></clef>`;
+    case 'TAB': return `<clef${num}><sign>TAB</sign><line>5</line></clef>`;
     default: return `<clef${num}><sign>G</sign><line>2</line></clef>`;
   }
 }
@@ -51,8 +52,9 @@ function noteXml(w: WrittenNote, staffIdx: number, part: PartScore, layout: Scor
       pitchXml = `<pitch><step>${s.step}</step>${s.alter ? `<alter>${s.alter}</alter>` : ''}<octave>${s.octave}</octave></pitch>`;
     }
     const ties = `${w.tieStop ? '<tie type="stop"/>' : ''}${w.tieStart ? '<tie type="start"/>' : ''}`;
-    const tied = w.tieStop || w.tieStart
-      ? `<notations>${w.tieStop ? '<tied type="stop"/>' : ''}${w.tieStart ? '<tied type="start"/>' : ''}</notations>`
+    const tech = staff.clef === 'TAB' && w.tab?.[i] ? `<technical><string>${w.tab[i].string}</string><fret>${w.tab[i].fret}</fret></technical>` : '';
+    const tied = w.tieStop || w.tieStart || tech
+      ? `<notations>${w.tieStop ? '<tied type="stop"/>' : ''}${w.tieStart ? '<tied type="start"/>' : ''}${tech}</notations>`
       : '';
     out += `<note>${i > 0 ? '<chord/>' : ''}${pitchXml}<duration>${w.dur}</duration>${ties}<voice>${voice}</voice>${typeTag}${extra}${staffTag}${tied}</note>`;
   });
@@ -72,6 +74,11 @@ function partXml(part: PartScore, layout: ScoreLayout, withTempo: boolean): stri
       xml += `<time><beats>${layout.meter.numerator}</beats><beat-type>${layout.meter.denominator}</beat-type></time>`;
       if (multi) xml += `<staves>${part.staves.length}</staves>`;
       part.staves.forEach((s, i) => { xml += clefXml(s, i + 1, multi); });
+      part.staves.forEach((s, i) => {
+        if (s.clef !== 'TAB') return;
+        const tuning = [['E', 2], ['A', 2], ['D', 3], ['G', 3], ['B', 3], ['E', 4]];
+        xml += `<staff-details${multi ? ` number="${i + 1}"` : ''}><staff-lines>6</staff-lines>${tuning.map(([st, oc], l) => `<staff-tuning line="${l + 1}"><tuning-step>${st}</tuning-step><tuning-octave>${oc}</tuning-octave></staff-tuning>`).join('')}</staff-details>`;
+      });
       xml += `</attributes>`;
       if (withTempo) {
         const unit = layout.unitsPerBeat === 6 ? '<beat-unit>quarter</beat-unit><beat-unit-dot/>' : '<beat-unit>quarter</beat-unit>';

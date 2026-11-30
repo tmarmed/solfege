@@ -19,10 +19,11 @@ export const FAMILY_LABEL: Record<Family, string> = {
 export interface QNote { pitch: number; start: number; dur: number; amplitude: number }
 
 /** Événement d'une portée : accord (ou note seule) ou silence (pitches vide). */
-export interface StaffEvent { start: number; dur: number; pitches: number[] }
+export interface TabPosition { string: number; fret: number }
+export interface StaffEvent { start: number; dur: number; pitches: number[]; tab?: TabPosition[] }
 
 export interface StaffScore {
-  clef: 'G' | 'F' | 'G8vb' | 'F8vb' | 'percussion';
+  clef: 'G' | 'F' | 'G8vb' | 'F8vb' | 'percussion' | 'TAB';
   events: StaffEvent[];
 }
 
@@ -317,7 +318,7 @@ export function splitDuration(pos: number, len: number, upb: number, measureUnit
   return out;
 }
 
-export interface WrittenNote { dur: number; pitches: number[]; tieStart: boolean; tieStop: boolean; wholeMeasureRest?: boolean }
+export interface WrittenNote { dur: number; pitches: number[]; tab?: TabPosition[]; tieStart: boolean; tieStop: boolean; wholeMeasureRest?: boolean }
 
 /** Découpe les événements d'une portée en mesures et en figures écrites. */
 export function layoutStaff(events: StaffEvent[], layout: ScoreLayout): WrittenNote[][] {
@@ -351,6 +352,7 @@ export function layoutStaff(events: StaffEvent[], layout: ScoreLayout): WrittenN
           measures[m].push({
             dur: d,
             pitches: ev.pitches,
+            tab: ev.tab,
             tieStart: !isRest && !lastPiece,
             tieStop: !isRest && !(first && i === 0),
           });
@@ -362,4 +364,54 @@ export function layoutStaff(events: StaffEvent[], layout: ScoreLayout): WrittenN
     }
   }
   return measures;
+}
+
+/** Cordes à vide de la guitare (accord standard), de la 1re (mi aigu) à la 6e (mi grave). */
+export const GUITAR_STRINGS = [64, 59, 55, 50, 45, 40];
+const MAX_FRET = 19;
+
+/**
+ * Tablature : choisit pour chaque note une corde et une case. On cherche, accord par accord,
+ * le doigté le plus compact et le plus proche de la position de main précédente.
+ */
+export function toTablature(events: StaffEvent[]): StaffEvent[] {
+  let hand = 2; // case moyenne de la main
+  const out: StaffEvent[] = [];
+  for (const ev of events) {
+    if (!ev.pitches.length) { out.push({ ...ev }); continue; }
+    // hauteurs ramenées dans l'étendue de la guitare, six notes au plus
+    let pitches = ev.pitches.map((p) => { while (p < 40) p += 12; while (p > 64 + MAX_FRET) p -= 12; return p; });
+    pitches = [...new Set(pitches)].sort((a, b) => b - a).slice(0, 6);
+    let best: TabPosition[] | null = null, bestCost = Infinity;
+    const cur: TabPosition[] = [];
+    const used = new Set<number>();
+    const search = (i: number) => {
+      if (i === pitches.length) {
+        const frets = cur.filter((c) => c.fret > 0).map((c) => c.fret);
+        const span = frets.length ? Math.max(...frets) - Math.min(...frets) : 0;
+        const mean = frets.length ? frets.reduce((a, b) => a + b, 0) / frets.length : hand;
+        const cost = (span > 4 ? 100 + span * 10 : span * 2) + Math.abs(mean - hand) * 1.5 + mean * 0.4;
+        if (cost < bestCost) { bestCost = cost; best = cur.map((c) => ({ ...c })); }
+        return;
+      }
+      for (let s = 0; s < 6; s++) {
+        const fret = pitches[i] - GUITAR_STRINGS[s];
+        if (fret < 0 || fret > MAX_FRET || used.has(s)) continue;
+        used.add(s); cur.push({ string: s + 1, fret });
+        search(i + 1);
+        cur.pop(); used.delete(s);
+      }
+    };
+    search(0);
+    // accord injouable tel quel : on retire des notes du milieu jusqu'à trouver un doigté
+    while (!best && pitches.length > 1) { pitches.splice(Math.floor(pitches.length / 2), 1); search(0); }
+    if (!best) { out.push({ start: ev.start, dur: ev.dur, pitches: [] }); continue; }
+    const tab: TabPosition[] = best;
+    const frets = tab.filter((c) => c.fret > 0).map((c) => c.fret);
+    if (frets.length) hand += 0.5 * (frets.reduce((a, b) => a + b, 0) / frets.length - hand);
+    // ordre grave → aigu, comme les hauteurs
+    const order = pitches.map((p, i) => ({ p, t: tab[i] })).sort((a, b) => a.p - b.p);
+    out.push({ start: ev.start, dur: ev.dur, pitches: order.map((o) => o.p), tab: order.map((o) => o.t) });
+  }
+  return out;
 }

@@ -17,7 +17,7 @@ interface Props {
 
 type Phase = 'choix' | 'analyse' | 'resultat';
 
-interface Reglages { instrument: InstrumentChoice; mesure: 'auto' | '3' | '4' | '2'; decalage: number }
+interface Reglages { instrument: InstrumentChoice; mesure: 'auto' | '3' | '4' | '2'; decalage: number; tablature: boolean }
 
 const nettoyer = (nom: string) => nom.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || 'Morceau';
 
@@ -34,7 +34,7 @@ export function Nouveau({ storage, onSongChanged }: Props) {
   const [fichier, setFichier] = useState<File | null>(null);
   const [titre, setTitre] = useState('');
   const [mode, setMode] = useState<SeparationMode>('auto');
-  const [reglages, setReglages] = useState<Reglages>({ instrument: 'auto', mesure: 'auto', decalage: 0 });
+  const [reglages, setReglages] = useState<Reglages>({ instrument: 'auto', mesure: 'auto', decalage: 0, tablature: true });
   const [progression, setProgression] = useState({ fraction: 0, message: '' });
   const [erreur, setErreur] = useState<string | null>(null);
   const [brut, setBrut] = useState<RawAnalysis | null>(null);
@@ -54,6 +54,7 @@ export function Nouveau({ storage, onSongChanged }: Props) {
         instrument: reglages.instrument,
         beatsPerMeasure: reglages.mesure === 'auto' ? undefined : Number(reglages.mesure),
         downbeatShift: reglages.decalage,
+        tablature: reglages.tablature,
       });
     } catch (e) {
       console.error(e);
@@ -141,7 +142,7 @@ export function Nouveau({ storage, onSongChanged }: Props) {
       });
       if (!raw.tracks.some((t) => t.notes.length)) throw new Error('Aucune note n’a été reconnue dans ce morceau.');
       setProgression({ fraction: 1, message: 'Écriture des partitions' });
-      const s = buildScore(raw, { title: nettoyer(titre), instrument: reglages.instrument, beatsPerMeasure: reglages.mesure === 'auto' ? undefined : Number(reglages.mesure), downbeatShift: reglages.decalage });
+      const s = buildScore(raw, { title: nettoyer(titre), instrument: reglages.instrument, beatsPerMeasure: reglages.mesure === 'auto' ? undefined : Number(reglages.mesure), downbeatShift: reglages.decalage, tablature: reglages.tablature });
       setBrut(raw);
       setPartie(s.parts.length > 1 ? 'tout' : s.parts[0].id);
       setPhase('resultat');
@@ -156,7 +157,7 @@ export function Nouveau({ storage, onSongChanged }: Props) {
 
   function recommencer() {
     setPhase('choix'); setFichier(null); setTitre(''); setBrut(null); setSongId(null); setErreur(null);
-    setReglages({ instrument: 'auto', mesure: 'auto', decalage: 0 }); setEnregistrement('non');
+    setReglages({ instrument: 'auto', mesure: 'auto', decalage: 0, tablature: true }); setEnregistrement('non');
   }
 
   if (phase === 'analyse') {
@@ -208,6 +209,14 @@ export function Nouveau({ storage, onSongChanged }: Props) {
                   <option value="auto">Automatique</option>
                   <option value="piano">Piano (deux portées)</option>
                   <option value="guitare">Guitare (une portée)</option>
+                </select>
+              </label>
+            )}
+            {score.parts.some((p) => p.family === 'guitare') && (
+              <label>Tablature
+                <select value={reglages.tablature ? 'oui' : 'non'} onChange={(e) => setReglages({ ...reglages, tablature: e.target.value === 'oui' })}>
+                  <option value="oui">Portée + tablature</option>
+                  <option value="non">Portée seule</option>
                 </select>
               </label>
             )}

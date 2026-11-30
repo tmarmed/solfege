@@ -12,6 +12,7 @@ const copy = (from, to) => {
 };
 const ortDist = path.join(root, 'node_modules/onnxruntime-web/dist');
 for (const f of fs.readdirSync(ortDist)) {
-  if (/^ort-wasm-simd-threaded.*\.(mjs|wasm)$/.test(f)) copy(path.join(ortDist, f), path.join(root, 'public/ort', f));
+  // la variante « asyncify » est celle qu'utilise onnxruntime-web/webgpu (WebGPU + repli WebAssembly)
+  if (/^ort-wasm-simd-threaded\.asyncify\.(mjs|wasm)$/.test(f)) copy(path.join(ortDist, f), path.join(root, 'public/ort', f));
 }
 copy(path.join(root, 'node_modules/demucs/htdemucs.onnx'), path.join(root, 'public/models/htdemucs.onnx'));
