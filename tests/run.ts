@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as ort from 'onnxruntime-node';
-import { analyzeAudio, buildScore } from '../src/core/pipeline';
+import { analyzeAudio, buildScore, TUNE } from '../src/core/pipeline';
+if (process.env.SOLFEGE_TUNE) Object.assign(TUNE, JSON.parse(process.env.SOLFEGE_TUNE));
 import type { RawAnalysis, SeparationMode } from '../src/core/pipeline';
 import { toMusicXml } from '../src/core/musicxml';
 import { toMidi } from '../src/core/midi';
@@ -96,10 +97,26 @@ for (const name of all) {
   const gtToBar = ((((gt.anacrouse_temps - gtFirst) * 4) % gtBar) + gtBar) % gtBar;
   const quarterBpm = L.unitsPerBeat === 6 ? L.bpm * 1.5 : L.bpm;
   const fams = score.parts.map((p) => p.family).join('+');
+  let hands = '';
+  const pianoPart = score.parts.find((p) => p.family === 'piano' && p.staves.length === 2);
+  const gtPiano = gt.instruments.find((i: { famille: string; notes: { portee?: number }[] }) => i.famille === 'piano' && i.notes[0]?.portee);
+  if (pianoPart && gtPiano) {
+    const inRight = new Set(pianoPart.staves[0].events.flatMap((e) => e.pitches.map((p) => `${p}:${e.start}`)));
+    const inLeft = new Set(pianoPart.staves[1].events.flatMap((e) => e.pitches.map((p) => `${p}:${e.start}`)));
+    let ok = 0, tot = 0;
+    for (const n of gtPiano.notes as (GtNote & { portee: number })[]) {
+      const k = `${n.pitch}:${Math.round(n.debut_temps * 4) - bestShift + (L.firstMeasureUnits < L.unitsPerMeasure ? 0 : 0)}`;
+      const r = inRight.has(k), l = inLeft.has(k);
+      if (!r && !l) continue;
+      tot++;
+      if ((n.portee === 1 && r) || (n.portee === 2 && l)) ok++;
+    }
+    hands = ` mains ${tot ? pct(ok / tot) : '  ?'}% (${tot})`;
+  }
   rows.push(
     `${name.padEnd(30)} notes F=${pct(rawF.f)} (P${pct(rawF.p)} R${pct(rawF.r)})  partition F=${pct(bestQ.f)} (P${pct(bestQ.p)} R${pct(bestQ.r)}) déc=${bestShift}` +
       `  | tempo ${quarterBpm.toFixed(0)} (réf ${gt.bpm})  mesure ${L.meter.label} (réf ${gt.mesure})  ton ${L.key.english} (réf ${gt.tonalite})  1re barre dans ${toBar} (réf ${gtToBar})` +
-      `  | ${raw.separated ? 'séparé' : 'solo'} ${fams} ${raw.stemEnergy ? Object.entries(raw.stemEnergy).map(([k, v]) => k[0] + pct(v)).join(' ') : ''} ${secs.toFixed(0)}s`,
+      `  | ${raw.separated ? 'séparé' : 'solo'} ${fams}${hands} ${raw.stemEnergy ? Object.entries(raw.stemEnergy).map(([k, v]) => k[0] + pct(v)).join(' ') : ''} ${secs.toFixed(0)}s`,
   );
   console.log(rows[rows.length - 1]);
 }

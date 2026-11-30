@@ -82,10 +82,13 @@ function loudestExcerpt(channels: Float32Array[], seconds: number): Float32Array
   return channels.map((c) => c.subarray(best, best + len));
 }
 
+/** Réglages ajustables par les essais (tests/tune.ts). */
+export const TUNE = { minAmp: 0.38, onsetThresh: 0.5, frameThresh: 0.3, minNoteLen: 8 };
+
 function ghostFilter(input: RawNote[]): RawNote[] {
   // Réglé sur le corpus de test (tests/debug-pairs.ts) :
   // 1) notes très faibles ou sans attaque détectée : presque toujours fausses ;
-  let notes = input.filter((n) => n.amplitude >= 0.38 && (n.onset ?? 1) > 0.0001);
+  let notes = input.filter((n) => n.amplitude >= TUNE.minAmp && (n.onset ?? 1) > 0.0001);
   // 2) note « redéclenchée » : même hauteur qui repart sans vraie attaque alors que la précédente
   //    sonne encore → on prolonge la précédente ;
   notes.sort((a, b) => a.start - b.start);
@@ -120,14 +123,14 @@ function isGhostOf(n: RawNote, base: RawNote): boolean {
 
 async function transcribe(models: Models, audio22k: Float32Array, opts: NoteOptions, onProgress?: Progress): Promise<RawNote[]> {
   const act = await runBasicPitch(models.ort, models.basicPitch, audio22k, onProgress);
-  const notes = activationsToNotes(act, opts);
+  const notes = activationsToNotes(act, { ...opts, onsetThresh: opts.onsetThresh === 0.5 ? TUNE.onsetThresh : opts.onsetThresh, frameThresh: opts.frameThresh === 0.3 ? TUNE.frameThresh : opts.frameThresh, minNoteLen: opts.minNoteLen === 8 ? TUNE.minNoteLen : opts.minNoteLen });
   return (globalThis as { SOLFEGE_NO_FILTER?: boolean }).SOLFEGE_NO_FILTER ? notes : ghostFilter(notes);
 }
 
 const NOTE_OPTS: Record<string, NoteOptions> = {
   mix: { onsetThresh: 0.5, frameThresh: 0.3, minNoteLen: 8 },
   other: { onsetThresh: 0.5, frameThresh: 0.3, minNoteLen: 8 },
-  bass: { onsetThresh: 0.5, frameThresh: 0.3, minNoteLen: 8, minMidi: 23, maxMidi: 67 },
+  bass: { onsetThresh: 0.5, frameThresh: 0.3, minNoteLen: 8, minMidi: 23, maxMidi: 60 },
   vocals: { onsetThresh: 0.55, frameThresh: 0.35, minNoteLen: 11, minMidi: 40, maxMidi: 96 },
 };
 
@@ -276,7 +279,9 @@ export function buildScore(raw: RawAnalysis, options: ScoreOptions): Score {
   // notes accentuées (basses, notes longues).
   {
     const mn = meterNotes(beats, rhythmNotes);
-    if (accentAt(mn, 0.5, 1) > 1.5 * accentAt(mn, 0, 1)) {
+    if ((globalThis as { SOLFEGE_DEBUG?: boolean }).SOLFEGE_DEBUG) console.log('   accent temps', accentAt(mn, 0, 1).toFixed(1), 'contretemps', accentAt(mn, 0.5, 1).toFixed(1), 'graves seuls', bassAt(mn, 0).toFixed(1), bassAt(mn, 0.5).toFixed(1));
+    const on = accentAt(mn, 0, 1), off = accentAt(mn, 0.5, 1);
+    if (off > 1.5 * on || (bassAt(mn, 0.5) > 2 * bassAt(mn, 0) && off > 0.8 * on)) {
       const b2t = makeBeatToTime(beats);
       beats = beats.map((_, i) => b2t(i - 0.5)).concat(b2t(beats.length - 0.5));
     }
@@ -350,7 +355,7 @@ export function buildScore(raw: RawAnalysis, options: ScoreOptions): Score {
   const nMeasures = Math.max(1, 1 + Math.ceil(Math.max(0, end - firstMeasureUnits) / unitsPerMeasure));
   const totalUnits = firstMeasureUnits + (nMeasures - 1) * unitsPerMeasure;
 
-  for (const p of parts) p.staves = stavesFor(p, totalUnits, upb);
+  for (const p of parts) p.staves = stavesFor(p, totalUnits, upb, unitsPerMeasure, firstMeasureUnits);
 
   const layout: ScoreLayout = {
     unitsPerBeat: upb,
@@ -364,6 +369,12 @@ export function buildScore(raw: RawAnalysis, options: ScoreOptions): Score {
     title: options.title,
   };
   return { layout, parts };
+}
+
+function bassAt(mn: MeterNote[], phase: number): number {
+  const ps = mn.map((n) => n.pitch).sort((a, b) => a - b);
+  const cut = ps[Math.floor(ps.length * 0.1)] ?? 0;
+  return accentAt(mn.filter((n) => n.pitch <= cut), phase, 1);
 }
 
 function meterNotes(beats: number[], notes: RawNote[]): MeterNote[] {
@@ -381,8 +392,8 @@ function meterFor(grid: Regrid, notes: RawNote[], forced?: number): MeterInfo {
   );
 }
 
-function stavesFor(p: PartScore, totalUnits: number, upb: number): PartScore['staves'] {
-  const ev = (n: QNote[]) => toStaffEvents(n, totalUnits, upb);
+function stavesFor(p: PartScore, totalUnits: number, upb: number, measureUnits: number, firstMeasureUnits: number): PartScore['staves'] {
+  const ev = (n: QNote[]) => toStaffEvents(n, totalUnits, upb, { measureUnits, firstMeasureUnits, percussive: p.family === 'batterie' });
   switch (p.family) {
     case 'piano': {
       const { right, left } = splitHands(p.notes);

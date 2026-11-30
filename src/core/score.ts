@@ -110,22 +110,60 @@ export function chooseGrid(notes: RawNote[], timeToBeat: (t: number) => number, 
   return odd / total < 0.1 ? 2 : 1;
 }
 
-/** Répartition main droite / main gauche pour le piano. */
-export function splitHands(notes: QNote[]): { right: QNote[]; left: QNote[] } {
+/**
+ * Répartition main droite / main gauche pour le piano.
+ * Autour de chaque instant, on cherche la hauteur qui sépare le mieux les notes en deux groupes
+ * (seuil d'Otsu sur une fenêtre de deux mesures), puis on lisse ce seuil dans le temps.
+ */
+export function splitHands(notes: QNote[], windowUnits = 32): { right: QNote[]; left: QNote[] } {
   const right: QNote[] = [], left: QNote[] = [];
-  let meanR = 69, meanL = 47;
   const groups = groupByStart(notes);
+  if (!groups.length) return { right, left };
+  const sorted = [...notes].sort((a, b) => a.start - b.start);
+  const thresholds: number[] = [];
+  let lo = 0, hi = 0;
   for (const g of groups) {
-    const split = Math.min(66, Math.max(53, (meanR + meanL) / 2));
-    let r = g.filter((n) => n.pitch >= split), l = g.filter((n) => n.pitch < split);
-    r.sort((a, b) => a.pitch - b.pitch); l.sort((a, b) => a.pitch - b.pitch);
-    while (r.length > 1 && r[r.length - 1].pitch - r[0].pitch > 14) l.push(r.shift()!);
-    l.sort((a, b) => a.pitch - b.pitch);
-    while (l.length > 1 && l[l.length - 1].pitch - l[0].pitch > 14) r.unshift(l.pop()!);
-    for (const n of r) { right.push(n); meanR += 0.15 * (n.pitch - meanR); }
-    for (const n of l) { left.push(n); meanL += 0.15 * (n.pitch - meanL); }
-    if (meanR - meanL < 10) { meanR += 1; meanL -= 1; }
+    const t = g[0].start;
+    while (lo < sorted.length && sorted[lo].start < t - windowUnits) lo++;
+    while (hi < sorted.length && sorted[hi].start <= t + windowUnits) hi++;
+    const hist = new Float32Array(128);
+    let total = 0, sum = 0;
+    for (let i = lo; i < hi; i++) { hist[sorted[i].pitch]++; total++; sum += sorted[i].pitch; }
+    // Otsu : seuil qui maximise l'écart entre les deux groupes, cherché autour du do central.
+    let best = -1, bestThr = 60, w0 = 0, s0 = 0;
+    for (let p = 0; p < 127; p++) {
+      w0 += hist[p]; s0 += hist[p] * p;
+      const thr = p + 1; // notes < thr à gauche
+      if (thr < 50 || thr > 72 || w0 === 0 || w0 === total) continue;
+      const m0 = s0 / w0, m1 = (sum - s0) / (total - w0);
+      // on préfère couper dans un « trou » : pénalité si des notes sont collées au seuil
+      const near = hist[thr - 1] + hist[thr] + 0.5 * (hist[thr - 2] + hist[thr + 1]);
+      const v = (w0 / total) * (1 - w0 / total) * (m1 - m0) * (m1 - m0) - 4 * (near / total) * (m1 - m0);
+      const prior = -0.02 * Math.abs(thr - 60) * Math.abs(thr - 60);
+      if (v + prior > best) { best = v + prior; bestThr = thr; }
+    }
+    // Un seul groupe serré (mélodie seule) : tout va dans la main correspondant au registre.
+    const mean = total ? sum / total : 60;
+    let minP = 127, maxP = 0;
+    for (let i = lo; i < hi; i++) { if (sorted[i].pitch < minP) minP = sorted[i].pitch; if (sorted[i].pitch > maxP) maxP = sorted[i].pitch; }
+    if (maxP - minP <= 12) bestThr = mean >= 57 ? minP : maxP + 1;
+    thresholds.push(bestThr);
   }
+  // lissage médian sur 5 groupes
+  const smooth = thresholds.map((_, i) => {
+    const w = thresholds.slice(Math.max(0, i - 2), i + 3).sort((a, b) => a - b);
+    return w[Math.floor(w.length / 2)];
+  });
+  groups.forEach((g, i) => {
+    const thr = smooth[i];
+    const r = g.filter((n) => n.pitch >= thr).sort((a, b) => a.pitch - b.pitch);
+    const l = g.filter((n) => n.pitch < thr).sort((a, b) => a.pitch - b.pitch);
+    // une main ne couvre guère plus d'une dixième
+    while (r.length > 1 && r[r.length - 1].pitch - r[0].pitch > 16) l.push(r.shift()!);
+    l.sort((a, b) => a.pitch - b.pitch);
+    while (l.length > 1 && l[l.length - 1].pitch - l[0].pitch > 16) r.unshift(l.pop()!);
+    right.push(...r); left.push(...l);
+  });
   return { right, left };
 }
 
@@ -161,7 +199,13 @@ export function monophonic(notes: QNote[], prefer: 'loud' | 'low' | 'high' = 'lo
  * Une note tenue est coupée à l'attaque suivante de la portée ; les petits trous sont comblés
  * (jeu lié) pour éviter une partition hachée de silences.
  */
-export function toStaffEvents(notes: QNote[], totalUnits: number, upb: number): StaffEvent[] {
+export function toStaffEvents(
+  notes: QNote[],
+  totalUnits: number,
+  upb: number,
+  opts: { measureUnits?: number; firstMeasureUnits?: number; percussive?: boolean } = {},
+): StaffEvent[] {
+  const mu = opts.measureUnits ?? 0, fm = opts.firstMeasureUnits ?? mu;
   const groups = groupByStart(notes);
   const events: StaffEvent[] = [];
   let cursor = 0;
@@ -174,7 +218,19 @@ export function toStaffEvents(notes: QNote[], totalUnits: number, upb: number): 
     let dur = Math.min(gap, Math.max(...g.map((n) => n.dur)));
     const rest = gap - dur;
     if (rest > 0 && (rest <= 2 || dur >= 0.6 * gap) && gap <= 4 * upb) dur = gap;
-    // sinon, on arrondit la fin au temps si le silence restant est très court
+    // Percussions : la durée n'a pas de sens, on écrit jusqu'à la frappe suivante (un temps au plus).
+    if (opts.percussive) dur = Math.min(gap, upb - (start % upb));
+    // Une note longue qui dépasse un temps d'une croche au plus s'arrête sur le temps.
+    if (!opts.percussive && dur > upb && dur < gap) {
+      const over = (start + dur) % upb;
+      if (over > 0 && over <= 2) dur -= over;
+    }
+    // Une note qui déborde à peine sur la mesure suivante (une croche au plus) s'arrête à la barre.
+    if (mu > 0 && !opts.percussive) {
+      const end = start + dur;
+      const over = end <= fm ? 0 : (end - fm) % mu;
+      if (over > 0 && over <= 2 && dur > over && dur - over >= 2) dur -= over;
+    }
     if (start > cursor) events.push({ start: cursor, dur: start - cursor, pitches: [] });
     const pitches = [...new Set(g.map((n) => n.pitch))].sort((a, b) => a - b);
     events.push({ start, dur, pitches });
