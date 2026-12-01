@@ -18,6 +18,12 @@ export function micSupported(): boolean {
   return typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';
 }
 
+/** La page interdit-elle le micro (page intégrée dans un cadre qui ne l'autorise pas) ? */
+export function micBlockedByPage(): boolean {
+  const policy = (document as unknown as { featurePolicy?: { allowsFeature(f: string): boolean } }).featurePolicy;
+  try { return policy ? !policy.allowsFeature('microphone') : false; } catch { return false; }
+}
+
 export function micErrorOf(e: unknown): MicError {
   const name = (e as { name?: string })?.name ?? '';
   if (name === 'NotAllowedError' || name === 'SecurityError') return 'refuse';

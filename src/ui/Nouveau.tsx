@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { analyze, decodeAudio } from '../browser/engine';
-import { micErrorOf, micSupported, openMic } from '../browser/recorder';
+import { micBlockedByPage, micErrorOf, micSupported, openMic } from '../browser/recorder';
 import type { MicSession } from '../browser/recorder';
 import { renderScore, scoreToPdf } from '../browser/render';
 import { inClaudeArtifact, saveFile } from '../browser/save';
@@ -52,7 +52,7 @@ export function Nouveau({ storage, onSongChanged }: Props) {
   const [phase, setPhase] = useState<Phase>('choix');
   const [fichier, setFichier] = useState<File | null>(null);
   // Enregistrement au micro
-  const [micro, setMicro] = useState<'repos' | 'ouverture' | 'enregistrement' | 'refuse' | 'aucun'>('repos');
+  const [micro, setMicro] = useState<'repos' | 'ouverture' | 'enregistrement' | 'refuse' | 'aucun' | 'bloque'>('repos');
   const [secondes, setSecondes] = useState(0);
   const [niveaux, setNiveaux] = useState<number[]>([]);
   const [enregistre, setEnregistre] = useState(false);
@@ -179,8 +179,12 @@ export function Nouveau({ storage, onSongChanged }: Props) {
     setMicro('repos');
   }
 
+  /** Le micro ne peut pas marcher sur cette page (démo hébergée par Claude, ou navigateur sans micro). */
+  const microImpossible = () => inClaudeArtifact() || micBlockedByPage() || !micSupported();
+
   async function demarrerMicro() {
     setErreur(null);
+    if (microImpossible()) { setMicro('bloque'); return; }
     setEnregistre(false);
     setFichier(null);
     setUrlApercu(null);
@@ -202,7 +206,7 @@ export function Nouveau({ storage, onSongChanged }: Props) {
       minuteries.current.push(suivi);
     } catch (e) {
       const type = micErrorOf(e);
-      setMicro(type === 'refuse' ? 'refuse' : type === 'aucun' ? 'aucun' : 'repos');
+      setMicro(type === 'refuse' ? (microImpossible() ? 'bloque' : 'refuse') : type === 'aucun' ? 'aucun' : 'repos');
       if (type === 'autre') setErreur('Le micro n’a pas pu démarrer. Vérifiez qu’aucune autre application ne l’utilise.');
     }
   }
@@ -443,7 +447,7 @@ export function Nouveau({ storage, onSongChanged }: Props) {
   }
 
   const temps = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
-  const microPossible = micSupported() && !inClaudeArtifact();
+  const microPossible = !microImpossible();
   const reglagesMorceau = (
     <>
       <div className="reglages">
@@ -535,30 +539,38 @@ export function Nouveau({ storage, onSongChanged }: Props) {
         </label>
         <span className="sources-ou" aria-hidden="true">ou</span>
         <div className="source-micro">
-          {micro === 'refuse' || micro === 'aucun' ? (
+          {micro === 'refuse' || micro === 'aucun' || micro === 'bloque' ? (
             <>
               <span className="micro-rond micro-rond-bloque" aria-hidden="true">
                 <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="3" y1="3" x2="21" y2="21" /><path d="M9 9v2a3 3 0 0 0 5.1 2.1" /><path d="M15 9.3V5a3 3 0 0 0-5.9-.6" /><path d="M5 11a7 7 0 0 0 11 5.7" /><line x1="12" y1="18" x2="12" y2="22" /></svg>
               </span>
-              <strong>{micro === 'refuse' ? 'Le micro est bloqué' : 'Aucun micro trouvé'}</strong>
-              <span className="petit">
-                {micro === 'refuse'
-                  ? 'L’accès au micro a été refusé. Pour l’autoriser : touchez « aA » dans la barre d’adresse (iPhone) ou le cadenas (Android, ordinateur), puis Micro → Autoriser, et rechargez la page.'
-                  : 'Branchez un micro ou vérifiez les réglages de l’appareil.'}
+              <strong>{micro === 'bloque' ? 'Le micro ne fonctionne pas ici' : micro === 'refuse' ? 'Le micro est bloqué' : 'Aucun micro trouvé'}</strong>
+              <span className="message message-erreur" role="alert">
+                {micro === 'bloque'
+                  ? inClaudeArtifact() || micBlockedByPage()
+                    ? 'Cette page de démonstration est hébergée par Claude, qui interdit l’accès au micro. L’enregistrement fonctionnera dans la version installée de l’application. En attendant, importez un fichier audio.'
+                    : 'Ce navigateur ne permet pas d’enregistrer avec le micro. Essayez Chrome ou Safari à jour, ou importez un fichier audio.'
+                  : micro === 'refuse'
+                    ? 'L’accès au micro a été refusé. Pour l’autoriser : touchez « aA » dans la barre d’adresse (iPhone) ou le cadenas (Android, ordinateur), puis Micro → Autoriser, et rechargez la page.'
+                    : 'Aucun micro n’a été trouvé. Branchez un micro ou vérifiez les réglages de l’appareil.'}
               </span>
-              <button type="button" className="bouton bouton-secondaire" onClick={() => void demarrerMicro()}>Réessayer</button>
+              {micro !== 'bloque' && <button type="button" className="bouton bouton-secondaire" onClick={() => void demarrerMicro()}>Réessayer</button>}
             </>
           ) : (
             <>
-              <button type="button" className="micro-rond" onClick={() => void demarrerMicro()} disabled={!microPossible || micro === 'ouverture'} aria-label="Enregistrer avec le micro">
+              <button type="button" className={microPossible ? 'micro-rond' : 'micro-rond micro-rond-indisponible'} onClick={() => void demarrerMicro()} disabled={micro === 'ouverture'} aria-label="Enregistrer avec le micro">
                 <svg aria-hidden="true" width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 11a7 7 0 0 0 14 0" /><line x1="12" y1="18" x2="12" y2="22" /><line x1="8" y1="22" x2="16" y2="22" /></svg>
               </button>
               <strong>Enregistrer avec le micro</strong>
-              <span className="discret petit">
-                {microPossible
-                  ? micro === 'ouverture' ? 'Autorisez l’accès au micro…' : 'Comptez la pulsation à voix haute (1, 2, 3, 4…), puis chantez, jouez ou tapez dans les mains · 5 min au plus'
-                  : inClaudeArtifact() ? 'Indisponible dans cette démo (Claude bloque le micro). Disponible dans la version installée.' : 'Indisponible dans ce navigateur.'}
-              </span>
+              {microPossible ? (
+                <span className="discret petit">
+                  {micro === 'ouverture'
+                    ? 'Autorisez l’accès au micro dans la fenêtre du navigateur. Si rien ne s’affiche, le micro est bloqué sur cette page.'
+                    : 'Comptez la pulsation à voix haute (1, 2, 3, 4…), puis chantez, jouez ou tapez dans les mains · 5 min au plus'}
+                </span>
+              ) : (
+                <span className="message message-info">{micSupported() ? 'Le micro ne fonctionne pas dans cette démo : Claude, qui héberge la page, l’interdit. Il fonctionnera dans la version installée.' : 'Ce navigateur ne permet pas d’enregistrer avec le micro.'}</span>
+              )}
             </>
           )}
         </div>
