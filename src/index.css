@@ -587,7 +587,7 @@ button {
 .reglages label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--discret); }
 .reglages input[type='text'], .reglages select { font: inherit; color: inherit; padding: 9px 10px; border: 1px solid var(--bordure); border-radius: 10px; background: #fff; color: #1b2330; min-height: 40px; }
 .pas { display: flex; align-items: center; gap: 8px; }
-.pas .bouton-secondaire { padding: 6px 12px; }
+.pas .bouton-secondaire { padding: 6px 12px; min-height: 36px; }
 .barre { height: 10px; border-radius: 6px; background: var(--bordure); overflow: hidden; margin: 14px 0 10px; }
 .barre-plein { height: 100%; background: var(--primaire); transition: width 0.3s; }
 .resultat-entete { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
@@ -598,3 +598,5 @@ button {
 .partie { font: inherit; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--bordure); background: #fff; cursor: pointer; white-space: nowrap; color: #1b2330; }
 .partie.active { background: var(--primaire); border-color: var(--primaire); color: #fff; }
 .partition { overflow-x: auto; margin-top: 10px; background: #fff; }
+.fichiers-boutons .bouton { min-height: 36px; padding: 6px 12px; }
+.resultat-entete .bouton { min-height: 36px; }

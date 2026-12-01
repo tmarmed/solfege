@@ -244,7 +244,7 @@ export function Nouveau({ storage, onSongChanged }: Props) {
         <div className="carte">
           <div className="resultat-entete">
             <h2 className="titre-section">{titre}</h2>
-            <button className="bouton-secondaire" onClick={recommencer}>Nouveau morceau</button>
+            <button className="bouton bouton-secondaire" onClick={recommencer}>Nouveau morceau</button>
           </div>
           <div className="puces">
             <span className="puce">{L.unitsPerBeat === 6 ? `♩. = ${Math.round(L.bpm)}` : `♩ = ${quarterBpm}`}</span>
@@ -292,9 +292,9 @@ export function Nouveau({ storage, onSongChanged }: Props) {
             </label>
             <label>Premier temps
               <span className="pas">
-                <button className="bouton-secondaire" aria-label="Décaler le premier temps d’un temps plus tôt" onClick={() => setReglages({ ...reglages, decalage: reglages.decalage - 1 })}>◀</button>
+                <button className="bouton bouton-secondaire" aria-label="Décaler le premier temps d’un temps plus tôt" onClick={() => setReglages({ ...reglages, decalage: reglages.decalage - 1 })}>◀</button>
                 <span className="petit">{reglages.decalage === 0 ? 'détecté' : `${reglages.decalage > 0 ? '+' : ''}${reglages.decalage} temps`}</span>
-                <button className="bouton-secondaire" aria-label="Décaler le premier temps d’un temps plus tard" onClick={() => setReglages({ ...reglages, decalage: reglages.decalage + 1 })}>▶</button>
+                <button className="bouton bouton-secondaire" aria-label="Décaler le premier temps d’un temps plus tard" onClick={() => setReglages({ ...reglages, decalage: reglages.decalage + 1 })}>▶</button>
               </span>
             </label>
           </div>
@@ -314,16 +314,16 @@ export function Nouveau({ storage, onSongChanged }: Props) {
           )}
           <div className="fichiers-boutons">
             <button
-              className="bouton-secondaire"
+              className="bouton bouton-secondaire"
               onClick={() => {
                 if (lecture) { stopPlayback(); setLectureDe(null); } else { playScore(score, courant, () => setLectureDe(null)); setLectureDe(cleLecture); }
               }}
             >
               {lecture ? '■ Arrêter' : '▶ Écouter la partition'}
             </button>
-            <button className="bouton-secondaire" onClick={async () => telecharger(await scoreToPdf(toMusicXml(score, courant)), `${nomCourant}.pdf`)}>PDF</button>
-            <button className="bouton-secondaire" onClick={() => telecharger(new Blob([toMusicXml(score, courant)]), `${nomCourant}.musicxml`)}>MusicXML</button>
-            <button className="bouton-secondaire" onClick={() => telecharger(new Blob([toMidi(score, courant) as BlobPart]), `${nomCourant}.mid`)}>MIDI</button>
+            <button className="bouton bouton-secondaire" onClick={async () => telecharger(await scoreToPdf(toMusicXml(score, courant)), `${nomCourant}.pdf`)}>PDF</button>
+            <button className="bouton bouton-secondaire" onClick={() => telecharger(new Blob([toMusicXml(score, courant)]), `${nomCourant}.musicxml`)}>MusicXML</button>
+            <button className="bouton bouton-secondaire" onClick={() => telecharger(new Blob([toMidi(score, courant) as BlobPart]), `${nomCourant}.mid`)}>MIDI</button>
           </div>
           <div className="partition" ref={zonePartition} />
         </div>
