@@ -72,6 +72,25 @@ export function Nouveau({ storage, onSongChanged }: Props) {
 
   useEffect(() => () => { if (urlAudio) URL.revokeObjectURL(urlAudio); }, [urlAudio]);
 
+  // Pendant l'analyse : on empêche l'écran de se mettre en veille (sinon le téléphone suspend le calcul)
+  // et on prévient avant de quitter la page (l'analyse serait perdue).
+  useEffect(() => {
+    if (phase !== 'analyse') return;
+    let verrou: { release(): Promise<void> } | null = null;
+    const nav = navigator as Navigator & { wakeLock?: { request(type: 'screen'): Promise<{ release(): Promise<void> }> } };
+    const demander = () => { void nav.wakeLock?.request('screen').then((v) => { verrou = v; }).catch(() => {}); };
+    demander();
+    const retour = () => { if (document.visibilityState === 'visible') demander(); };
+    const avertir = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    document.addEventListener('visibilitychange', retour);
+    window.addEventListener('beforeunload', avertir);
+    return () => {
+      document.removeEventListener('visibilitychange', retour);
+      window.removeEventListener('beforeunload', avertir);
+      void verrou?.release().catch(() => {});
+    };
+  }, [phase]);
+
   function choisir(f: File | undefined | null) {
     if (!f) return;
     setFichier(f);
