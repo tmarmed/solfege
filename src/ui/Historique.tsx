@@ -291,14 +291,14 @@ function Carte({ chanson, storage, onSupprimer }: PropsCarte) {
             </a>
           )}
           {audio && (
-            <button type="button" className="lien" onClick={ecouterMorceau}>
-              ▶ Écouter le morceau
-            </button>
-          )}
-          {audio && !chanson.dossierUrl && (
-            <button type="button" className="lien" onClick={() => void ouvrir(audio)}>
-              Télécharger l’audio d’origine
-            </button>
+            <BoutonDouble
+              libelle="Morceau original"
+              action="ecouter"
+              pour={chanson.titre}
+              onOuvrir={ecouterMorceau}
+              onTelecharger={() => void ouvrir(audio)}
+              occupe={telechargement === audio.name}
+            />
           )}
         </div>
         {confirmation ? (

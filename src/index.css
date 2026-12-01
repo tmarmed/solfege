@@ -608,7 +608,7 @@ button {
 .bouton-double-principal { display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; }
 .bouton-double-telecharger { display: inline-flex; align-items: center; justify-content: center; width: 38px; }
 .bouton-double-separateur { width: 1px; margin: 8px 0; background: #c6d7f6; }
-.chanson-liens { display: flex; gap: 16px; flex-wrap: wrap; }
+.chanson-liens { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
 
 @media (max-width: 640px) {
   .fichiers-ligne .fichiers-boutons { flex-wrap: nowrap; gap: 6px; width: 100%; }
