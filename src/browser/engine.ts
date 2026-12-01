@@ -34,7 +34,7 @@ export function analyze(
     w.onmessage = (ev: MessageEvent<WorkerReply>) => {
       const m = ev.data;
       if (m.type === 'progress') onProgress(m.fraction, m.message);
-      else if (m.type === 'done') resolve({ raw: m.raw, backend: m.backend });
+      else if (m.type === 'done') { console.info(`Solfège : calcul ${m.raw.separated ? 'avec séparation (' + m.backend + ')' : 'sans séparation'}`); resolve({ raw: m.raw, backend: m.backend }); }
       else reject(new Error(m.message));
     };
     w.onerror = (e) => { worker = null; reject(new Error(e.message || 'Erreur pendant l’analyse')); };
