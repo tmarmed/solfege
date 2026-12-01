@@ -600,3 +600,16 @@ button {
 .partition { overflow-x: auto; margin-top: 10px; background: #fff; }
 .fichiers-boutons .bouton { min-height: 36px; padding: 6px 12px; }
 .resultat-entete .bouton { min-height: 36px; }
+
+/* ——— Historique : écouter et voir dans l'application ——— */
+.fichiers-ligne-riche { flex-wrap: wrap; align-items: flex-start; }
+.fichiers-actions { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; margin-left: auto; }
+.fichiers-actions .fichiers-boutons { align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.bouton-fichier.actif { background: var(--primaire); color: #fff; }
+.chanson-liens { display: flex; gap: 16px; flex-wrap: wrap; }
+.visionneuse { flex-basis: 100%; width: 100%; margin-top: 8px; border-top: 1px solid var(--bordure); padding-top: 8px; }
+.visionneuse-entete { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.visionneuse-zone { background: #fff; overflow-x: auto; min-height: 60px; }
+.visionneuse-pages { background: #e9edf3; padding: 10px; display: flex; flex-direction: column; gap: 10px; max-height: 80vh; overflow-y: auto; border-radius: 10px; }
+.page-pdf { background: #fff; box-shadow: 0 1px 4px rgb(27 35 48 / 18%); max-width: 820px; width: 100%; margin: 0 auto; }
+@media (max-width: 640px) { .fichiers-actions { align-items: flex-start; margin-left: 0; } .fichiers-actions .fichiers-boutons { justify-content: flex-start; } }

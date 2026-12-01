@@ -29,6 +29,35 @@ export async function renderScore(container: HTMLElement, xml: string): Promise<
   osmd.render();
 }
 
+/** Affiche la partition mise en pages A4 (les mêmes pages que le PDF), ajustées à la largeur de l'écran. */
+export async function renderPages(container: HTMLElement, xml: string): Promise<number> {
+  container.innerHTML = '';
+  const host = document.createElement('div');
+  host.style.cssText = 'position:absolute;left:-20000px;top:0;width:1100px;background:#fff';
+  document.body.appendChild(host);
+  try {
+    const osmd = new OpenSheetMusicDisplay(host, { ...BASE_OPTIONS, autoResize: false, pageFormat: 'A4_P' });
+    await osmd.load(xml);
+    fitTitle(osmd);
+    osmd.render();
+    const svgs = Array.from(host.querySelectorAll('svg'));
+    svgs.forEach((svg, i) => {
+      const w = parseFloat(svg.getAttribute('width') ?? '0'), h = parseFloat(svg.getAttribute('height') ?? '0');
+      if (!svg.getAttribute('viewBox') && w && h) svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+      svg.removeAttribute('width'); svg.removeAttribute('height');
+      svg.style.cssText = 'display:block;width:100%;height:auto;background:#fff';
+      const page = document.createElement('div');
+      page.className = 'page-pdf';
+      page.setAttribute('aria-label', `Page ${i + 1} sur ${svgs.length}`);
+      page.appendChild(svg);
+      container.appendChild(page);
+    });
+    return svgs.length;
+  } finally {
+    host.remove();
+  }
+}
+
 /** Met en pages A4 et renvoie le PDF. */
 export async function scoreToPdf(xml: string): Promise<Blob> {
   const host = document.createElement('div');

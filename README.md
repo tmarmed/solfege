@@ -14,7 +14,9 @@ ne quitte pas l'appareil (sauf pour être rangé dans *votre* Google Drive).
 - **Piano** : deux portées (main droite / main gauche). **Guitare** : portée + **tablature**.
   **Basse**, **voix**, **batterie** : une portée chacune.
 - **Onglet « Historique »** : tous les morceaux, leur statut (en attente, analyse en cours, terminé, erreur)
-  et les fichiers produits.
+  et les fichiers produits. Pour chaque instrument : voir la partition (MusicXML) ou les pages du PDF,
+  écouter le MIDI et le morceau d'origine directement dans l'application, ou télécharger les fichiers.
+  En mode démo, les 18 morceaux de test y figurent comme exemples.
 - **Fichiers produits**, par instrument et pour le conducteur : **PDF**, **MusicXML** (modifiable dans
   MuseScore, Finale, Sibelius…) et **MIDI**.
 - **Connexion Google** : l'historique est un Google Sheet (« Solfège – Historique ») et les fichiers

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { analyze, decodeAudio } from '../browser/engine';
 import { playScore, stopPlayback } from '../browser/playback';
-import { renderScore, scoreToPdf } from '../browser/render';
+import { renderPages, renderScore, scoreToPdf } from '../browser/render';
 import { saveFile } from '../browser/save';
 import { toMidi } from '../core/midi';
 import { toMusicXml } from '../core/musicxml';
@@ -49,6 +49,8 @@ export function Nouveau({ storage, onSongChanged }: Props) {
   const [partie, setPartie] = useState<string>('tout');
   const [enregistrement, setEnregistrement] = useState<'non' | 'encours' | 'fait' | 'erreur'>('non');
   const [survol, setSurvol] = useState(false);
+  /** Affichage en pages A4 (celles du PDF) plutôt qu'en continu. */
+  const [enPages, setEnPages] = useState(false);
   /** Ce qui est en train d'être joué (partie + réglages), ou null. */
   const [lectureDe, setLectureDe] = useState<string | null>(null);
   const [urlAudio, setUrlAudio] = useState<string | null>(null);
@@ -76,8 +78,8 @@ export function Nouveau({ storage, onSongChanged }: Props) {
   useEffect(() => {
     if (phase !== 'resultat' || !score || !zonePartition.current) return;
     const xml = toMusicXml(score, partieAffichee === 'tout' ? undefined : partieAffichee);
-    void renderScore(zonePartition.current, xml).catch((e) => setErreur(`Affichage de la partition impossible : ${e instanceof Error ? e.message : e}`));
-  }, [phase, score, partieAffichee]);
+    void (enPages ? renderPages(zonePartition.current, xml) : renderScore(zonePartition.current, xml)).catch((e) => setErreur(`Affichage de la partition impossible : ${e instanceof Error ? e.message : e}`));
+  }, [phase, score, partieAffichee, enPages]);
 
   useEffect(() => () => { if (urlAudio) URL.revokeObjectURL(urlAudio); }, [urlAudio]);
   // La partition change (réglages, autre instrument) : on arrête l'écoute en cours.
@@ -321,11 +323,14 @@ export function Nouveau({ storage, onSongChanged }: Props) {
             >
               {lecture ? '■ Arrêter' : '▶ Écouter la partition'}
             </button>
+            <button className="bouton bouton-secondaire" aria-pressed={enPages} onClick={() => setEnPages(!enPages)}>
+              {enPages ? 'Vue continue' : 'Voir les pages PDF'}
+            </button>
             <button className="bouton bouton-secondaire" onClick={() => void (async () => telecharger(await scoreToPdf(toMusicXml(score, courant)), `${nomCourant}.pdf`))()}>PDF</button>
             <button className="bouton bouton-secondaire" onClick={() => void telecharger(new Blob([toMusicXml(score, courant)]), `${nomCourant}.musicxml`)}>MusicXML</button>
             <button className="bouton bouton-secondaire" onClick={() => void telecharger(new Blob([toMidi(score, courant) as BlobPart]), `${nomCourant}.mid`)}>MIDI</button>
           </div>
-          <div className="partition" ref={zonePartition} />
+          <div className={enPages ? 'partition visionneuse-pages' : 'partition'} ref={zonePartition} />
         </div>
       </section>
     );
