@@ -6,6 +6,7 @@ import type { Score } from '../core/score';
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let finTimer: number | undefined;
+let debut = 0;
 
 export function stopPlayback(): void {
   window.clearTimeout(finTimer);
@@ -96,7 +97,7 @@ export function playMidi(data: Uint8Array, onEnd: () => void): number {
   return playNotes(parseMidi(data), onEnd);
 }
 
-function playNotes(notes: NoteJouee[], onEnd: () => void): number {
+function playNotes(notes: NoteJouee[], onEnd: () => void, from = 0): number {
   stopPlayback();
   const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   ctx ??= new Ctx();
@@ -106,13 +107,16 @@ function playNotes(notes: NoteJouee[], onEnd: () => void): number {
   out.gain.value = 0.5;
   out.connect(ac.destination);
   master = out;
-  const t0 = ac.currentTime + 0.15;
+  const t0 = ac.currentTime + 0.15 - from;
+  debut = t0;
   let end = 0;
   // bruit blanc partagé pour la batterie
   const noise = ac.createBuffer(1, Math.round(ac.sampleRate * 0.2), ac.sampleRate);
   const nd = noise.getChannelData(0);
   for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
   for (const n of notes) {
+    end = Math.max(end, n.start + Math.max(0.08, n.dur));
+    if (n.start + 0.02 < from) continue;
     const start = t0 + n.start;
     const dur = Math.max(0.08, n.dur);
     const vel = 0.12 + 0.2 * Math.min(1, n.vel);
@@ -153,6 +157,52 @@ function playNotes(notes: NoteJouee[], onEnd: () => void): number {
     g.gain.exponentialRampToValueAtTime(0.0001, start + dur + 0.06);
     o.connect(g); o.start(start); o.stop(start + dur + 0.08);
   }
-  finTimer = window.setTimeout(() => { stopPlayback(); onEnd(); }, (end + 0.4) * 1000);
+  finTimer = window.setTimeout(() => { stopPlayback(); onEnd(); }, (end - from + 0.4) * 1000);
   return end;
+}
+
+/** Durée (s) d'une suite de notes MIDI. */
+export function midiDuration(data: Uint8Array): number {
+  return parseMidi(data).reduce((m, n) => Math.max(m, n.start + n.dur), 0);
+}
+
+/**
+ * Lecteur MIDI pilotable (fenêtre plein écran) : lecture depuis une position, pause, position courante.
+ * Un seul lecteur joue à la fois.
+ */
+export class MidiPlayer {
+  private notes: NoteJouee[];
+  readonly duration: number;
+  private pos = 0;
+  playing = false;
+  private onChange: () => void;
+  constructor(data: Uint8Array, onChange: () => void) {
+    this.onChange = onChange;
+    this.notes = parseMidi(data);
+    this.duration = this.notes.reduce((m, n) => Math.max(m, n.start + n.dur), 0);
+  }
+  play(from = this.pos) {
+    this.pos = from >= this.duration - 0.05 ? 0 : from;
+    playNotes(this.notes, () => { this.playing = false; this.pos = 0; this.onChange(); }, this.pos);
+    this.playing = true;
+    this.onChange();
+  }
+  pause() {
+    if (!this.playing) return;
+    this.pos = this.position();
+    stopPlayback();
+    this.playing = false;
+    this.onChange();
+  }
+  seek(t: number) {
+    const was = this.playing;
+    if (was) stopPlayback();
+    this.pos = Math.max(0, Math.min(this.duration, t));
+    if (was) this.play(this.pos); else this.onChange();
+  }
+  position(): number {
+    if (!this.playing || !ctx) return this.pos;
+    return Math.max(0, Math.min(this.duration, ctx.currentTime - debut));
+  }
+  stop() { if (this.playing) stopPlayback(); this.playing = false; }
 }

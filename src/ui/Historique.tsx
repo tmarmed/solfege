@@ -1,11 +1,12 @@
 // Onglet « Historique » : liste des chansons analysées, avec leurs partitions.
 
-import { playMidi, stopPlayback } from '../browser/playback';
-import { renderPages, renderScore } from '../browser/render';
 import { saveFile } from '../browser/save';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { STATUS_LABEL } from '../types';
 import type { FileKind, SongFile, SongRecord, SongStorage } from '../types';
+import { BoutonDouble } from './BoutonDouble';
+import { Visionneuse } from './Visionneuse';
+import type { OuvertureVisionneuse } from './Visionneuse';
 
 interface Props {
   storage: SongStorage;
@@ -165,70 +166,30 @@ function Carte({ chanson, storage, onSupprimer }: PropsCarte) {
   const groupes = grouper(chanson);
   const audio = chanson.fichiers.find((f) => f.kind === 'audio');
 
-  // Écoute et visualisation dans l'application (en plus du téléchargement).
-  const [audioUrl, setAudioUrl] = useState<string | null>(null);
-  const [vue, setVue] = useState<{ nom: string; instrument: string; mode: 'partition' | 'pages' } | null>(null);
-  const fichiersRef = useRef(chanson.fichiers);
-  useEffect(() => { fichiersRef.current = chanson.fichiers; }, [chanson.fichiers]);
-  const [midiEnCours, setMidiEnCours] = useState<string | null>(null);
-  const [occupe, setOccupe] = useState<string | null>(null);
-  const zoneVue = useRef<HTMLDivElement>(null);
+  // Voir / écouter : tout s'ouvre dans la fenêtre plein écran.
+  const [visio, setVisio] = useState<OuvertureVisionneuse | null>(null);
+  const fermerVisio = useCallback(() => setVisio(null), []);
+  const lire = async (f: SongFile) => storage.getFile(chanson.id, f);
 
-  useEffect(() => () => { if (audioUrl) URL.revokeObjectURL(audioUrl); }, [audioUrl]);
-  useEffect(() => () => stopPlayback(), []);
+  const ouvrirFichier = (nom: string, fichiers: SongFile[], fichier: SongFile) => {
+    const xmlFile = fichiers.find((f) => f.kind === 'musicxml');
+    const mode = fichier.kind === 'pdf' ? 'pdf' : fichier.kind === 'midi' ? 'midi' : 'musicxml';
+    setVisio({
+      titre: chanson.titre,
+      sousTitre: nom,
+      mode,
+      charger: async () => ({
+        xml: xmlFile ? await (await lire(xmlFile)).text() : undefined,
+        midi: fichier.kind === 'midi' ? new Uint8Array(await (await lire(fichier)).arrayBuffer()) : undefined,
+      }),
+      telecharger: () => ouvrir(fichier),
+    });
+  };
 
-  const ecouterMorceau = async () => {
+  const ecouterMorceau = () => {
     if (!audio) return;
-    if (audioUrl) { setAudioUrl(null); return; }
-    setErreur(null);
-    setOccupe('audio');
-    try {
-      setAudioUrl(URL.createObjectURL(await storage.getFile(chanson.id, audio)));
-    } catch (e) {
-      setErreur(messageDe(e));
-    } finally {
-      setOccupe(null);
-    }
+    setVisio({ titre: chanson.titre, sousTitre: 'Morceau d’origine', mode: 'audio', charger: async () => ({ audio: await lire(audio) }), telecharger: () => ouvrir(audio) });
   };
-
-  const ecouterMidi = async (nom: string, fichier: SongFile) => {
-    if (midiEnCours === nom) { stopPlayback(); setMidiEnCours(null); return; }
-    setErreur(null);
-    setOccupe(`midi:${nom}`);
-    try {
-      const blob = await storage.getFile(chanson.id, fichier);
-      playMidi(new Uint8Array(await blob.arrayBuffer()), () => setMidiEnCours(null));
-      setMidiEnCours(nom);
-    } catch (e) {
-      setErreur(messageDe(e));
-    } finally {
-      setOccupe(null);
-    }
-  };
-
-  // Affichage de la partition (MusicXML) ou de ses pages A4 (celles du PDF) sous la ligne de l'instrument.
-  useEffect(() => {
-    if (!vue) return;
-    const xmlFile = fichiersRef.current.find((f) => f.kind === 'musicxml' && (f.instrument ?? '') === vue.instrument);
-    const zone = zoneVue.current;
-    if (!xmlFile || !zone) return;
-    let annule = false;
-    zone.textContent = 'Chargement de la partition…';
-    void (async () => {
-      try {
-        const xml = await (await storage.getFile(chanson.id, xmlFile)).text();
-        if (annule) return;
-        if (vue.mode === 'pages') await renderPages(zone, xml);
-        else await renderScore(zone, xml);
-      } catch (e) {
-        if (!annule) zone.textContent = `Affichage impossible : ${messageDe(e)}`;
-      }
-    })();
-    return () => { annule = true; };
-  }, [vue, chanson.id, storage]);
-
-  const basculerVue = (nom: string, instrument: string, mode: 'partition' | 'pages') =>
-    setVue((v) => (v && v.nom === nom && v.mode === mode ? null : { nom, instrument, mode }));
 
   const ouvrir = async (fichier: SongFile) => {
     setErreur(null);
@@ -254,23 +215,6 @@ function Carte({ chanson, storage, onSupprimer }: PropsCarte) {
     }
   };
 
-  const boutonFichier = (fichier: SongFile, libelle: string) =>
-    fichier.url ? (
-      <a key={fichier.name} className="bouton bouton-fichier" href={fichier.url} target="_blank" rel="noopener noreferrer" title={fichier.name}>
-        {libelle}
-      </a>
-    ) : (
-      <button
-        key={fichier.name}
-        type="button"
-        className="bouton bouton-fichier"
-        onClick={() => void ouvrir(fichier)}
-        disabled={telechargement === fichier.name}
-        title={`Télécharger ${fichier.name}`}
-      >
-        {telechargement === fichier.name ? '…' : libelle}
-      </button>
-    );
 
   return (
     <article className="carte chanson">
@@ -311,41 +255,21 @@ function Carte({ chanson, storage, onSupprimer }: PropsCarte) {
       {groupes.length > 0 && (
         <ul className="fichiers">
           {groupes.map((groupe) => (
-            <li key={groupe.nom} className="fichiers-ligne fichiers-ligne-riche">
+            <li key={groupe.nom} className="fichiers-ligne">
               <span className="fichiers-nom">{groupe.nom}</span>
-              <div className="fichiers-actions">
-                <span className="fichiers-boutons" aria-label="Ouvrir dans l’application">
-                  <span className="discret petit">Ouvrir</span>
-                  {groupe.fichiers.some((f) => f.kind === 'musicxml') && (
-                    <>
-                      <button type="button" className={`bouton bouton-fichier${vue?.nom === groupe.nom && vue.mode === 'partition' ? ' actif' : ''}`} aria-pressed={vue?.nom === groupe.nom && vue.mode === 'partition'} onClick={() => basculerVue(groupe.nom, groupe.fichiers.find((f) => f.kind === 'musicxml')?.instrument ?? '', 'partition')} title="Voir la partition (MusicXML) dans l’application">
-                        Partition
-                      </button>
-                      <button type="button" className={`bouton bouton-fichier${vue?.nom === groupe.nom && vue.mode === 'pages' ? ' actif' : ''}`} aria-pressed={vue?.nom === groupe.nom && vue.mode === 'pages'} onClick={() => basculerVue(groupe.nom, groupe.fichiers.find((f) => f.kind === 'musicxml')?.instrument ?? '', 'pages')} title="Voir les pages du PDF dans l’application">
-                        Pages PDF
-                      </button>
-                    </>
-                  )}
-                  {groupe.fichiers.filter((f) => f.kind === 'midi').slice(0, 1).map((f) => (
-                    <button key={f.name} type="button" className={`bouton bouton-fichier${midiEnCours === groupe.nom ? ' actif' : ''}`} onClick={() => void ecouterMidi(groupe.nom, f)} disabled={occupe === `midi:${groupe.nom}`} title="Écouter le MIDI dans l’application">
-                      {midiEnCours === groupe.nom ? '■ Arrêter' : '▶ MIDI'}
-                    </button>
-                  ))}
-                </span>
-                <span className="fichiers-boutons" aria-label="Télécharger">
-                  <span className="discret petit">Télécharger</span>
-                  {groupe.fichiers.map((f) => boutonFichier(f, LIBELLE_TYPE[f.kind]))}
-                </span>
-              </div>
-              {vue?.nom === groupe.nom && (
-                <div className="visionneuse">
-                  <div className="visionneuse-entete">
-                    <span className="petit discret">{vue.mode === 'pages' ? 'Pages du PDF' : 'Partition (MusicXML)'} — {groupe.nom}</span>
-                    <button type="button" className="lien" onClick={() => setVue(null)}>Fermer</button>
-                  </div>
-                  <div className={vue.mode === 'pages' ? 'visionneuse-zone visionneuse-pages' : 'visionneuse-zone'} ref={zoneVue} />
-                </div>
-              )}
+              <span className="fichiers-boutons">
+                {groupe.fichiers.map((f) => (
+                  <BoutonDouble
+                    key={f.name}
+                    libelle={LIBELLE_TYPE[f.kind]}
+                    action={f.kind === 'midi' ? 'ecouter' : 'voir'}
+                    pour={groupe.nom}
+                    onOuvrir={() => ouvrirFichier(groupe.nom, groupe.fichiers, f)}
+                    onTelecharger={() => void ouvrir(f)}
+                    occupe={telechargement === f.name}
+                  />
+                ))}
+              </span>
             </li>
           ))}
         </ul>
@@ -357,7 +281,7 @@ function Carte({ chanson, storage, onSupprimer }: PropsCarte) {
         </p>
       )}
 
-      {audioUrl && <audio className="lecteur" controls autoPlay src={audioUrl} />}
+      {visio && <Visionneuse ouverture={visio} onFermer={fermerVisio} />}
 
       <footer className="chanson-pied">
         <div className="chanson-liens">
@@ -367,8 +291,8 @@ function Carte({ chanson, storage, onSupprimer }: PropsCarte) {
             </a>
           )}
           {audio && (
-            <button type="button" className="lien" onClick={() => void ecouterMorceau()} disabled={occupe === 'audio'}>
-              {audioUrl ? 'Fermer le lecteur' : occupe === 'audio' ? 'Chargement…' : '▶ Écouter le morceau'}
+            <button type="button" className="lien" onClick={ecouterMorceau}>
+              ▶ Écouter le morceau
             </button>
           )}
           {audio && !chanson.dossierUrl && (
