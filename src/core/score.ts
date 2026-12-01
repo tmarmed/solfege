@@ -51,7 +51,12 @@ export interface ScoreLayout {
   title: string;
 }
 
-export interface Score { layout: ScoreLayout; parts: PartScore[] }
+export interface Score {
+  layout: ScoreLayout;
+  parts: PartScore[];
+  /** Pulsation comptée à voix haute retrouvée au début (non écrite dans la partition). */
+  countIn?: { count: number; period: number; musicStart: number };
+}
 
 export interface QuantizeContext {
   /** secondes → position en temps (grille des temps) */

@@ -44,6 +44,8 @@ export interface RawAnalysis {
   stemEnergy?: Record<string, number>;
   /** Ressemblance du rythme à lui-même décalé d'un demi-temps / d'un tiers de temps. */
   tatum?: { half: number; third: number; quarter: number };
+  /** Instants (s) des attaques nettes des 30 premières secondes : sert à retrouver une pulsation comptée. */
+  onsets?: number[];
 }
 
 export interface ScoreOptions {
@@ -53,6 +55,11 @@ export interface ScoreOptions {
   beatsPerMeasure?: number;
   /** Décalage manuel du premier temps, en temps (0 = détection). */
   downbeatShift?: number;
+  /**
+   * Pulsation comptée à voix haute avant de jouer (« 1, 2, 3, 4 », dans n'importe quelle langue, en montant
+   * ou en descendant) : 'auto' la cherche, un nombre impose combien de temps ont été comptés. Absent = non.
+   */
+  countIn?: 'auto' | number;
   /** Guitare : ajouter une portée de tablature sous la portée (oui par défaut). */
   tablature?: boolean;
 }
@@ -209,13 +216,14 @@ export async function analyzeAudio(
   const pitched = tracks.filter((t) => t.source !== 'drums').flatMap((t) => t.notes);
   const drumNotes = tracks.find((t) => t.source === 'drums')?.notes ?? [];
   let env = onsetEnvelope(mix22k);
+  const onsets = earlyOnsets(env);
   env = addNoteOnsets(env, pitched, 1);
   if (drumNotes.length) env = addNoteOnsets(env, drumNotes, 1.5);
   const tempo = estimateTempo(env)[0].bpm;
   const beats = trackBeats(env, tempo);
   const tatum = tatumEvidence(env, beats);
   onProgress(1, 'Analyse terminée');
-  return { durationSeconds, separated, tracks, beats, stemEnergy, tatum };
+  return { durationSeconds, separated, tracks, beats, stemEnergy, tatum, onsets };
 }
 
 function tatumEvidence(env: Float32Array, beats: number[]): { half: number; third: number; quarter: number } {
@@ -229,6 +237,79 @@ function tatumEvidence(env: Float32Array, beats: number[]): { half: number; thir
     return e ? (a * (1 - f) + b * f) / e : 0;
   };
   return { half: ac(period / 2), third: (ac(period / 3) + ac((2 * period) / 3)) / 2, quarter: ac(period / 4) };
+}
+
+/** Attaques nettes du début du morceau (pics de l'enveloppe d'attaques). */
+function earlyOnsets(env: Float32Array, seconds = 30): number[] {
+  const fps = 22050 / 256;
+  const n = Math.min(env.length, Math.round(seconds * fps));
+  const out: number[] = [];
+  let last = -100;
+  for (let i = 2; i < n - 2; i++) {
+    if (env[i] > 1.2 && env[i] >= env[i - 1] && env[i] > env[i + 1] && env[i] >= env[i - 2] && env[i] >= env[i + 2] && i - last > 0.16 * fps) {
+      out.push(i / fps);
+      last = i;
+    }
+  }
+  return out;
+}
+
+export interface CountIn {
+  /** Nombre de temps comptés. */
+  count: number;
+  /** Durée d'un temps (s). */
+  period: number;
+  /** Instant où la musique commence (premier temps après le compte). */
+  musicStart: number;
+}
+
+/**
+ * Retrouve une pulsation comptée au tout début : une suite d'attaques régulières (les nombres dits à voix
+ * haute, peu importe la langue ou le sens), avant les premières vraies notes.
+ */
+export function detectCountIn(onsets: number[], notes: RawNote[], want: 'auto' | number): CountIn | null {
+  if (onsets.length < 2) return null;
+  const o0 = onsets[0];
+  // Début probable de la musique : la première vraie note tenue (un mot dit n'en produit en général pas).
+  const firstNote = notes.filter((n) => n.amplitude >= 0.45 && n.end - n.start >= 0.3).map((n) => n.start).sort((x, y) => x - y)[0] ?? Infinity;
+  let best: { run: number[]; d: number; score: number } | null = null;
+  for (let j = 1; j < Math.min(onsets.length, 10); j++) {
+    const d = onsets[j] - o0;
+    if (d < 0.28 || d > 1.6) continue;
+    const tol = Math.max(0.05, 0.14 * d);
+    const limit = typeof want === 'number' ? Infinity : firstNote - 0.15 * d;
+    const run = [o0];
+    for (;;) {
+      const expected = run[run.length - 1] + d;
+      if (expected > limit || run.length >= (typeof want === 'number' ? want : 16)) break;
+      const hit = onsets.find((t) => Math.abs(t - expected) <= tol);
+      if (hit === undefined) break;
+      run.push(hit);
+    }
+    if (run.length < 2) continue;
+    // Un mot de plusieurs syllabes donne plusieurs attaques : on garde la battue qui explique le plus de
+    // temps avant la musique, et qui s'enchaîne le mieux avec elle (musique ≈ un temps après le dernier compte).
+    const period = (run[run.length - 1] - run[0]) / (run.length - 1);
+    const gap = isFinite(firstNote) ? (firstNote - run[run.length - 1]) / period : 1;
+    if (typeof want !== 'number' && gap < 0.6) continue;
+    const score = run.length - 0.5 * Math.min(1, Math.abs(gap - 1));
+    if (!best || score > best.score) best = { run, d: period, score };
+  }
+  if (!best) return null;
+  let count = typeof want === 'number' ? want : best.run.length;
+  if (typeof want !== 'number' && count > 8) count = 4;
+  if (count < 2) return null;
+  const period = best.d;
+  let musicStart = o0 + count * period;
+  // Les mots dits ne tombent pas au centième près : on cale le début de la musique sur la vraie première
+  // note proche du temps attendu. Si la personne a marqué une pause après le compte, sur la première note.
+  const starts = notes.filter((n) => n.amplitude >= 0.4 && n.start >= musicStart - 0.35 * period).map((n) => n.start).sort((x, y) => x - y);
+  if (starts.length) musicStart = starts[0];
+  else {
+    const near = onsets.find((t) => Math.abs(t - musicStart) <= 0.3 * period);
+    if (near !== undefined) musicStart = near;
+  }
+  return { count, period, musicStart };
 }
 
 export function isMultiInstrument(e: Record<string, number>): boolean {
@@ -260,7 +341,8 @@ interface Regrid { beats: number[]; subdivision: 2 | 3 }
 function subdivisionOf(beats: number[], notes: RawNote[], tatum?: RawAnalysis['tatum']): 2 | 3 {
   // Le son d'abord : le rythme se ressemble-t-il à un demi-temps ou à un tiers de temps d'écart ?
   if (tatum && Math.max(tatum.half, tatum.third, tatum.quarter) > 0.05) {
-    return tatum.third > 1.15 * Math.max(tatum.half, tatum.quarter) ? 3 : 2;
+    // ternaire seulement si l'indice est net (un morceau tout en noires ne dit rien de la subdivision)
+    return tatum.third >= 0.1 && tatum.third > 1.15 * Math.max(tatum.half, tatum.quarter) ? 3 : 2;
   }
   const t2b = makeTimeToBeat(beats);
   if ((globalThis as { SOLFEGE_DEBUG?: boolean }).SOLFEGE_DEBUG) {
@@ -278,6 +360,14 @@ function medianInterval(beats: number[]): number {
 
 /** Mise en partition à partir de l'écoute. Rapide : peut être relancée avec d'autres options. */
 export function buildScore(raw: RawAnalysis, options: ScoreOptions): Score {
+  // Pulsation comptée à voix haute : elle donne le tempo et le premier temps, et ne s'écrit pas.
+  const countIn = options.countIn !== undefined && raw.onsets
+    ? detectCountIn(raw.onsets, raw.tracks.filter((t) => t.source !== 'drums').flatMap((t) => t.notes), options.countIn)
+    : null;
+  if (countIn) {
+    const from = countIn.musicStart - 0.3 * countIn.period;
+    raw = { ...raw, tracks: raw.tracks.map((t) => ({ ...t, notes: t.notes.filter((n) => n.start >= from) })) };
+  }
   const pitchedTracks = raw.tracks.filter((t) => t.source !== 'drums');
   const allPitched = pitchedTracks.flatMap((t) => t.notes);
   const allNotes = raw.tracks.flatMap((t) => t.notes);
@@ -287,9 +377,23 @@ export function buildScore(raw: RawAnalysis, options: ScoreOptions): Score {
   // Les temps suivis ont une gigue d'une trame (11,6 ms) : on les lisse, sans gommer les rubatos.
   let beats = raw.beats.length >= 4 ? smoothBeats(raw.beats, TUNE.smooth) : [0, 0.5, 1, 1.5];
   const rhythmNotes = allPitched.length ? allPitched : allNotes;
+  let countDownbeat = -1;
+  if (countIn) {
+    // La grille des temps part du compte : même battue, calée pour qu'un temps tombe au début de la musique.
+    const tracked = medianInterval(beats);
+    if (Math.abs(tracked - countIn.period) / countIn.period < 0.12) {
+      const near = beats.reduce((b, t) => (Math.abs(t - countIn.musicStart) < Math.abs(b - countIn.musicStart) ? t : b), beats[0]);
+      const delta = countIn.musicStart - near;
+      beats = beats.map((t) => t + delta);
+    } else {
+      beats = [];
+      for (let t = countIn.musicStart - countIn.count * countIn.period; t < raw.durationSeconds + 2 * countIn.period; t += countIn.period) beats.push(t);
+    }
+    countDownbeat = beats.reduce((bi, t, i) => (Math.abs(t - countIn.musicStart) < Math.abs(beats[bi] - countIn.musicStart) ? i : bi), 0);
+  }
   // La battue suivie peut être décalée d'un demi-temps (contretemps) : on la recale sur les
   // notes accentuées (basses, notes longues).
-  {
+  if (!countIn) {
     const mn = meterNotes(beats, rhythmNotes);
     if ((globalThis as { SOLFEGE_DEBUG?: boolean }).SOLFEGE_DEBUG) console.log('   accent temps', accentAt(mn, 0, 1).toFixed(1), 'contretemps', accentAt(mn, 0.5, 1).toFixed(1), 'graves seuls', bassAt(mn, 0).toFixed(1), bassAt(mn, 0.5).toFixed(1));
     const on = accentAt(mn, 0, 1), off = accentAt(mn, 0.5, 1);
@@ -300,7 +404,7 @@ export function buildScore(raw: RawAnalysis, options: ScoreOptions): Score {
   }
   let grid: Regrid = { beats, subdivision: subdivisionOf(beats, rhythmNotes, raw.tatum) };
   // En ternaire, la battue peut être décalée d'une croche (un tiers de temps) : même recalage sur les basses.
-  if (grid.subdivision === 3) {
+  if (grid.subdivision === 3 && !countIn) {
     const mn = meterNotes(beats, rhythmNotes);
     const score = (ph: number) => accentAt(mn, ph, 1) + 3 * bassAt(mn, ph);
     const s0 = score(0), s1 = score(1 / 3), s2 = score(2 / 3);
@@ -311,9 +415,12 @@ export function buildScore(raw: RawAnalysis, options: ScoreOptions): Score {
       grid = { beats, subdivision: 3 };
     }
   }
-  let meter = meterFor(grid, rhythmNotes, options.beatsPerMeasure);
+  // Le nombre de temps comptés donne en général la mesure (3 → 3 temps, 4 ou 8 → 4 temps, 6 → 3 temps).
+  const countMeter = countIn ? ({ 3: 3, 4: 4, 6: 3, 8: 4 } as Record<number, number>)[countIn.count] : undefined;
+  let meter = meterFor(grid, rhythmNotes, options.beatsPerMeasure ?? countMeter);
+  if (countIn) meter = { ...meter, downbeat: countDownbeat % meter.beatsPerMeasure };
   let bpm = 60 / medianInterval(grid.beats);
-  if (grid.subdivision === 2 && meter.beatsPerMeasure === 3 && !options.beatsPerMeasure) {
+  if (grid.subdivision === 2 && meter.beatsPerMeasure === 3 && !options.beatsPerMeasure && !countIn) {
     const mn = meterNotes(grid.beats, rhythmNotes);
     const d = meter.downbeat;
     const b2t = makeBeatToTime(grid.beats);
@@ -407,7 +514,7 @@ export function buildScore(raw: RawAnalysis, options: ScoreOptions): Score {
     bpm,
     title: options.title,
   };
-  return { layout, parts };
+  return { layout, parts, countIn: countIn ?? undefined };
 }
 
 function bassAt(mn: MeterNote[], phase: number): number {

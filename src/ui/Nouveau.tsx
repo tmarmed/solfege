@@ -23,7 +23,15 @@ interface Props {
 
 type Phase = 'choix' | 'analyse' | 'resultat';
 
-interface Reglages { instrument: InstrumentChoice; mesure: 'auto' | '3' | '4' | '2'; decalage: number; tablature: boolean }
+interface Reglages {
+  instrument: InstrumentChoice;
+  mesure: 'auto' | '3' | '4' | '2';
+  decalage: number;
+  tablature: boolean;
+  /** Pulsation comptée à voix haute au début : non, à chercher, ou nombre de temps comptés. */
+  compte: 'non' | 'auto' | '2' | '3' | '4' | '5' | '6' | '7' | '8';
+}
+const compteDe = (c: Reglages['compte']): 'auto' | number | undefined => (c === 'non' ? undefined : c === 'auto' ? 'auto' : Number(c));
 
 const nettoyer = (nom: string) => nom.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || 'Morceau';
 
@@ -44,8 +52,7 @@ export function Nouveau({ storage, onSongChanged }: Props) {
   const [phase, setPhase] = useState<Phase>('choix');
   const [fichier, setFichier] = useState<File | null>(null);
   // Enregistrement au micro
-  const [micro, setMicro] = useState<'repos' | 'ouverture' | 'decompte' | 'enregistrement' | 'refuse' | 'aucun'>('repos');
-  const [compte, setCompte] = useState(3);
+  const [micro, setMicro] = useState<'repos' | 'ouverture' | 'enregistrement' | 'refuse' | 'aucun'>('repos');
   const [secondes, setSecondes] = useState(0);
   const [niveaux, setNiveaux] = useState<number[]>([]);
   const [enregistre, setEnregistre] = useState(false);
@@ -54,7 +61,7 @@ export function Nouveau({ storage, onSongChanged }: Props) {
   const minuteries = useRef<number[]>([]);
   const [titre, setTitre] = useState('');
   const [mode, setMode] = useState<SeparationMode>('auto');
-  const [reglages, setReglages] = useState<Reglages>({ instrument: 'auto', mesure: 'auto', decalage: 0, tablature: true });
+  const [reglages, setReglages] = useState<Reglages>({ instrument: 'auto', mesure: 'auto', decalage: 0, tablature: true, compte: 'non' });
   const [progression, setProgression] = useState({ fraction: 0, message: '' });
   const [erreur, setErreur] = useState<string | null>(null);
   const [brut, setBrut] = useState<RawAnalysis | null>(null);
@@ -77,6 +84,7 @@ export function Nouveau({ storage, onSongChanged }: Props) {
         beatsPerMeasure: reglages.mesure === 'auto' ? undefined : Number(reglages.mesure),
         downbeatShift: reglages.decalage,
         tablature: reglages.tablature,
+        countIn: compteDe(reglages.compte),
       });
     } catch (e) {
       console.error(e);
@@ -115,7 +123,7 @@ export function Nouveau({ storage, onSongChanged }: Props) {
   // Pendant l'analyse : on empêche l'écran de se mettre en veille (sinon le téléphone suspend le calcul)
   // et on prévient avant de quitter la page (l'analyse serait perdue).
   useEffect(() => {
-    if (phase !== 'analyse' && micro !== 'decompte' && micro !== 'enregistrement') return;
+    if (phase !== 'analyse' && micro !== 'enregistrement') return;
     let verrou: { release(): Promise<void> } | null = null;
     const nav = navigator as Navigator & { wakeLock?: { request(type: 'screen'): Promise<{ release(): Promise<void> }> } };
     const demander = () => { void nav.wakeLock?.request('screen').then((v) => { verrou = v; }).catch(() => {}); };
@@ -155,6 +163,7 @@ export function Nouveau({ storage, onSongChanged }: Props) {
       setFichier(f);
       setTitre(nom);
       setEnregistre(true);
+      setReglages((r) => ({ ...r, compte: 'auto' }));
       setUrlApercu(URL.createObjectURL(f));
       setMicro('repos');
     } catch (e) {
@@ -179,28 +188,18 @@ export function Nouveau({ storage, onSongChanged }: Props) {
     try {
       const s = await openMic(); // le navigateur demande l'autorisation ici
       session.current = s;
-      setCompte(3);
       setSecondes(0);
       setNiveaux([]);
-      setMicro('decompte');
-      let reste = 3;
-      const decompte = window.setInterval(() => {
-        reste -= 1;
-        if (reste > 0) { setCompte(reste); return; }
-        window.clearInterval(decompte);
-        if (session.current !== s) return;
-        s.start();
-        const debut = Date.now();
-        setMicro('enregistrement');
-        const suivi = window.setInterval(() => {
-          const t = (Date.now() - debut) / 1000;
-          setSecondes(t);
-          setNiveaux((n) => [...n.slice(-47), s.level()]);
-          if (t >= DUREE_MAX) void arreterMicro();
-        }, 100);
-        minuteries.current.push(suivi);
-      }, 1000);
-      minuteries.current.push(decompte);
+      s.start();
+      const debut = Date.now();
+      setMicro('enregistrement');
+      const suivi = window.setInterval(() => {
+        const t = (Date.now() - debut) / 1000;
+        setSecondes(t);
+        setNiveaux((n) => [...n.slice(-47), s.level()]);
+        if (t >= DUREE_MAX) void arreterMicro();
+      }, 100);
+      minuteries.current.push(suivi);
     } catch (e) {
       const type = micErrorOf(e);
       setMicro(type === 'refuse' ? 'refuse' : type === 'aucun' ? 'aucun' : 'repos');
@@ -213,6 +212,7 @@ export function Nouveau({ storage, onSongChanged }: Props) {
     setEnregistre(false);
     setUrlApercu(null);
     setMicro('repos');
+    setReglages((r) => ({ ...r, compte: 'non' }));
     setFichier(f);
     setTitre(nettoyer(f.name.replace(/\.[a-z0-9]+$/i, '')));
     setErreur(null);
@@ -284,7 +284,7 @@ export function Nouveau({ storage, onSongChanged }: Props) {
       });
       if (!raw.tracks.some((t) => t.notes.length)) throw new Error('Aucune note n’a été reconnue dans ce morceau.');
       setProgression({ fraction: 1, message: 'Écriture des partitions' });
-      const s = buildScore(raw, { title: nettoyer(titre), instrument: reglages.instrument, beatsPerMeasure: reglages.mesure === 'auto' ? undefined : Number(reglages.mesure), downbeatShift: reglages.decalage, tablature: reglages.tablature });
+      const s = buildScore(raw, { title: nettoyer(titre), instrument: reglages.instrument, beatsPerMeasure: reglages.mesure === 'auto' ? undefined : Number(reglages.mesure), downbeatShift: reglages.decalage, tablature: reglages.tablature, countIn: compteDe(reglages.compte) });
       setBrut(raw);
       setPartie(s.parts.length > 1 ? 'tout' : s.parts[0].id);
       setPhase('resultat');
@@ -299,7 +299,7 @@ export function Nouveau({ storage, onSongChanged }: Props) {
 
   function recommencer() {
     setPhase('choix'); setFichier(null); setTitre(''); setBrut(null); setSongId(null); setErreur(null);
-    setReglages({ instrument: 'auto', mesure: 'auto', decalage: 0, tablature: true }); setEnregistrement('non');
+    setReglages({ instrument: 'auto', mesure: 'auto', decalage: 0, tablature: true, compte: 'non' }); setEnregistrement('non');
     setEnregistre(false); setUrlApercu(null); setMicro('repos');
   }
 
@@ -335,7 +335,11 @@ export function Nouveau({ storage, onSongChanged }: Props) {
             <span className="puce">Mesure {L.meter.label}</span>
             <span className="puce">{L.key.label}</span>
             {score.parts.map((p) => <span key={p.id} className="puce puce-instrument">{p.name}</span>)}
+            {score.countIn && <span className="puce">Pulsation comptée : {score.countIn.count} temps</span>}
           </div>
+          {reglages.compte !== 'non' && !score.countIn && (
+            <p className="discret petit">La pulsation comptée au début n’a pas été reconnue : le tempo est estimé d’après la musique. Vous pouvez indiquer le nombre de temps comptés dans « Corriger si besoin ».</p>
+          )}
           {urlAudio && <audio className="lecteur" controls src={urlAudio} />}
           {enregistrement === 'encours' && <p className="etape"><span className="roue" aria-hidden="true" /> Enregistrement des partitions…</p>}
           {enregistrement === 'fait' && !modifie && <p className="message message-info">Partitions enregistrées. Retrouvez-les dans l’onglet Historique.</p>}
@@ -367,6 +371,13 @@ export function Nouveau({ storage, onSongChanged }: Props) {
                 </select>
               </label>
             )}
+            <label>Pulsation comptée au début
+              <select value={reglages.compte} onChange={(e) => setReglages({ ...reglages, compte: e.target.value as Reglages['compte'], decalage: 0 })}>
+                <option value="non">Non</option>
+                <option value="auto">Oui, à retrouver automatiquement</option>
+                {['2', '3', '4', '5', '6', '7', '8'].map((n) => <option key={n} value={n}>Oui, {n} temps comptés</option>)}
+              </select>
+            </label>
             <label>Mesure
               <select value={reglages.mesure} onChange={(e) => setReglages({ ...reglages, mesure: e.target.value as Reglages['mesure'], decalage: 0 })}>
                 <option value="auto">Automatique</option>
@@ -454,37 +465,37 @@ export function Nouveau({ storage, onSongChanged }: Props) {
             <option value="voix">Voix</option>
           </select>
         </label>
+        <label>Pulsation comptée au début
+          <select value={reglages.compte} onChange={(e) => setReglages({ ...reglages, compte: e.target.value as Reglages['compte'] })}>
+            <option value="non">Non</option>
+            <option value="auto">Oui, à retrouver automatiquement</option>
+            {['2', '3', '4', '5', '6', '7', '8'].map((n) => <option key={n} value={n}>Oui, {n} temps comptés</option>)}
+          </select>
+        </label>
       </div>
       <button className="bouton" onClick={() => void lancer()} disabled={!titre.trim()}>Analyser et écrire les partitions</button>
     </>
   );
 
-  // Décompte puis enregistrement en cours
-  if (micro === 'decompte' || micro === 'enregistrement') {
+  // Enregistrement en cours
+  if (micro === 'enregistrement') {
     return (
       <section className="carte nouveau micro-carte" aria-live="polite">
-        {micro === 'decompte' ? (
-          <>
-            <span className="micro-badge micro-badge-attente">Préparez-vous…</span>
-            <span className="micro-decompte" aria-label={`Début dans ${compte}`}>{compte}</span>
-            <p className="discret petit">L’enregistrement démarre à la fin du décompte.</p>
-          </>
-        ) : (
-          <>
-            <span className="micro-badge"><span className="micro-point" aria-hidden="true" />Enregistrement en cours</span>
-            <span className="micro-chrono">{temps(secondes)}</span>
-            <div className="micro-niveau" role="img" aria-label="Niveau du son">
-              {Array.from({ length: 48 }, (_, i) => {
-                const v = niveaux[niveaux.length - 48 + i] ?? 0;
-                return <span key={i} className={v > 0.85 ? 'fort' : undefined} style={{ height: `${Math.max(6, v * 100)}%` }} />;
-              })}
-            </div>
-            <button type="button" className="micro-stop" onClick={() => void arreterMicro()} aria-label="Arrêter l’enregistrement">
-              <svg aria-hidden="true" width="36" height="36" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2" /></svg>
-              <span>Arrêter</span>
-            </button>
-          </>
-        )}
+        <span className="micro-badge"><span className="micro-point" aria-hidden="true" />Enregistrement en cours</span>
+        <span className="micro-chrono">{temps(secondes)}</span>
+        <div className="micro-niveau" role="img" aria-label="Niveau du son">
+          {Array.from({ length: 48 }, (_, i) => {
+            const v = niveaux[niveaux.length - 48 + i] ?? 0;
+            return <span key={i} className={v > 0.85 ? 'fort' : undefined} style={{ height: `${Math.max(6, v * 100)}%` }} />;
+          })}
+        </div>
+        <p className="micro-consigne">
+          <strong>Donnez d’abord la pulsation à voix haute</strong> : « 1, 2, 3, 4 » (ou plus, en montant ou en descendant, dans la langue que vous voulez), puis enchaînez sans vous arrêter.
+        </p>
+        <button type="button" className="micro-stop" onClick={() => void arreterMicro()} aria-label="Arrêter l’enregistrement">
+          <svg aria-hidden="true" width="36" height="36" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2" /></svg>
+          <span>Arrêter</span>
+        </button>
         <button type="button" className="lien" onClick={annulerMicro}>Annuler</button>
         <p className="discret petit">Gardez cette page ouverte · 5 min au plus</p>
       </section>
@@ -545,7 +556,7 @@ export function Nouveau({ storage, onSongChanged }: Props) {
               <strong>Enregistrer avec le micro</strong>
               <span className="discret petit">
                 {microPossible
-                  ? micro === 'ouverture' ? 'Autorisez l’accès au micro…' : 'Chantez, jouez ou tapez dans les mains'
+                  ? micro === 'ouverture' ? 'Autorisez l’accès au micro…' : 'Comptez la pulsation à voix haute (1, 2, 3, 4…), puis chantez, jouez ou tapez dans les mains · 5 min au plus'
                   : inClaudeArtifact() ? 'Indisponible dans cette démo (Claude bloque le micro). Disponible dans la version installée.' : 'Indisponible dans ce navigateur.'}
               </span>
             </>
