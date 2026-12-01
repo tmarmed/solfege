@@ -8,8 +8,11 @@ ne quitte pas l'appareil (sauf pour être rangé dans *votre* Google Drive).
 ## Ce que fait l'application
 
 - **Onglet « Nouveau »** : import du fichier → analyse → partitions affichées, avec le tempo,
-  la mesure, la tonalité et les instruments trouvés. Trois réglages permettent de corriger
-  sans relancer l'analyse : instrument (piano / guitare), mesure (2, 3 ou 4 temps), place du premier temps.
+  la mesure, la tonalité et les instruments trouvés. Des réglages permettent de corriger
+  sans relancer l'analyse : instrument (piano / guitare), tablature, mesure (2, 3 ou 4 temps), place du
+  premier temps. Le bouton « Écouter la partition » rejoue les notes écrites, pour comparer à l'oreille.
+- **Piano** : deux portées (main droite / main gauche). **Guitare** : portée + **tablature**.
+  **Basse**, **voix**, **batterie** : une portée chacune.
 - **Onglet « Historique »** : tous les morceaux, leur statut (en attente, analyse en cours, terminé, erreur)
   et les fichiers produits.
 - **Fichiers produits**, par instrument et pour le conducteur : **PDF**, **MusicXML** (modifiable dans

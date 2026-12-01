@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { analyze, decodeAudio } from '../browser/engine';
+import { playScore, stopPlayback } from '../browser/playback';
 import { renderScore, scoreToPdf } from '../browser/render';
 import { toMidi } from '../core/midi';
 import { toMusicXml } from '../core/musicxml';
@@ -54,6 +55,8 @@ export function Nouveau({ storage, onSongChanged }: Props) {
   const [partie, setPartie] = useState<string>('tout');
   const [enregistrement, setEnregistrement] = useState<'non' | 'encours' | 'fait' | 'erreur'>('non');
   const [survol, setSurvol] = useState(false);
+  /** Ce qui est en train d'être joué (partie + réglages), ou null. */
+  const [lectureDe, setLectureDe] = useState<string | null>(null);
   const [urlAudio, setUrlAudio] = useState<string | null>(null);
   const zonePartition = useRef<HTMLDivElement>(null);
   const [reglagesEnregistres, setReglagesEnregistres] = useState('');
@@ -83,6 +86,8 @@ export function Nouveau({ storage, onSongChanged }: Props) {
   }, [phase, score, partieAffichee]);
 
   useEffect(() => () => { if (urlAudio) URL.revokeObjectURL(urlAudio); }, [urlAudio]);
+  // La partition change (réglages, autre instrument) : on arrête l'écoute en cours.
+  useEffect(() => { stopPlayback(); return () => stopPlayback(); }, [score, partie, phase]);
 
   // Au démarrage : les analyses interrompues par une fermeture de page passent en « Erreur ».
   useEffect(() => {
@@ -231,6 +236,8 @@ export function Nouveau({ storage, onSongChanged }: Props) {
     const modifie = enregistrement === 'fait' && reglagesEnregistres !== JSON.stringify(reglages);
     const aPianoGuitare = score.parts.some((p) => p.family === 'piano' || p.family === 'guitare');
     const courant = partieAffichee === 'tout' ? undefined : partieAffichee;
+    const cleLecture = `${partieAffichee}|${JSON.stringify(reglages)}`;
+    const lecture = lectureDe === cleLecture;
     const nomCourant = courant ? `${nettoyer(titre)} - ${score.parts.find((p) => p.id === courant)?.name}` : `${nettoyer(titre)}${score.parts.length > 1 ? ' - Conducteur' : ''}`;
     return (
       <section className="nouveau">
@@ -306,6 +313,14 @@ export function Nouveau({ storage, onSongChanged }: Props) {
             </div>
           )}
           <div className="fichiers-boutons">
+            <button
+              className="bouton-secondaire"
+              onClick={() => {
+                if (lecture) { stopPlayback(); setLectureDe(null); } else { playScore(score, courant, () => setLectureDe(null)); setLectureDe(cleLecture); }
+              }}
+            >
+              {lecture ? '■ Arrêter' : '▶ Écouter la partition'}
+            </button>
             <button className="bouton-secondaire" onClick={async () => telecharger(await scoreToPdf(toMusicXml(score, courant)), `${nomCourant}.pdf`)}>PDF</button>
             <button className="bouton-secondaire" onClick={() => telecharger(new Blob([toMusicXml(score, courant)]), `${nomCourant}.musicxml`)}>MusicXML</button>
             <button className="bouton-secondaire" onClick={() => telecharger(new Blob([toMidi(score, courant) as BlobPart]), `${nomCourant}.mid`)}>MIDI</button>
