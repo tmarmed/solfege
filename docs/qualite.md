@@ -13,7 +13,7 @@ pédale, bruit de salle), attendez-vous à des résultats un peu inférieurs.
 |---|---|---|---|---|---|---|
 | 1 | Ode à la joie — mélodie au piano | **99 %** | ✓ | ✓ | ✓ | ✓ |
 | 2 | Mozart, sonate K. 545 — piano deux mains | **97 %** | ✓ | ✓ | ✓ | ✓ |
-| 3 | Greensleeves — mélodie à la guitare | **94 %** | ✓ | ✓ | 6/8 au lieu de 3/4 (équivalent) | ✓ |
+| 3 | Greensleeves — mélodie à la guitare | **95 %** | ✓ | Sol majeur au lieu de la mineur (un dièse à la clé : le fa♯ de la mélodie) | 6/8 au lieu de 3/4 (équivalent) | ✓ |
 | 4 | Arpèges « House of the Rising Sun » — guitare | **93 %** | ✓ | ✓ | 3/4 au lieu de 6/8 (équivalent) | ✓ |
 | 5 | Bach, choral à 4 voix — piano | **92 %** | ✓ | ✓ | ✓ | ✓ |
 | 6 | Joplin, Maple Leaf Rag — piano | **83 %** | ✓ | ✓ | 4/4 au lieu de 2/4 (équivalent) | ✓ |
@@ -23,7 +23,7 @@ pédale, bruit de salle), attendez-vous à des résultats un peu inférieurs.
 | 10 | Mozart, quatuor à cordes | 35 % | ✓ | ✓ | ✓ | ✗ |
 | 11 | Mozart K. 545 joué avec un tempo qui varie | **96 %** | ✓ | ✓ | ✓ | ✓ |
 | 12 | Oh! Susanna — guitare folk, accords grattés | **80 %** | ✓ | ✓ | ✓ | ✓ |
-| 13 | Chopin, mazurka entière (2 min 40) — piano | **85 %** | ✓ | La♭ majeur au lieu de do♯ mineur | ✓ | ✓ |
+| 13 | Chopin, mazurka entière (2 min 40) — piano | **85 %** | ✓ | ✓ | ✓ | ✓ |
 | 14 | Maple Leaf Rag, mauvais son (bruit, désaccordé, MP3) | **81 %** | ✓ | ✓ | 4/4 au lieu de 2/4 | ✓ |
 | 15 | Drunken Sailor — groupe rock (guitare saturée) | 66 % | ✓ | ✓ | ✓ | ✓ |
 | 16 | Mozart K. 545, jeu irrégulier (notes décalées jusqu'à 35 ms) | **95 %** | ✓ | ✓ | ✓ | ✓ |

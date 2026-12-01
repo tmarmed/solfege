@@ -48,13 +48,25 @@ export function makeKey(tonic: number, mode: 'major' | 'minor'): KeyInfo {
 export function detectKey(notes: { pitch: number; start: number; end: number }[]): KeyInfo {
   const hist = new Array(12).fill(0);
   for (const n of notes) hist[n.pitch % 12] += Math.min(2, Math.max(0.05, n.end - n.start));
-  let best = -Infinity, tonic = 0, mode: 'major' | 'minor' = 'major';
+  const total = hist.reduce((a: number, b: number) => a + b, 0) || 1;
+  // 1) L'armure : la gamme (majeure) qui contient le plus de notes du morceau.
+  //    En mineur, la sensible (7e degré haussé) sort de la gamme : on la compte à moitié.
+  const SCALE = [0, 2, 4, 5, 7, 9, 11];
+  let bestTonic = 0, bestScore = -Infinity;
   for (let t = 0; t < 12; t++) {
-    const cM = correlate(hist, MAJOR, t), cm = correlate(hist, MINOR, t);
-    if (cM > best) { best = cM; tonic = t; mode = 'major'; }
-    if (cm > best) { best = cm; tonic = t; mode = 'minor'; }
+    let inScale = 0;
+    for (const d of SCALE) inScale += hist[(t + d) % 12];
+    const leading = hist[(t + 8) % 12]; // sensible du relatif mineur
+    // départage : ressemblance au profil majeur ou mineur relatif
+    const ks = Math.max(correlate(hist, MAJOR, t), correlate(hist, MINOR, (t + 9) % 12));
+    const score = (inScale + 0.5 * leading) / total + 0.04 * ks;
+    if (score > bestScore) { bestScore = score; bestTonic = t; }
   }
-  return makeKey(tonic, mode);
+  // 2) Le mode : majeur ou relatif mineur, selon le profil et la présence de la sensible.
+  const minorTonic = (bestTonic + 9) % 12;
+  const cM = correlate(hist, MAJOR, bestTonic);
+  const cm = correlate(hist, MINOR, minorTonic) + 0.6 * (hist[(bestTonic + 8) % 12] / total);
+  return cm > cM ? makeKey(minorTonic, 'minor') : makeKey(bestTonic, 'major');
 }
 
 export interface Spelled { step: string; alter: number; octave: number }
