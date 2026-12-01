@@ -21,6 +21,18 @@ interface Reglages { instrument: InstrumentChoice; mesure: 'auto' | '3' | '4' | 
 
 const nettoyer = (nom: string) => nom.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || 'Morceau';
 
+// Analyses lancées sur cet appareil et pas encore finies : si la page est rechargée, elles sont perdues
+// et l'historique doit le dire (au lieu de rester sur « Analyse en cours »).
+const CLE_EN_COURS = 'solfege-analyses-en-cours';
+function enCours(): string[] {
+  try { return JSON.parse(localStorage.getItem(CLE_EN_COURS) ?? '[]') as string[]; } catch { return []; }
+}
+function noterEnCours(id: string, actif: boolean) {
+  const ids = enCours().filter((x) => x !== id);
+  if (actif) ids.push(id);
+  try { localStorage.setItem(CLE_EN_COURS, JSON.stringify(ids)); } catch { /* stockage indisponible */ }
+}
+
 function telecharger(blob: Blob, nom: string) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -44,7 +56,7 @@ export function Nouveau({ storage, onSongChanged }: Props) {
   const [survol, setSurvol] = useState(false);
   const [urlAudio, setUrlAudio] = useState<string | null>(null);
   const zonePartition = useRef<HTMLDivElement>(null);
-  const reglagesEnregistres = useRef<string>('');
+  const [reglagesEnregistres, setReglagesEnregistres] = useState('');
 
   const score: Score | null = useMemo(() => {
     if (!brut) return null;
@@ -71,6 +83,24 @@ export function Nouveau({ storage, onSongChanged }: Props) {
   }, [phase, score, partieAffichee]);
 
   useEffect(() => () => { if (urlAudio) URL.revokeObjectURL(urlAudio); }, [urlAudio]);
+
+  // Au démarrage : les analyses interrompues par une fermeture de page passent en « Erreur ».
+  useEffect(() => {
+    const ids = enCours();
+    if (!ids.length) return;
+    void (async () => {
+      try {
+        const songs = await storage.listSongs();
+        for (const id of ids) {
+          if (songs.some((s) => s.id === id && s.statut === 'analyse')) {
+            await storage.updateSong(id, { statut: 'erreur', etape: undefined, erreur: 'Analyse interrompue : la page a été fermée ou rechargée. Importez à nouveau le morceau.' });
+          }
+          noterEnCours(id, false);
+        }
+        onSongChanged();
+      } catch { /* on réessaiera au prochain démarrage */ }
+    })();
+  }, [storage, onSongChanged]);
 
   // Pendant l'analyse : on empêche l'écran de se mettre en veille (sinon le téléphone suspend le calcul)
   // et on prévient avant de quitter la page (l'analyse serait perdue).
@@ -127,7 +157,7 @@ export function Nouveau({ storage, onSongChanged }: Props) {
         mesure: s.layout.meter.label,
         instruments: s.parts.map((p) => p.name),
       });
-      reglagesEnregistres.current = JSON.stringify(reglages);
+      setReglagesEnregistres(JSON.stringify(reglages));
       setEnregistrement('fait');
     } catch (e) {
       setEnregistrement('erreur');
@@ -151,6 +181,7 @@ export function Nouveau({ storage, onSongChanged }: Props) {
       const song = await storage.createSong(nettoyer(titre), fichier, fichier.name);
       id = song.id;
       setSongId(id);
+      noterEnCours(id, true);
       await storage.updateSong(id, { statut: 'analyse', etape: 'Démarrage', dureeSecondes: Math.round(audio.durationSeconds) });
       onSongChanged();
       let dernier = 0;
@@ -166,11 +197,12 @@ export function Nouveau({ storage, onSongChanged }: Props) {
       setPartie(s.parts.length > 1 ? 'tout' : s.parts[0].id);
       setPhase('resultat');
       await enregistrer(s, id);
+      noterEnCours(id, false);
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       setErreur(message);
       setPhase('choix');
-      if (id) { await storage.updateSong(id, { statut: 'erreur', erreur: message, etape: undefined }).catch(() => {}); onSongChanged(); }
+      if (id) { await storage.updateSong(id, { statut: 'erreur', erreur: message, etape: undefined }).catch(() => {}); noterEnCours(id, false); onSongChanged(); }
     }
   }
 
@@ -195,7 +227,7 @@ export function Nouveau({ storage, onSongChanged }: Props) {
   if (phase === 'resultat' && score && brut) {
     const L = score.layout;
     const quarterBpm = Math.round(L.unitsPerBeat === 6 ? L.bpm * 1.5 : L.bpm);
-    const modifie = enregistrement === 'fait' && reglagesEnregistres.current !== JSON.stringify(reglages);
+    const modifie = enregistrement === 'fait' && reglagesEnregistres !== JSON.stringify(reglages);
     const aPianoGuitare = score.parts.some((p) => p.family === 'piano' || p.family === 'guitare');
     const courant = partieAffichee === 'tout' ? undefined : partieAffichee;
     const nomCourant = courant ? `${nettoyer(titre)} - ${score.parts.find((p) => p.id === courant)?.name}` : `${nettoyer(titre)}${score.parts.length > 1 ? ' - Conducteur' : ''}`;
@@ -207,7 +239,7 @@ export function Nouveau({ storage, onSongChanged }: Props) {
             <button className="bouton-secondaire" onClick={recommencer}>Nouveau morceau</button>
           </div>
           <div className="puces">
-            <span className="puce">♩ = {quarterBpm}</span>
+            <span className="puce">{L.unitsPerBeat === 6 ? `♩. = ${Math.round(L.bpm)}` : `♩ = ${quarterBpm}`}</span>
             <span className="puce">Mesure {L.meter.label}</span>
             <span className="puce">{L.key.label}</span>
             {score.parts.map((p) => <span key={p.id} className="puce puce-instrument">{p.name}</span>)}

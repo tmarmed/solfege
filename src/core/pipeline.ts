@@ -104,6 +104,12 @@ function ghostFilter(input: RawNote[]): RawNote[] {
     merged.push(c);
   }
   notes = merged;
+  // 2 bis) note isolée très loin du registre du morceau (plus d'une octave au-delà de 95 % des notes).
+  if (notes.length >= 20) {
+    const ps = notes.map((n) => n.pitch).sort((a, b) => a - b);
+    const lo = ps[Math.floor(ps.length * 0.05)] - 15, hi = ps[Math.floor(ps.length * 0.95)] + 15;
+    notes = notes.filter((n) => n.pitch >= lo && n.pitch <= hi);
+  }
   // 3) « fantômes » harmoniques : octave / douzième au-dessus, ou octave en dessous, en même temps
   //    qu'une note nettement plus forte.
   const keep: RawNote[] = [];

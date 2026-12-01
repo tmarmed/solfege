@@ -31,7 +31,7 @@ Autres mesures :
 
 - **Mains du piano** (bonne portée) : 99 % sur Mozart, 91 % sur Chopin, 79 à 88 % sur le ragtime.
 - **Reconnaissance des instruments** : batterie, basse et voix sont trouvées par la séparation
-  (morceaux 8, 9, 15). Piano ou guitare : juste sur 10 des 12 morceaux à un instrument principal ;
+  (morceaux 8, 9, 15). Piano ou guitare : juste sur 10 des 11 morceaux à un instrument principal ;
   faux sur le choral de Bach (pris pour une guitare) — à corriger avec le réglage « Instrument ».
 - **Vitesse** (machine de test sans carte graphique) : un instrument seul, quelques secondes ;
   avec séparation, environ 1 fois la durée du morceau hors navigateur et 3 fois dans le navigateur
