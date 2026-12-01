@@ -297,6 +297,18 @@ export function buildScore(raw: RawAnalysis, options: ScoreOptions): Score {
     }
   }
   let grid: Regrid = { beats, subdivision: subdivisionOf(beats, rhythmNotes, raw.tatum) };
+  // En ternaire, la battue peut être décalée d'une croche (un tiers de temps) : même recalage sur les basses.
+  if (grid.subdivision === 3) {
+    const mn = meterNotes(beats, rhythmNotes);
+    const score = (ph: number) => accentAt(mn, ph, 1) + 3 * bassAt(mn, ph);
+    const s0 = score(0), s1 = score(1 / 3), s2 = score(2 / 3);
+    const best = s1 > s2 ? 1 / 3 : 2 / 3;
+    if (Math.max(s1, s2) > 1.5 * s0) {
+      const b2t = makeBeatToTime(beats);
+      beats = beats.map((_, i) => b2t(i - 1 + best)).concat(b2t(beats.length - 1 + best));
+      grid = { beats, subdivision: 3 };
+    }
+  }
   let meter = meterFor(grid, rhythmNotes, options.beatsPerMeasure);
   let bpm = 60 / medianInterval(grid.beats);
   if (grid.subdivision === 2 && meter.beatsPerMeasure === 3 && !options.beatsPerMeasure) {
@@ -384,7 +396,7 @@ export function buildScore(raw: RawAnalysis, options: ScoreOptions): Score {
 function bassAt(mn: MeterNote[], phase: number): number {
   const ps = mn.map((n) => n.pitch).sort((a, b) => a - b);
   const cut = ps[Math.floor(ps.length * 0.1)] ?? 0;
-  return accentAt(mn.filter((n) => n.pitch <= cut), phase, 1);
+  return accentAt(mn.filter((n) => n.pitch <= cut), phase, 1, 0.1);
 }
 
 function meterNotes(beats: number[], notes: RawNote[]): MeterNote[] {

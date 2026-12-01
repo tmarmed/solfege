@@ -540,6 +540,20 @@ PIECES += [("11_piano_rubato", p11), ("12_guitare_accords", p12), ("13_piano_lon
            ("14_piano_lofi", p14), ("15_groupe_rock", p15)]
 
 
+# Variantes « jeu humain » : mêmes partitions, placement des notes nettement moins régulier (±35 ms).
+def _humain(fn, titre, niveau, jitter=35):
+    def make():
+        piece = fn()
+        piece.update(titre=titre, niveau=niveau, jitter_ms=jitter, vel_var=10)
+        return piece
+    return make
+
+
+PIECES += [("16_piano_humain", _humain(p02, "Mozart, Sonate K. 545 — piano, jeu humain irrégulier (±35 ms)", 16)),
+           ("17_guitare_humaine", _humain(p04, "Arpèges « House of the Rising Sun » — guitare, jeu humain irrégulier (±35 ms)", 17)),
+           ("18_bach_humain", _humain(p05, "Bach, choral BWV 244/44 — piano, jeu humain irrégulier (±35 ms)", 18))]
+
+
 # --------------------------------------------------------------------------- rendu
 def realize(name, piece):
     """Humanise, quantifie sur la grille de ticks MIDI et calcule debut_s / fin_s."""

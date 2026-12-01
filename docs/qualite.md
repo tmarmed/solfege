@@ -1,6 +1,6 @@
 # Qualité mesurée (1er décembre 2026)
 
-Les 15 morceaux de `tests/corpus/` sont joués par un synthétiseur à partir de partitions du domaine
+Les 18 morceaux de `tests/corpus/` sont joués par un synthétiseur à partir de partitions du domaine
 public : on connaît donc la « bonne » partition et on peut compter les notes justes.
 **Ce ne sont pas de vrais enregistrements** : sur un vrai piano ou une vraie guitare (résonance,
 pédale, bruit de salle), attendez-vous à des résultats un peu inférieurs.
@@ -26,6 +26,9 @@ pédale, bruit de salle), attendez-vous à des résultats un peu inférieurs.
 | 13 | Chopin, mazurka entière (2 min 40) — piano | **85 %** | ✓ | La♭ majeur au lieu de do♯ mineur | ✓ | ✓ |
 | 14 | Maple Leaf Rag, mauvais son (bruit, désaccordé, MP3) | **81 %** | ✓ | ✓ | 4/4 au lieu de 2/4 | ✓ |
 | 15 | Drunken Sailor — groupe rock (guitare saturée) | 66 % | ✓ | ✓ | ✓ | ✓ |
+| 16 | Mozart K. 545, jeu irrégulier (notes décalées jusqu'à 35 ms) | **95 %** | ✓ | ✓ | ✓ | ✓ |
+| 17 | Arpèges de guitare, jeu irrégulier | **88 %** | ✓ | ✓ | ✓ | ✓ |
+| 18 | Choral de Bach, jeu irrégulier | **92 %** | ✓ | ✓ | ✓ | ✓ |
 
 Autres mesures :
 
