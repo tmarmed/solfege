@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { analyze, decodeAudio } from '../browser/engine';
+import { micErrorOf, micSupported, openMic } from '../browser/recorder';
+import type { MicSession } from '../browser/recorder';
 import { renderScore, scoreToPdf } from '../browser/render';
-import { saveFile } from '../browser/save';
+import { inClaudeArtifact, saveFile } from '../browser/save';
 import { toMidi } from '../core/midi';
 import { toMusicXml } from '../core/musicxml';
 import { buildScore } from '../core/pipeline';
@@ -41,6 +43,15 @@ function noterEnCours(id: string, actif: boolean) {
 export function Nouveau({ storage, onSongChanged }: Props) {
   const [phase, setPhase] = useState<Phase>('choix');
   const [fichier, setFichier] = useState<File | null>(null);
+  // Enregistrement au micro
+  const [micro, setMicro] = useState<'repos' | 'ouverture' | 'decompte' | 'enregistrement' | 'refuse' | 'aucun'>('repos');
+  const [compte, setCompte] = useState(3);
+  const [secondes, setSecondes] = useState(0);
+  const [niveaux, setNiveaux] = useState<number[]>([]);
+  const [enregistre, setEnregistre] = useState(false);
+  const [urlApercu, setUrlApercu] = useState<string | null>(null);
+  const session = useRef<MicSession | null>(null);
+  const minuteries = useRef<number[]>([]);
   const [titre, setTitre] = useState('');
   const [mode, setMode] = useState<SeparationMode>('auto');
   const [reglages, setReglages] = useState<Reglages>({ instrument: 'auto', mesure: 'auto', decalage: 0, tablature: true });
@@ -104,7 +115,7 @@ export function Nouveau({ storage, onSongChanged }: Props) {
   // Pendant l'analyse : on empêche l'écran de se mettre en veille (sinon le téléphone suspend le calcul)
   // et on prévient avant de quitter la page (l'analyse serait perdue).
   useEffect(() => {
-    if (phase !== 'analyse') return;
+    if (phase !== 'analyse' && micro !== 'decompte' && micro !== 'enregistrement') return;
     let verrou: { release(): Promise<void> } | null = null;
     const nav = navigator as Navigator & { wakeLock?: { request(type: 'screen'): Promise<{ release(): Promise<void> }> } };
     const demander = () => { void nav.wakeLock?.request('screen').then((v) => { verrou = v; }).catch(() => {}); };
@@ -118,7 +129,7 @@ export function Nouveau({ storage, onSongChanged }: Props) {
       window.removeEventListener('beforeunload', avertir);
       void verrou?.release().catch(() => {});
     };
-  }, [phase]);
+  }, [phase, micro]);
 
   /** Enregistre un fichier sur l'appareil et affiche l'éventuel message d'erreur. */
   async function telecharger(blob: Blob, nom: string) {
@@ -126,8 +137,82 @@ export function Nouveau({ storage, onSongChanged }: Props) {
     if (message) setErreur(message);
   }
 
+  const DUREE_MAX = 300; // 5 minutes
+  const arreterMinuteries = () => { minuteries.current.forEach((t) => window.clearInterval(t)); minuteries.current = []; };
+  useEffect(() => () => { arreterMinuteries(); session.current?.close(); }, []);
+  useEffect(() => () => { if (urlApercu) URL.revokeObjectURL(urlApercu); }, [urlApercu]);
+
+  async function arreterMicro() {
+    const s = session.current;
+    if (!s) return;
+    arreterMinuteries();
+    session.current = null;
+    try {
+      const brut = await s.stop();
+      const quand = new Date().toLocaleString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+      const nom = `Enregistrement du ${quand}`.replace(/[:/]/g, 'h').replace(/\s+/g, ' ');
+      const f = new File([brut], `${nom}.${brut.name.split('.').pop()}`, { type: brut.type });
+      setFichier(f);
+      setTitre(nom);
+      setEnregistre(true);
+      setUrlApercu(URL.createObjectURL(f));
+      setMicro('repos');
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : String(e));
+      setMicro('repos');
+    }
+  }
+
+  function annulerMicro() {
+    arreterMinuteries();
+    session.current?.close();
+    session.current = null;
+    setMicro('repos');
+  }
+
+  async function demarrerMicro() {
+    setErreur(null);
+    setEnregistre(false);
+    setFichier(null);
+    setUrlApercu(null);
+    setMicro('ouverture');
+    try {
+      const s = await openMic(); // le navigateur demande l'autorisation ici
+      session.current = s;
+      setCompte(3);
+      setSecondes(0);
+      setNiveaux([]);
+      setMicro('decompte');
+      let reste = 3;
+      const decompte = window.setInterval(() => {
+        reste -= 1;
+        if (reste > 0) { setCompte(reste); return; }
+        window.clearInterval(decompte);
+        if (session.current !== s) return;
+        s.start();
+        const debut = Date.now();
+        setMicro('enregistrement');
+        const suivi = window.setInterval(() => {
+          const t = (Date.now() - debut) / 1000;
+          setSecondes(t);
+          setNiveaux((n) => [...n.slice(-47), s.level()]);
+          if (t >= DUREE_MAX) void arreterMicro();
+        }, 100);
+        minuteries.current.push(suivi);
+      }, 1000);
+      minuteries.current.push(decompte);
+    } catch (e) {
+      const type = micErrorOf(e);
+      setMicro(type === 'refuse' ? 'refuse' : type === 'aucun' ? 'aucun' : 'repos');
+      if (type === 'autre') setErreur('Le micro n’a pas pu démarrer. Vérifiez qu’aucune autre application ne l’utilise.');
+    }
+  }
+
   function choisir(f: File | undefined | null) {
     if (!f) return;
+    setEnregistre(false);
+    setUrlApercu(null);
+    setMicro('repos');
     setFichier(f);
     setTitre(nettoyer(f.name.replace(/\.[a-z0-9]+$/i, '')));
     setErreur(null);
@@ -215,6 +300,7 @@ export function Nouveau({ storage, onSongChanged }: Props) {
   function recommencer() {
     setPhase('choix'); setFichier(null); setTitre(''); setBrut(null); setSongId(null); setErreur(null);
     setReglages({ instrument: 'auto', mesure: 'auto', decalage: 0, tablature: true }); setEnregistrement('non');
+    setEnregistre(false); setUrlApercu(null); setMicro('repos');
   }
 
   if (phase === 'analyse') {
@@ -234,7 +320,7 @@ export function Nouveau({ storage, onSongChanged }: Props) {
     const L = score.layout;
     const quarterBpm = Math.round(L.unitsPerBeat === 6 ? L.bpm * 1.5 : L.bpm);
     const modifie = enregistrement === 'fait' && reglagesEnregistres !== JSON.stringify(reglages);
-    const aPianoGuitare = score.parts.some((p) => p.family === 'piano' || p.family === 'guitare');
+    const aPianoGuitare = score.parts.some((p) => p.family === 'piano' || p.family === 'guitare' || (p.family === 'voix' && !brut.tracks.some((t) => t.source === 'vocals')));
     const courant = partieAffichee === 'tout' ? undefined : partieAffichee;
     const nomCourant = courant ? `${nettoyer(titre)} - ${score.parts.find((p) => p.id === courant)?.name}` : `${nettoyer(titre)}${score.parts.length > 1 ? ' - Conducteur' : ''}`;
     return (
@@ -269,6 +355,7 @@ export function Nouveau({ storage, onSongChanged }: Props) {
                   <option value="auto">Automatique</option>
                   <option value="piano">Piano (deux portées)</option>
                   <option value="guitare">Guitare (une portée)</option>
+                  <option value="voix">Voix (mélodie chantée)</option>
                 </select>
               </label>
             )}
@@ -344,46 +431,130 @@ export function Nouveau({ storage, onSongChanged }: Props) {
     );
   }
 
+  const temps = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  const microPossible = micSupported() && !inClaudeArtifact();
+  const reglagesMorceau = (
+    <>
+      <div className="reglages">
+        <label>Titre
+          <input type="text" value={titre} onChange={(e) => setTitre(e.target.value)} />
+        </label>
+        <label>Type de morceau
+          <select value={mode} onChange={(e) => setMode(e.target.value as SeparationMode)}>
+            <option value="auto">Automatique</option>
+            <option value="solo">Un seul instrument (rapide)</option>
+            <option value="groupe">Plusieurs instruments (séparation)</option>
+          </select>
+        </label>
+        <label>Instrument principal
+          <select value={reglages.instrument} onChange={(e) => setReglages({ ...reglages, instrument: e.target.value as InstrumentChoice })}>
+            <option value="auto">Automatique</option>
+            <option value="piano">Piano</option>
+            <option value="guitare">Guitare</option>
+            <option value="voix">Voix</option>
+          </select>
+        </label>
+      </div>
+      <button className="bouton" onClick={() => void lancer()} disabled={!titre.trim()}>Analyser et écrire les partitions</button>
+    </>
+  );
+
+  // Décompte puis enregistrement en cours
+  if (micro === 'decompte' || micro === 'enregistrement') {
+    return (
+      <section className="carte nouveau micro-carte" aria-live="polite">
+        {micro === 'decompte' ? (
+          <>
+            <span className="micro-badge micro-badge-attente">Préparez-vous…</span>
+            <span className="micro-decompte" aria-label={`Début dans ${compte}`}>{compte}</span>
+            <p className="discret petit">L’enregistrement démarre à la fin du décompte.</p>
+          </>
+        ) : (
+          <>
+            <span className="micro-badge"><span className="micro-point" aria-hidden="true" />Enregistrement en cours</span>
+            <span className="micro-chrono">{temps(secondes)}</span>
+            <div className="micro-niveau" role="img" aria-label="Niveau du son">
+              {Array.from({ length: 48 }, (_, i) => {
+                const v = niveaux[niveaux.length - 48 + i] ?? 0;
+                return <span key={i} className={v > 0.85 ? 'fort' : undefined} style={{ height: `${Math.max(6, v * 100)}%` }} />;
+              })}
+            </div>
+            <button type="button" className="micro-stop" onClick={() => void arreterMicro()} aria-label="Arrêter l’enregistrement">
+              <svg aria-hidden="true" width="36" height="36" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2" /></svg>
+              <span>Arrêter</span>
+            </button>
+          </>
+        )}
+        <button type="button" className="lien" onClick={annulerMicro}>Annuler</button>
+        <p className="discret petit">Gardez cette page ouverte · 5 min au plus</p>
+      </section>
+    );
+  }
+
+  // Enregistrement terminé : réécouter, recommencer ou analyser
+  if (fichier && enregistre) {
+    return (
+      <section className="carte nouveau">
+        <div className="resultat-entete">
+          <h2 className="titre-section">Enregistrement prêt</h2>
+          <button type="button" className="bouton bouton-secondaire" onClick={() => void demarrerMicro()}>↺ Recommencer</button>
+        </div>
+        {urlApercu && <audio className="lecteur" controls src={urlApercu} />}
+        {reglagesMorceau}
+        <button type="button" className="lien" onClick={recommencer}>Importer un fichier à la place</button>
+        {erreur && <p className="message message-erreur">{erreur}</p>}
+      </section>
+    );
+  }
+
   return (
     <section className="carte nouveau">
       <h2 className="titre-section">Nouveau morceau</h2>
-      <label
-        className={survol ? 'depot depot-survol' : 'depot'}
-        onDragOver={(e) => { e.preventDefault(); setSurvol(true); }}
-        onDragLeave={() => setSurvol(false)}
-        onDrop={(e) => { e.preventDefault(); setSurvol(false); choisir(e.dataTransfer.files[0]); }}
-      >
-        <input type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac" hidden onChange={(e) => choisir(e.target.files?.[0])} />
-        <span className="depot-icone" aria-hidden="true">♪</span>
-        {fichier ? <strong>{fichier.name}</strong> : <strong>Choisir un fichier audio</strong>}
-        <span className="discret petit">{fichier ? `${(fichier.size / 1e6).toFixed(1)} Mo — touchez pour changer` : 'MP3, WAV, M4A, OGG, FLAC — ou glissez le fichier ici'}</span>
-      </label>
-      {fichier && (
-        <>
-          <div className="reglages">
-            <label>Titre
-              <input type="text" value={titre} onChange={(e) => setTitre(e.target.value)} />
-            </label>
-            <label>Type de morceau
-              <select value={mode} onChange={(e) => setMode(e.target.value as SeparationMode)}>
-                <option value="auto">Automatique</option>
-                <option value="solo">Un seul instrument (rapide)</option>
-                <option value="groupe">Plusieurs instruments (séparation)</option>
-              </select>
-            </label>
-            <label>Instrument principal
-              <select value={reglages.instrument} onChange={(e) => setReglages({ ...reglages, instrument: e.target.value as InstrumentChoice })}>
-                <option value="auto">Automatique</option>
-                <option value="piano">Piano</option>
-                <option value="guitare">Guitare</option>
-              </select>
-            </label>
-          </div>
-          <button className="bouton" onClick={() => void lancer()} disabled={!titre.trim()}>Analyser et écrire les partitions</button>
-        </>
-      )}
+      <div className="sources">
+        <label
+          className={survol ? 'depot depot-survol' : 'depot'}
+          onDragOver={(e) => { e.preventDefault(); setSurvol(true); }}
+          onDragLeave={() => setSurvol(false)}
+          onDrop={(e) => { e.preventDefault(); setSurvol(false); choisir(e.dataTransfer.files[0]); }}
+        >
+          <input type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac" hidden onChange={(e) => choisir(e.target.files?.[0])} />
+          <span className="depot-icone" aria-hidden="true">♪</span>
+          {fichier ? <strong>{fichier.name}</strong> : <strong>Importer un fichier</strong>}
+          <span className="discret petit">{fichier ? `${(fichier.size / 1e6).toFixed(1)} Mo — touchez pour changer` : 'MP3, WAV, M4A, OGG, FLAC — ou glissez le fichier ici'}</span>
+        </label>
+        <span className="sources-ou" aria-hidden="true">ou</span>
+        <div className="source-micro">
+          {micro === 'refuse' || micro === 'aucun' ? (
+            <>
+              <span className="micro-rond micro-rond-bloque" aria-hidden="true">
+                <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="3" y1="3" x2="21" y2="21" /><path d="M9 9v2a3 3 0 0 0 5.1 2.1" /><path d="M15 9.3V5a3 3 0 0 0-5.9-.6" /><path d="M5 11a7 7 0 0 0 11 5.7" /><line x1="12" y1="18" x2="12" y2="22" /></svg>
+              </span>
+              <strong>{micro === 'refuse' ? 'Le micro est bloqué' : 'Aucun micro trouvé'}</strong>
+              <span className="petit">
+                {micro === 'refuse'
+                  ? 'L’accès au micro a été refusé. Pour l’autoriser : touchez « aA » dans la barre d’adresse (iPhone) ou le cadenas (Android, ordinateur), puis Micro → Autoriser, et rechargez la page.'
+                  : 'Branchez un micro ou vérifiez les réglages de l’appareil.'}
+              </span>
+              <button type="button" className="bouton bouton-secondaire" onClick={() => void demarrerMicro()}>Réessayer</button>
+            </>
+          ) : (
+            <>
+              <button type="button" className="micro-rond" onClick={() => void demarrerMicro()} disabled={!microPossible || micro === 'ouverture'} aria-label="Enregistrer avec le micro">
+                <svg aria-hidden="true" width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 11a7 7 0 0 0 14 0" /><line x1="12" y1="18" x2="12" y2="22" /><line x1="8" y1="22" x2="16" y2="22" /></svg>
+              </button>
+              <strong>Enregistrer avec le micro</strong>
+              <span className="discret petit">
+                {microPossible
+                  ? micro === 'ouverture' ? 'Autorisez l’accès au micro…' : 'Chantez, jouez ou tapez dans les mains'
+                  : inClaudeArtifact() ? 'Indisponible dans cette démo (Claude bloque le micro). Disponible dans la version installée.' : 'Indisponible dans ce navigateur.'}
+              </span>
+            </>
+          )}
+        </div>
+      </div>
+      {fichier && reglagesMorceau}
       {erreur && <p className="message message-erreur">{erreur}</p>}
-      <p className="discret petit">Le morceau est analysé sur votre appareil. Lors de la première analyse d’un morceau à plusieurs instruments, un modèle d’environ 170 Mo est téléchargé une seule fois.</p>
+      <p className="discret petit">Le morceau est analysé sur votre appareil. Pour un enregistrement : pièce calme, téléphone posé près de l’instrument ou de la bouche. Lors de la première analyse d’un morceau à plusieurs instruments, un modèle d’environ 170 Mo est téléchargé une seule fois.</p>
     </section>
   );
 }

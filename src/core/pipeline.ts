@@ -20,7 +20,7 @@ export interface AnalyzeInput {
 }
 
 export type SeparationMode = 'auto' | 'solo' | 'groupe';
-export type InstrumentChoice = 'auto' | 'piano' | 'guitare';
+export type InstrumentChoice = 'auto' | 'piano' | 'guitare' | 'voix';
 
 export interface Models {
   ort: OrtModule;
@@ -347,20 +347,35 @@ export function buildScore(raw: RawAnalysis, options: ScoreOptions): Score {
   const ctx = { timeToBeat, meter, originBeat: origin, grid: gridStep };
 
   const parts: PartScore[] = [];
-  const soloFamily: 'piano' | 'guitare' = options.instrument === 'auto' ? guessFamily(allPitched) : options.instrument;
+  const soloFamily: 'piano' | 'guitare' | 'voix' = options.instrument === 'auto' ? guessFamily(allPitched) : options.instrument;
   let idx = 1;
   for (const t of raw.tracks) {
     const q = quantizeNotes(t.notes, ctx);
     if (!q.length) continue;
     const id = `P${idx++}`;
     if (t.source === 'drums') {
+      // Sans grosse caisse, ce sont des claquements de mains (ou une percussion seule) : une seule ligne.
+      const graves = q.filter((n) => n.pitch === 36).length;
+      if (graves < 0.1 * q.length) {
+        const vus = new Set<number>();
+        const mains = q.filter((n) => !vus.has(n.start) && vus.add(n.start)).map((n) => ({ ...n, pitch: 38, dur: 1 }));
+        parts.push({ id, name: 'Mains', family: 'batterie', notes: mains, staves: [], midiProgram: 0 });
+        continue;
+      }
       parts.push({ id, name: FAMILY_LABEL.batterie, family: 'batterie', notes: q.map((n) => ({ ...n, dur: 1 })), staves: [], midiProgram: 0 });
     } else if (t.source === 'bass') {
       parts.push({ id, name: FAMILY_LABEL.basse, family: 'basse', notes: monophonic(q, 'loud'), staves: [], midiProgram: 33 });
     } else if (t.source === 'vocals') {
       parts.push({ id, name: FAMILY_LABEL.voix, family: 'voix', notes: monophonic(q, 'loud'), staves: [], midiProgram: 52 });
     } else {
-      const fam: Family = soloFamily;
+      // « Voix » choisie : la ligne chantée seule. Si la voix a déjà sa propre piste (séparation),
+      // le reste est un accompagnement, piano ou guitare.
+      const dejaVoix = raw.tracks.some((x) => x.source === 'vocals');
+      const fam: Family = soloFamily === 'voix' && dejaVoix ? guessFamily(t.notes) : soloFamily;
+      if (fam === 'voix') {
+        parts.push({ id, name: FAMILY_LABEL.voix, family: 'voix', notes: monophonic(q, 'loud'), staves: [], midiProgram: 52 });
+        continue;
+      }
       parts.push({ id, name: FAMILY_LABEL[fam], family: fam, notes: q, staves: [], midiProgram: fam === 'guitare' ? 24 : 0 });
     }
   }
