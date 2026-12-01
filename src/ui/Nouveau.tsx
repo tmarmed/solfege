@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { analyze, decodeAudio } from '../browser/engine';
 import { playScore, stopPlayback } from '../browser/playback';
 import { renderScore, scoreToPdf } from '../browser/render';
+import { saveFile } from '../browser/save';
 import { toMidi } from '../core/midi';
 import { toMusicXml } from '../core/musicxml';
 import { buildScore } from '../core/pipeline';
@@ -34,13 +35,6 @@ function noterEnCours(id: string, actif: boolean) {
   try { localStorage.setItem(CLE_EN_COURS, JSON.stringify(ids)); } catch { /* stockage indisponible */ }
 }
 
-function telecharger(blob: Blob, nom: string) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = nom;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-}
 
 export function Nouveau({ storage, onSongChanged }: Props) {
   const [phase, setPhase] = useState<Phase>('choix');
@@ -125,6 +119,12 @@ export function Nouveau({ storage, onSongChanged }: Props) {
       void verrou?.release().catch(() => {});
     };
   }, [phase]);
+
+  /** Enregistre un fichier sur l'appareil et affiche l'éventuel message d'erreur. */
+  async function telecharger(blob: Blob, nom: string) {
+    const message = await saveFile(blob, nom);
+    if (message) setErreur(message);
+  }
 
   function choisir(f: File | undefined | null) {
     if (!f) return;
@@ -321,9 +321,9 @@ export function Nouveau({ storage, onSongChanged }: Props) {
             >
               {lecture ? '■ Arrêter' : '▶ Écouter la partition'}
             </button>
-            <button className="bouton bouton-secondaire" onClick={async () => telecharger(await scoreToPdf(toMusicXml(score, courant)), `${nomCourant}.pdf`)}>PDF</button>
-            <button className="bouton bouton-secondaire" onClick={() => telecharger(new Blob([toMusicXml(score, courant)]), `${nomCourant}.musicxml`)}>MusicXML</button>
-            <button className="bouton bouton-secondaire" onClick={() => telecharger(new Blob([toMidi(score, courant) as BlobPart]), `${nomCourant}.mid`)}>MIDI</button>
+            <button className="bouton bouton-secondaire" onClick={() => void (async () => telecharger(await scoreToPdf(toMusicXml(score, courant)), `${nomCourant}.pdf`))()}>PDF</button>
+            <button className="bouton bouton-secondaire" onClick={() => void telecharger(new Blob([toMusicXml(score, courant)]), `${nomCourant}.musicxml`)}>MusicXML</button>
+            <button className="bouton bouton-secondaire" onClick={() => void telecharger(new Blob([toMidi(score, courant) as BlobPart]), `${nomCourant}.mid`)}>MIDI</button>
           </div>
           <div className="partition" ref={zonePartition} />
         </div>

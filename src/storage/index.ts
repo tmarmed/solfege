@@ -4,15 +4,34 @@ import { authFetch, ensureFreshToken } from '../auth';
 import type { SongStorage } from '../types';
 import { DemoStorage } from './demo';
 import { GoogleStorage } from './google';
+import { MemoryStorage } from './memoire';
 
 export type ModeStockage = 'demo' | 'google';
 
 export function createStorage(mode: ModeStockage): SongStorage {
-  if (mode === 'demo') return new DemoStorage();
+  if (mode === 'demo') return demoAvecRepli();
   const google: SongStorage = new GoogleStorage({ fetch: authFetch });
   // Une analyse peut durer longtemps : on s'assure d'avoir au moins 45 minutes de session devant soi.
   google.prepare = () => ensureFreshToken(45);
   return google;
+}
+
+/** Mode démo : IndexedDB si le navigateur l'accepte, sinon la mémoire de la page. */
+function demoAvecRepli(): SongStorage {
+  let choisi: Promise<SongStorage> | null = null;
+  const pick = () =>
+    (choisi ??= (async () => {
+      const idb = new DemoStorage();
+      try { await idb.listSongs(); return idb; } catch { return new MemoryStorage(); }
+    })());
+  return {
+    listSongs: async () => (await pick()).listSongs(),
+    createSong: async (...a) => (await pick()).createSong(...a),
+    updateSong: async (...a) => (await pick()).updateSong(...a),
+    addFile: async (...a) => (await pick()).addFile(...a),
+    getFile: async (...a) => (await pick()).getFile(...a),
+    deleteSong: async (...a) => (await pick()).deleteSong(...a),
+  };
 }
 
 export { DemoStorage, GoogleStorage };

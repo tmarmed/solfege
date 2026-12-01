@@ -45,3 +45,16 @@ Puis, dans GitHub › Settings › Secrets and variables › Actions › **Varia
 Ouvrez l'adresse du site dans Safari (iPhone) ou Chrome (Android), puis « Sur l'écran d'accueil » /
 « Installer l'application ». Une publication sur l'App Store / Play Store est possible plus tard en
 emballant ce même site avec Capacitor.
+
+## Sur un lien Claude (artefact)
+
+La page est aussi publiée comme artefact Claude. Pour la mettre à jour :
+
+```bash
+npm run build && node scripts/artefact.mjs   # prépare dist-artefact/
+```
+
+puis republier les fichiers de `dist-artefact/` (les modèles y sont convertis en fichiers texte de
+32 Mo au plus, seuls formats acceptés ; l'envoi se fait en plusieurs lots de 64 Mo au plus).
+Dans un artefact : mode démo uniquement (la connexion Google y est impossible), les fichiers
+MusicXML et MIDI sont enregistrés dans une archive ZIP, les PDF directement.

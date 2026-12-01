@@ -25,3 +25,4 @@ dist-ssr
 tests/out/
 public/ort/
 public/models/htdemucs.onnx
+dist-artefact/

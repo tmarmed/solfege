@@ -25,6 +25,36 @@ async function fetchModel(url: string, label: string, report: (f: number, m: str
   try { cache = await caches.open(CACHE); } catch { /* navigation privée */ }
   const hit = await cache?.match(url);
   if (hit) return hit.arrayBuffer();
+  // Certains hébergements limitent la taille par fichier : le modèle peut être livré en morceaux
+  // (« fichier.parts.json » donne leur liste et la taille totale).
+  const manifest = await fetch(url + '.parts.json').then((r) => (r.ok ? (r.json() as Promise<{ parts: string[]; size: number; encoding?: string }>) : null)).catch(() => null);
+  if (manifest && Array.isArray(manifest.parts)) {
+    const buf = new Uint8Array(manifest.size);
+    let got = 0;
+    const dir = url.slice(0, url.lastIndexOf('/') + 1);
+    for (const part of manifest.parts) {
+      const r = await fetch(dir + part);
+      if (!r.ok) throw new Error(`Téléchargement impossible : ${label} (${r.status})`);
+      if (manifest.encoding === 'base64') {
+        // morceaux en texte (base64) : seul format binaire-compatible accepté par certains hébergements
+        const text = (await r.text()).trim();
+        const STEP = 4 * 262144;
+        for (let i = 0; i < text.length; i += STEP) {
+          const bin = atob(text.slice(i, i + STEP));
+          for (let k = 0; k < bin.length; k++) buf[got + k] = bin.charCodeAt(k);
+          got += bin.length;
+        }
+      } else {
+        const bytes = new Uint8Array(await r.arrayBuffer());
+        buf.set(bytes, got);
+        got += bytes.length;
+      }
+      report(got / manifest.size, `Téléchargement du modèle « ${label} » ${Math.round((100 * got) / manifest.size)} % (une seule fois)`);
+    }
+    if (got !== manifest.size) throw new Error(`Téléchargement incomplet : ${label}`);
+    try { await cache?.put(url, new Response(buf, { headers: { 'content-type': 'application/octet-stream' } })); } catch { /* quota */ }
+    return buf.buffer;
+  }
   const res = await fetch(url);
   if (!res.ok || !res.body) throw new Error(`Téléchargement impossible : ${label} (${res.status})`);
   const total = Number(res.headers.get('content-length')) || 0;

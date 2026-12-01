@@ -1,5 +1,6 @@
 // Onglet « Historique » : liste des chansons analysées, avec leurs partitions.
 
+import { saveFile } from '../browser/save';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { STATUS_LABEL } from '../types';
 import type { FileKind, SongFile, SongRecord, SongStorage } from '../types';
@@ -61,14 +62,7 @@ function grouper(chanson: SongRecord): { nom: string; fichiers: SongFile[] }[] {
 }
 
 function telecharger(blob: Blob, nom: string) {
-  const url = URL.createObjectURL(blob);
-  const lien = document.createElement('a');
-  lien.href = url;
-  lien.download = nom;
-  document.body.appendChild(lien);
-  lien.click();
-  lien.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  void saveFile(blob, nom);
 }
 
 export function Historique({ storage, refreshKey, actif = true }: Props) {
