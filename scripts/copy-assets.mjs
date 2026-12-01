@@ -16,3 +16,12 @@ for (const f of fs.readdirSync(ortDist)) {
   if (/^ort-wasm-simd-threaded\.asyncify\.(mjs|wasm)$/.test(f)) copy(path.join(ortDist, f), path.join(root, 'public/ort', f));
 }
 copy(path.join(root, 'node_modules/demucs/htdemucs.onnx'), path.join(root, 'public/models/htdemucs.onnx'));
+
+// Exemples du mode démo : l'audio vient du corpus de test (pour ne pas le dupliquer dans git).
+const exemples = path.join(root, 'public/exemples/index.json');
+if (fs.existsSync(exemples)) {
+  for (const e of JSON.parse(fs.readFileSync(exemples, 'utf8'))) {
+    const name = e.id.replace(/^exemple-/, '') + '.ogg';
+    copy(path.join(root, 'tests/corpus', name), path.join(root, 'public/exemples', name));
+  }
+}

@@ -3,13 +3,14 @@
 import { authFetch, ensureFreshToken } from '../auth';
 import type { SongStorage } from '../types';
 import { DemoStorage } from './demo';
+import { withExamples } from './exemples';
 import { GoogleStorage } from './google';
 import { MemoryStorage } from './memoire';
 
 export type ModeStockage = 'demo' | 'google';
 
 export function createStorage(mode: ModeStockage): SongStorage {
-  if (mode === 'demo') return demoAvecRepli();
+  if (mode === 'demo') return withExamples(demoAvecRepli());
   const google: SongStorage = new GoogleStorage({ fetch: authFetch });
   // Une analyse peut durer longtemps : on s'assure d'avoir au moins 45 minutes de session devant soi.
   google.prepare = () => ensureFreshToken(45);

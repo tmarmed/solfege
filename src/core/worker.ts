@@ -27,7 +27,7 @@ async function fetchModel(url: string, label: string, report: (f: number, m: str
   if (hit) return hit.arrayBuffer();
   // Certains hébergements limitent la taille par fichier : le modèle peut être livré en morceaux
   // (« fichier.parts.json » donne leur liste et la taille totale).
-  const manifest = await fetch(url + '.parts.json').then((r) => (r.ok ? (r.json() as Promise<{ parts: string[]; size: number; encoding?: string }>) : null)).catch(() => null);
+  const manifest = await fetch(url + '.parts.json').then((r) => (r.ok ? (r.json() as Promise<{ parts: string[]; size: number; sizes?: number[]; encoding?: string }>) : null)).catch(() => null);
   if (manifest && Array.isArray(manifest.parts)) {
     const buf = new Uint8Array(manifest.size);
     let got = 0;
@@ -35,15 +35,13 @@ async function fetchModel(url: string, label: string, report: (f: number, m: str
     for (const part of manifest.parts) {
       const r = await fetch(dir + part);
       if (!r.ok) throw new Error(`Téléchargement impossible : ${label} (${r.status})`);
-      if (manifest.encoding === 'base64') {
-        // morceaux en texte (base64) : seul format binaire-compatible accepté par certains hébergements
-        const text = (await r.text()).trim();
-        const STEP = 4 * 262144;
-        for (let i = 0; i < text.length; i += STEP) {
-          const bin = atob(text.slice(i, i + STEP));
-          for (let k = 0; k < bin.length; k++) buf[got + k] = bin.charCodeAt(k);
-          got += bin.length;
-        }
+      if (manifest.encoding === 'wasm') {
+        // morceau emballé dans un module WebAssembly qui ne contient que des données (sa mémoire) :
+        // un format binaire accepté par l'hébergement, sans surpoids
+        const { instance } = await WebAssembly.instantiate(await r.arrayBuffer());
+        const size = manifest.sizes?.[manifest.parts.indexOf(part)] ?? 0;
+        buf.set(new Uint8Array((instance.exports.m as WebAssembly.Memory).buffer, 0, size), got);
+        got += size;
       } else {
         const bytes = new Uint8Array(await r.arrayBuffer());
         buf.set(bytes, got);

@@ -54,7 +54,10 @@ La page est aussi publiée comme artefact Claude. Pour la mettre à jour :
 npm run build && node scripts/artefact.mjs   # prépare dist-artefact/
 ```
 
-puis republier les fichiers de `dist-artefact/` (les modèles y sont convertis en fichiers texte de
-32 Mo au plus, seuls formats acceptés ; l'envoi se fait en plusieurs lots de 64 Mo au plus).
+puis republier les fichiers de `dist-artefact/` (les modèles y sont emballés en modules WebAssembly de
+28 Mo, format accepté et sans surpoids ; l'envoi se fait en plusieurs lots de 64 Mo au plus, et une
+version ne peut pas dépasser 256 Mo au total).
 Dans un artefact : mode démo uniquement (la connexion Google y est impossible), les fichiers
 MusicXML et MIDI sont enregistrés dans une archive ZIP, les PDF directement.
+
+Les exemples de l'historique du mode démo (`public/exemples/`) se régénèrent avec `npx tsx tests/exemples.ts`.

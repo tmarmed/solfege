@@ -11,18 +11,27 @@ fs.rmSync(out, { recursive: true, force: true });
 fs.cpSync(src, out, { recursive: true });
 for (const f of fs.readdirSync(path.join(out, 'assets'))) if (f.endsWith('.wasm')) fs.rmSync(path.join(out, 'assets', f));
 // Les artefacts ne servent pas les fichiers .onnx ni les binaires quelconques : chaque modèle est
-// converti en fichiers texte (base64) de 24 Mo de données (32 Mo de texte), avec une liste des morceaux.
-const PART = 24_000_000; // multiple de 3 : chaque morceau se décode seul
+// emballé dans des modules WebAssembly ne contenant que des données (28 Mo chacun), avec la liste des morceaux.
+const leb = (n) => { const o = []; do { let b = n & 0x7f; n >>>= 7; if (n) b |= 0x80; o.push(b); } while (n); return o; };
+function wasmData(bytes) {
+  const section = (id, body) => Buffer.concat([Buffer.from([id, ...leb(body.length)]), body]);
+  const memory = section(5, Buffer.from([1, 0, ...leb(Math.ceil(bytes.length / 65536))]));
+  const exports_ = section(7, Buffer.from([1, 1, 0x6d, 2, 0])); // export « m » : la mémoire 0
+  const data = section(11, Buffer.concat([Buffer.from([1, 0, 0x41, 0, 0x0b, ...leb(bytes.length)]), bytes]));
+  return Buffer.concat([Buffer.from([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0]), memory, exports_, data]);
+}
+const PART = 28 * 1024 * 1024;
 for (const f of ['htdemucs.onnx', 'basic-pitch.onnx']) {
   const model = path.join(out, 'models', f);
   const data = fs.readFileSync(model);
-  const parts = [];
+  const parts = [], sizes = [];
   for (let i = 0, n = 0; i < data.length; i += PART, n++) {
-    const name = `${f}.part${n}.txt`;
-    fs.writeFileSync(path.join(out, 'models', name), data.subarray(i, i + PART).toString('base64'));
-    parts.push(name);
+    const name = `${f}.part${n}.wasm`;
+    const chunk = data.subarray(i, i + PART);
+    fs.writeFileSync(path.join(out, 'models', name), wasmData(chunk));
+    parts.push(name); sizes.push(chunk.length);
   }
-  fs.writeFileSync(model + '.parts.json', JSON.stringify({ parts, size: data.length, encoding: 'base64' }));
+  fs.writeFileSync(model + '.parts.json', JSON.stringify({ parts, sizes, size: data.length, encoding: 'wasm' }));
   fs.rmSync(model);
 }
 const list = [];
