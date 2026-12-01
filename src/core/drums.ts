@@ -43,6 +43,19 @@ export function transcribeDrums(audio22k: Float32Array): RawNote[] {
       }
     }
   }
-  // Une caisse claire produit aussi des aigus : on retire le charleston « fantôme » très faible.
-  return notes.sort((a, b) => a.start - b.start);
+  notes.sort((a, b) => a.start - b.start);
+  // Une caisse claire fait aussi bouger les graves, une grosse caisse les médiums : quand les deux
+  // sont détectées au même instant, on ne garde que la plus nette (sauf si elles sont de force égale).
+  const drop = new Set<RawNote>();
+  for (let i = 0; i < notes.length; i++) {
+    const a = notes[i];
+    if (a.pitch === 42) continue;
+    for (let j = i + 1; j < notes.length && notes[j].start - a.start <= 0.035; j++) {
+      const b = notes[j];
+      if (b.pitch === 42 || b.pitch === a.pitch) continue;
+      const weak = a.amplitude < b.amplitude ? a : b, strong = weak === a ? b : a;
+      if (weak.amplitude < 0.8 * strong.amplitude) drop.add(weak);
+    }
+  }
+  return notes.filter((n) => !drop.has(n));
 }

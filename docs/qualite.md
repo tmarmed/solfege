@@ -36,6 +36,9 @@ Autres mesures :
 - **Reconnaissance des instruments** : batterie, basse et voix sont trouvées par la séparation
   (morceaux 8, 9, 15). Piano ou guitare : juste sur 10 des 11 morceaux à un instrument principal ;
   faux sur le choral de Bach (pris pour une guitare) — à corriger avec le réglage « Instrument ».
+- **Détail des morceaux de groupe** (notes au bon instant, à 50 ms près) : batterie 77 à 95 %,
+  basse 88 % (36 % quand elle est très en retrait dans le mixage), piano/guitare 58 à 89 %,
+  voix 36 à 47 % — la voix reste le point faible.
 - **Vitesse** (machine de test sans carte graphique) : un instrument seul, quelques secondes ;
   avec séparation, environ 1 fois la durée du morceau hors navigateur et 3 fois dans le navigateur
   sans WebGPU.

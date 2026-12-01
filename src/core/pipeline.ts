@@ -189,6 +189,8 @@ export async function analyzeAudio(
     for (const s of present) {
       const audio = stemTo22k(stems[s]);
       const notes = await transcribe(models, audio, NOTE_OPTS[s], (f) => onProgress(base + (span * (i + f)) / (present.length + 1), 'Transcription des notes'));
+      // La voix a une attaque douce : le modèle la repère avec environ 50 ms de retard.
+      if (s === 'vocals') for (const n of notes) { n.start = Math.max(0, n.start - 0.045); n.end = Math.max(n.start + 0.05, n.end - 0.045); }
       if (notes.length >= 4) tracks.push({ source: s, notes });
       i++;
       await yieldToUi();
