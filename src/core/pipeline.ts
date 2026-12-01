@@ -85,7 +85,7 @@ function loudestExcerpt(channels: Float32Array[], seconds: number): Float32Array
 }
 
 /** Réglages ajustables par les essais (tests/tune.ts). */
-export const TUNE = { minAmp: 0.38, onsetThresh: 0.5, frameThresh: 0.3, minNoteLen: 8 };
+export const TUNE = { minAmp: 0.38, onsetThresh: 0.5, frameThresh: 0.3, minNoteLen: 8, smooth: 3 };
 
 function ghostFilter(input: RawNote[]): RawNote[] {
   // Réglé sur le corpus de test (tests/debug-pairs.ts) :
@@ -204,7 +204,7 @@ export async function analyzeAudio(
   env = addNoteOnsets(env, pitched, 1);
   if (drumNotes.length) env = addNoteOnsets(env, drumNotes, 1.5);
   const tempo = estimateTempo(env)[0].bpm;
-  const beats = smoothBeats(trackBeats(env, tempo));
+  const beats = trackBeats(env, tempo);
   const tatum = tatumEvidence(env, beats);
   onProgress(1, 'Analyse terminée');
   return { durationSeconds, separated, tracks, beats, stemEnergy, tatum };
@@ -240,7 +240,7 @@ export function guessFamily(notes: RawNote[]): 'piano' | 'guitare' {
     if (active.length > maxPoly) maxPoly = active.length;
   }
   const outOfRange = (below + above) / notes.length;
-  if (outOfRange > 0.02 || below + above >= 2 || maxPoly > 6) return 'piano';
+  if (outOfRange > 0.02 || below + above >= 2 || maxPoly > 8) return 'piano';
   // Registre : la guitare sonne grave (centre vers sol 3), le piano se joue plus haut.
   const ps = notes.map((n) => n.pitch).sort((a, b) => a - b);
   return ps[Math.floor(ps.length / 2)] < 63 ? 'guitare' : 'piano';
@@ -276,7 +276,8 @@ export function buildScore(raw: RawAnalysis, options: ScoreOptions): Score {
   if (!allNotes.length) throw new Error('Aucune note n’a été reconnue dans ce morceau.');
   const key = detectKey(allPitched);
 
-  let beats = raw.beats.length >= 4 ? raw.beats : [0, 0.5, 1, 1.5];
+  // Les temps suivis ont une gigue d'une trame (11,6 ms) : on les lisse, sans gommer les rubatos.
+  let beats = raw.beats.length >= 4 ? smoothBeats(raw.beats, TUNE.smooth) : [0, 0.5, 1, 1.5];
   const rhythmNotes = allPitched.length ? allPitched : allNotes;
   // La battue suivie peut être décalée d'un demi-temps (contretemps) : on la recale sur les
   // notes accentuées (basses, notes longues).
