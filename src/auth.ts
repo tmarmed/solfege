@@ -177,6 +177,16 @@ export async function getAccessToken(): Promise<string> {
   return demanderJeton(true);
 }
 
+/**
+ * À appeler sur un clic de l'utilisateur avant un long travail : si le jeton expire dans moins de
+ * `minutes`, on le renouvelle tout de suite (la fenêtre Google n'est pas bloquée pendant un clic).
+ */
+export async function ensureFreshToken(minutes: number): Promise<void> {
+  if (!googleConfigure()) return;
+  if (jeton !== null && Date.now() < jeton.expire - minutes * 60 * 1000) return;
+  await demanderJeton(true);
+}
+
 /** `fetch` avec le jeton Google ; en cas de 401, renouvelle le jeton et réessaie une fois. */
 export async function authFetch(url: string, init: RequestInit = {}): Promise<Response> {
   const appeler = async (valeur: string) => {

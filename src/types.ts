@@ -51,6 +51,8 @@ export interface SongStorage {
   addFile(id: string, file: { name: string; kind: FileKind; instrument?: string; blob: Blob }): Promise<SongFile>;
   getFile(id: string, file: SongFile): Promise<Blob>;
   deleteSong(id: string): Promise<void>;
+  /** Facultatif : prépare un long travail (renouvelle la session Google pendant le clic de l'utilisateur). */
+  prepare?(): Promise<void>;
 }
 
 export interface UserInfo {

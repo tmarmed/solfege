@@ -158,6 +158,7 @@ export function Nouveau({ storage, onSongChanged }: Props) {
         instruments: s.parts.map((p) => p.name),
       });
       setReglagesEnregistres(JSON.stringify(reglages));
+      noterEnCours(id, false);
       setEnregistrement('fait');
     } catch (e) {
       setEnregistrement('erreur');
@@ -175,6 +176,7 @@ export function Nouveau({ storage, onSongChanged }: Props) {
     setProgression({ fraction: 0, message: 'Lecture du fichier audio' });
     let id: string | null = null;
     try {
+      await storage.prepare?.().catch(() => {});
       const audio = await decodeAudio(fichier);
       setUrlAudio(URL.createObjectURL(fichier));
       setProgression({ fraction: 0, message: 'Enregistrement du morceau' });
@@ -197,7 +199,6 @@ export function Nouveau({ storage, onSongChanged }: Props) {
       setPartie(s.parts.length > 1 ? 'tout' : s.parts[0].id);
       setPhase('resultat');
       await enregistrer(s, id);
-      noterEnCours(id, false);
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       setErreur(message);
@@ -248,6 +249,9 @@ export function Nouveau({ storage, onSongChanged }: Props) {
           {enregistrement === 'encours' && <p className="etape"><span className="roue" aria-hidden="true" /> Enregistrement des partitions…</p>}
           {enregistrement === 'fait' && !modifie && <p className="message message-info">Partitions enregistrées. Retrouvez-les dans l’onglet Historique.</p>}
           {erreur && <p className="message message-erreur">{erreur}</p>}
+          {enregistrement === 'erreur' && songId && (
+            <button className="bouton" onClick={() => { setErreur(null); void (async () => { await storage.prepare?.().catch(() => {}); await enregistrer(score, songId); })(); }}>Réessayer l’enregistrement</button>
+          )}
         </div>
 
         <div className="carte">
