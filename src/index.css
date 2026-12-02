@@ -752,3 +752,40 @@ label.bouton { cursor: pointer; }
   .fenetre-reglages .reglages { grid-template-columns: 1fr; }
   .fenetre-reglages { max-height: calc(100dvh - 32px); overflow: auto; }
 }
+
+/* ---------- Boutons : jamais de texte qui sort, jamais de rangées collées (toutes les largeurs) ---------- */
+.trois-boutons { margin-top: 14px; }
+.ligne-ecoute { margin-top: 12px; }
+.chanson-actions { margin-top: 4px; }
+/* Le texte d'un bouton peut rétrécir : en dernier recours « … » plutôt que de déborder. */
+.trois-boutons .bouton, .chanson-actions .bouton, .bouton-double-principal { overflow: hidden; }
+.libelle-long, .libelle-court { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bouton-double-principal { min-width: 0; }
+.ligne-ecoute { min-width: 0; }
+.ligne-ecoute .bouton-double { flex: 0 1 auto; min-width: 0; }
+.ligne-ecoute .bouton-drive { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.entete-contenu .lien { white-space: nowrap; }
+
+@media (max-width: 640px) {
+  /* La taille du texte suit la largeur de l'écran (entre 11 et 13,6 px). */
+  .trois-boutons .bouton, .chanson-actions .bouton { flex: 1 1 auto; font-size: clamp(0.69rem, 3.3vw, 0.85rem); padding: 8px 4px; gap: 3px; }
+  .trois-boutons .bouton svg, .chanson-actions .bouton svg { width: 14px; height: 14px; }
+  .fichiers-ligne .bouton-double { flex: 1 1 auto; }
+  .bouton-double button { font-size: clamp(0.72rem, 3.5vw, 0.85rem); }
+  .bouton-double-principal { padding: 0 4px; gap: 3px; }
+  .bouton-double-telecharger { width: 30px; flex: none; }
+  .ligne-ecoute .bouton-drive { padding: 8px 10px; font-size: clamp(0.75rem, 3.6vw, 0.9rem); gap: 4px; }
+}
+/* Très petits écrans (moins de 360 px) : on retire les icônes des trois boutons pour garder le texte entier. */
+@media (max-width: 359px) {
+  .trois-boutons .bouton svg, .chanson-actions .bouton svg, .bouton-double-principal svg { display: none; }
+  .fichiers-ligne .fichiers-boutons { gap: 4px; }
+  .bouton-double-principal { padding: 0 2px; }
+  .bouton-double-telecharger { width: 24px; }
+  .bouton-double-telecharger svg { width: 14px; height: 14px; }
+  .entete-contenu { flex-wrap: wrap; row-gap: 4px; }
+}
+@media (max-width: 374px) {
+  .trois-boutons, .chanson-actions { gap: 4px; }
+  .trois-boutons .bouton, .chanson-actions .bouton { padding: 8px 2px; gap: 2px; }
+}

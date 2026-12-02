@@ -1,0 +1,87 @@
+# Solfège — consignes pour Claude
+
+Application web 100 % dans le navigateur (aucun serveur) : on lui donne un morceau (fichier audio ou
+enregistrement au micro), elle reconnaît les instruments et écrit la partition de chacun (PDF, MusicXML,
+MIDI). Fonctionne sur iPhone, Android et ordinateur. Historique dans un Google Sheet, fichiers dans
+Google Drive.
+
+## L'utilisateur
+
+- Tout en **français** : interface, messages, explications. L'utilisateur **n'est pas développeur** :
+  expliquer simplement, sans jargon.
+- **Piano et guitare d'abord** : la qualité se juge en priorité sur ces instruments.
+- **Maquette avant de coder** toute nouvelle interface (artefact Claude de type Design), puis attendre
+  son « go ».
+- **Règle de code** : tout ce qui sert à plusieurs endroits vient d'un seul composant ou module commun
+  (ex. `Navette`, `Confirmation`, `ChampsReglages` / `FenetreReglages`, `ListeFichiers`, `LigneEcoute`,
+  `InfosMorceau`, `Libelle`, règles des versions dans `src/versions.ts`).
+- Erreurs : toujours détaillées et copiables (étape atteinte, appareil). « Relancer » reprend à la
+  dernière étape faite, sans renvoyer l'audio.
+- Boutons : une ligne par instrument, boutons doubles PDF · MusicXML · MIDI (gauche = voir/écouter en
+  plein écran, droite = télécharger) ; même bouton double pour le morceau original.
+- Ne jamais demander ni utiliser le « code secret » du client Google : seul l'identifiant client
+  (public, dans `netlify.toml`) sert.
+
+## Écrans (état actuel)
+
+- Onglets **Nouveau** et **Historique**. L'écran après analyse et l'écran « Modifier » sont le **même
+  écran** (`src/ui/Nouveau.tsx`), ouvert en fenêtre depuis l'Historique.
+- **Versions** : chaque analyse crée une version ; navette « Version N sur M » en haut. Par version :
+  « Supprimer cette version » (ou « Supprimer la pièce » s'il n'en reste qu'une) et « Finaliser avec
+  cette version » (les autres partent à la corbeille, la gardée redevient la version 1). 10 versions
+  au plus. Historique : statut « À finaliser · N versions ».
+- Trois boutons sous « Morceau original » / « Dossier Drive » : Réenregistrer · Changer de fichier ·
+  Corriger si besoin (noms courts sur téléphone). « Corriger si besoin » ouvre une fenêtre de réglages
+  avec Annuler / Appliquer ; « Appliquer » crée la version suivante.
+- Tout nouvel audio (fichier, micro, réenregistrement) part des réglages **automatiques**.
+- Informations écrites en texte séparé par des virgules (pas de pastilles).
+- Après « Finaliser » ou « Supprimer la pièce » : retour à la liste.
+- Boutons : jamais de texte qui sort du bouton ni de rangées collées, de 320 px à l'ordinateur, même
+  avec le texte agrandi. Vérifier après tout changement d'interface (voir « Tests »).
+
+## Livraison
+
+- Dépôt `tmarmed/solfege`, branche `main`. Un push sur `main` publie tout seul sur Netlify
+  (https://solfeges.netlify.app, sans mode démo : `VITE_DEMO=non`). Cette session ne peut pas ouvrir
+  Netlify : demander à l'utilisateur de vérifier l'onglet « Deploys ».
+- **Démo** : seulement sur l'artefact Claude « Solfège — partitions à partir d'un morceau »
+  (slug `4c64dc38-1b2f-4b6a-acd9-b69ca817135e`). Construire sans `.env.local` (sinon le mode démo
+  disparaît) : `npm run build && node scripts/artefact.mjs`, puis republier `index.html` et
+  `assets/*` de `dist-artefact/` (retirer les anciens `assets/*`). Voir `docs/publication.md`.
+- Maquettes : artefact Design « Solfège — maquette de l'écran fiche »
+  (slug `44f226bf-a65a-46aa-9ffb-e42e0b794356`).
+
+## Tests
+
+- `npm run test:stockage` : stockage Google simulé (Sheet + Drive), versions comprises.
+- `npm run test:corpus` : qualité sur les 18 morceaux de `tests/corpus`.
+- `node tests/e2e.cjs <morceau> solo <largeur>` : parcours complet dans Chromium (serveur
+  `npx vite --port 5199` lancé avant, page `?demo`).
+- `node tests/debords.cjs` (et `ZOOM=1.15 node tests/debords.cjs`) : boutons dont le texte sort ou
+  est coupé, rangées collées, aux largeurs 320, 360, 375, 390, 430, 768 et 1200 px. Doit répondre
+  « rien » partout.
+
+## Reste à faire (demandé par l'utilisateur le 2 déc. 2026, pas encore commencé)
+
+1. **Multilingue : arabe, français, anglais.**
+   - Choix de la langue dans l'application ; tous les textes passent par un module de traduction
+     commun.
+   - L'arabe s'écrit de droite à gauche : mise en page `dir="rtl"` à vérifier sur tous les écrans
+     (navette, boutons doubles, flèches).
+   - Le décompte parlé en arabe est déjà reconnu par l'analyse.
+   - Maquette d'abord.
+2. **Corriger les notes à la main** quand l'analyse se trompe : déplacer une note (vers le haut ou le
+   bas, ou dans le temps), en ajouter, en supprimer, changer sa durée, si possible directement au doigt
+   ou à la souris sur la partition.
+   - **Chercher d'abord une bibliothèque existante** et l'utiliser plutôt que tout coder.
+   - Pistes à vérifier : abcjs (édition interactive, notes déplaçables), Verovio (rendu + édition
+     MEI), VexFlow (rendu, édition à construire), alphaTab (tablatures), éditeurs web libres basés sur
+     MusicXML. Comparer : licence, poids, tactile, import/export MusicXML, compatibilité avec le rendu
+     actuel (OpenSheetMusicDisplay).
+   - Une correction crée une nouvelle version (même logique que « Corriger si besoin »).
+   - Maquette d'abord.
+3. Toujours à tester par l'utilisateur, en vrai :
+   - la connexion Google sur Netlify et l'écriture dans le Sheet et le Drive, renommage des fichiers
+     à la finalisation compris ;
+   - le micro de l'iPhone ;
+   - la qualité sur une vraie voix.
