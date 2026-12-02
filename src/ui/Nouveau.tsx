@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { analyze, decodeAudio } from '../browser/engine';
+import { appareil, journalDebut, journalDetails, journalEfface, journalEtape } from '../browser/journal';
 import { micBlockedByPage, micErrorOf, micSupported, openMic } from '../browser/recorder';
 import type { MicSession } from '../browser/recorder';
 import { renderScore, scoreToPdf } from '../browser/render';
@@ -115,7 +116,15 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise }: Pro
         const songs = await storage.listSongs();
         for (const id of ids) {
           if (songs.some((s) => s.id === id && s.statut === 'analyse')) {
-            await storage.updateSong(id, { statut: 'erreur', etape: undefined, erreur: 'Analyse interrompue : la page a été fermée ou rechargée. Importez à nouveau le morceau.' });
+            const a = appareil();
+            const cause = a.mobile
+              ? 'La page a été fermée, rechargée, ou coupée par le téléphone (souvent par manque de mémoire).'
+              : 'La page a été fermée ou rechargée pendant l’analyse.';
+            await storage.updateSong(id, {
+              statut: 'erreur',
+              etape: undefined,
+              erreur: `Analyse interrompue. ${cause} Utilisez « Relancer l’analyse » : elle reprend à la dernière étape terminée.\n${journalDetails(id)}`,
+            });
           }
           noterEnCours(id, false);
         }
@@ -265,43 +274,71 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise }: Pro
     onSongChanged();
   }
 
-  async function lancer(existant?: { id: string; fichier: File; titre: string }) {
+  async function lancer(existant?: { id: string; fichier: File; titre: string; analyse?: RawAnalysis }) {
     const source = existant?.fichier ?? fichier;
     const nom = existant?.titre ?? nettoyer(titre);
     if (!source) return;
+    // Sur iPhone et iPad, la séparation des instruments demande trop de mémoire : le navigateur coupe
+    // la page. En « Automatique », on transcrit donc sans séparer (on peut toujours la forcer).
+    const modeEffectif: SeparationMode = mode === 'auto' && appareil().ios ? 'solo' : mode;
     setPhase('analyse');
     setErreur(null);
     setBrut(null);
     setEnregistrement('non');
-    setProgression({ fraction: 0, message: 'Lecture du fichier audio' });
-    let id: string | null = null;
+    let id: string | null = existant?.id ?? null;
+    let etape = 'Démarrage';
+    const avancer = (fraction: number, message: string) => {
+      etape = message;
+      setProgression({ fraction, message });
+      if (id) journalEtape(id, message);
+    };
+    avancer(0, 'Lecture du fichier audio');
     try {
       await storage.prepare?.().catch(() => {});
-      const audio = await decodeAudio(source);
-      setUrlAudio(URL.createObjectURL(source));
-      setProgression({ fraction: 0, message: 'Enregistrement du morceau' });
-      // Relance : on garde la ligne du Sheet et le dossier Drive du morceau, sans recopier l'audio.
-      id = existant ? existant.id : (await storage.createSong(nom, source, source.name)).id;
-      setSongId(id);
-      noterEnCours(id, true);
-      await storage.updateSong(id, { statut: 'analyse', etape: 'Démarrage', erreur: undefined, dureeSecondes: Math.round(audio.durationSeconds) });
-      onSongChanged();
-      let dernier = 0;
-      const { raw } = await analyze(audio, mode, (fraction, message) => {
-        setProgression({ fraction, message });
-        const now = Date.now();
-        if (id && now - dernier > 1500) { dernier = now; void storage.updateSong(id, { etape: `${message} (${Math.round(fraction * 100)} %)` }).catch(() => {}); }
-      });
-      if (!raw.tracks.some((t) => t.notes.length)) throw new Error('Aucune note n’a été reconnue dans ce morceau.');
-      setProgression({ fraction: 1, message: 'Écriture des partitions' });
+      let raw = existant?.analyse;
+      if (!raw) {
+        const audio = await decodeAudio(source);
+        setUrlAudio(URL.createObjectURL(source));
+        if (!existant) {
+          avancer(0, 'Enregistrement du morceau original');
+          id = (await storage.createSong(nom, source, source.name)).id;
+        }
+        const idCourant = id!;
+        setSongId(idCourant);
+        noterEnCours(idCourant, true);
+        journalDebut(idCourant, modeEffectif === 'solo' ? 'un seul instrument' : modeEffectif === 'groupe' ? 'plusieurs instruments' : 'automatique');
+        journalEtape(idCourant, 'Lecture du fichier audio');
+        await storage.updateSong(idCourant, { statut: 'analyse', etape: 'Démarrage', erreur: undefined, dureeSecondes: Math.round(audio.durationSeconds) });
+        onSongChanged();
+        let dernier = 0;
+        ({ raw } = await analyze(audio, modeEffectif, (fraction, message) => {
+          avancer(fraction, message);
+          const now = Date.now();
+          if (now - dernier > 1500) { dernier = now; void storage.updateSong(idCourant, { etape: `${message} (${Math.round(fraction * 100)} %)` }).catch(() => {}); }
+        }));
+        if (!raw.tracks.some((t) => t.notes.length)) throw new Error('Aucune note n’a été reconnue dans ce morceau.');
+        // Le résultat de l'écoute est gardé : une relance reprendra d'ici, sans refaire l'analyse.
+        avancer(1, 'Sauvegarde du résultat de l’analyse');
+        await storage.addFile(idCourant, { name: 'analyse.json', kind: 'analyse', blob: new Blob([JSON.stringify(raw)], { type: 'application/json' }) }).catch(() => {});
+      } else {
+        setSongId(id);
+        noterEnCours(id!, true);
+        journalEtape(id!, 'Reprise : analyse déjà faite, écriture des partitions');
+        await storage.updateSong(id!, { statut: 'analyse', etape: 'Écriture des partitions', erreur: undefined });
+        onSongChanged();
+      }
+      avancer(1, 'Écriture des partitions');
       const s = buildScore(raw, { title: nom, instrument: reglages.instrument, beatsPerMeasure: reglages.mesure === 'auto' ? undefined : Number(reglages.mesure), downbeatShift: reglages.decalage, tablature: reglages.tablature, countIn: compteDe(reglages.compte) });
       setBrut(raw);
       setPartie(s.parts.length > 1 ? 'tout' : s.parts[0].id);
       setPhase('resultat');
-      await enregistrer(s, id, nom);
+      await enregistrer(s, id!, nom);
+      journalEfface(id!);
     } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
-      setErreur(message);
+      const brutMessage = e instanceof Error ? e.message : String(e);
+      const technique = e instanceof Error && e.stack ? `Détail technique : ${e.name} — ${e.stack.split('\n').slice(0, 3).join(' | ')}` : '';
+      const message = `${brutMessage}\nÉtape en cours : « ${etape} ».\n${journalDetails(id, technique ? [technique] : [])}`;
+      setErreur(brutMessage);
       setPhase('choix');
       if (id) { await storage.updateSong(id, { statut: 'erreur', erreur: message, etape: undefined }).catch(() => {}); noterEnCours(id, false); onSongChanged(); }
     }
@@ -317,14 +354,21 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise }: Pro
     void (async () => {
       try {
         setPhase('analyse');
-        setProgression({ fraction: 0, message: 'Récupération du morceau original' });
+        // Résultat de l'analyse déjà gardé ? On reprend à l'écriture des partitions.
+        const garde = relance.fichiers.find((x) => x.kind === 'analyse');
+        let analyse: RawAnalysis | undefined;
+        if (garde) {
+          setProgression({ fraction: 1, message: 'Reprise : lecture du résultat de l’analyse' });
+          try { analyse = JSON.parse(await (await storage.getFile(relance.id, garde)).text()) as RawAnalysis; } catch { analyse = undefined; }
+        }
+        setProgression({ fraction: 0, message: 'Récupération du morceau original (déjà enregistré)' });
         const blob = await storage.getFile(relance.id, audioFichier);
         const f = new File([blob], audioFichier.name, { type: blob.type });
         setFichier(f);
         setTitre(relance.titre);
         setEnregistre(false);
         setUrlApercu(null);
-        await lancer({ id: relance.id, fichier: f, titre: relance.titre });
+        await lancer({ id: relance.id, fichier: f, titre: relance.titre, analyse });
       } catch (e) {
         setPhase('choix');
         setErreur(`Relance impossible : ${e instanceof Error ? e.message : e}`);
@@ -509,6 +553,12 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise }: Pro
           </select>
         </label>
       </div>
+      {appareil().ios && (
+        <p className="discret petit">
+          Sur iPhone et iPad, « Automatique » transcrit sans séparer les instruments : la séparation demande trop de mémoire au
+          téléphone, qui risque de couper la page. « Plusieurs instruments » reste possible, à vos risques.
+        </p>
+      )}
       <button className="bouton" onClick={() => void lancer()} disabled={!titre.trim()}>Analyser et écrire les partitions</button>
     </>
   );

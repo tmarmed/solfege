@@ -23,8 +23,9 @@ const LIBELLE_TYPE: Record<FileKind, string> = {
   pdf: 'PDF',
   musicxml: 'MusicXML',
   midi: 'MIDI',
+  analyse: 'Analyse',
 };
-const ORDRE_TYPE: FileKind[] = ['pdf', 'musicxml', 'midi', 'audio'];
+const ORDRE_TYPE: FileKind[] = ['pdf', 'musicxml', 'midi', 'audio', 'analyse'];
 const CONDUCTEUR = 'Conducteur';
 const RAFRAICHISSEMENT_MS = 3000;
 
@@ -49,7 +50,7 @@ function messageDe(e: unknown): string {
 function grouper(chanson: SongRecord): { nom: string; fichiers: SongFile[] }[] {
   const groupes = new Map<string, SongFile[]>();
   for (const f of chanson.fichiers) {
-    if (f.kind === 'audio') continue;
+    if (f.kind === 'audio' || f.kind === 'analyse') continue;
     const nom = f.instrument ?? CONDUCTEUR;
     groupes.set(nom, [...(groupes.get(nom) ?? []), f]);
   }

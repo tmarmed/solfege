@@ -44,7 +44,10 @@ export async function openMic(): Promise<MicSession> {
   analyser.fftSize = 1024;
   source.connect(analyser);
   const buf = new Float32Array(analyser.fftSize);
-  const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find((m) => MediaRecorder.isTypeSupported(m)) ?? '';
+  // Sur les appareils Apple, le format MP4 (AAC) est le plus sûr ; ailleurs, WebM (Opus).
+  const apple = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) && /AppleWebKit/.test(navigator.userAgent) && !/Chrome\/|Edg\//.test(navigator.userAgent) || /iPhone|iPad|iPod/.test(navigator.userAgent);
+  const ordre = apple ? ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'] : ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+  const mime = ordre.find((m) => MediaRecorder.isTypeSupported(m)) ?? '';
   const recorder = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 192000 } : undefined);
   const chunks: Blob[] = [];
   recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };

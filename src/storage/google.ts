@@ -30,6 +30,7 @@ const MIME_PAR_TYPE: Record<FileKind, string> = {
   pdf: 'application/pdf',
   musicxml: 'application/vnd.recordare.musicxml+xml',
   midi: 'audio/midi',
+  analyse: 'application/json',
 };
 
 type Cellule = string | number;

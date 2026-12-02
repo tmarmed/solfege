@@ -37,7 +37,11 @@ export function analyze(
       else if (m.type === 'done') { console.info(`Solfège : calcul ${m.raw.separated ? 'avec séparation (' + m.backend + ')' : 'sans séparation'}`); resolve({ raw: m.raw, backend: m.backend }); }
       else reject(new Error(m.message));
     };
-    w.onerror = (e) => { worker = null; reject(new Error(e.message || 'Erreur pendant l’analyse')); };
+    w.onerror = (e) => {
+      worker = null;
+      const ou = e.filename ? ` (${e.filename.split('/').pop()}:${e.lineno})` : '';
+      reject(new Error(`Le module de calcul s’est arrêté : ${e.message || 'erreur inconnue'}${ou}`));
+    };
     const req: AnalyzeRequest = {
       type: 'analyze',
       baseUrl: new URL(import.meta.env.BASE_URL, window.location.href).href,

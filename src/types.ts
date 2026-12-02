@@ -9,7 +9,8 @@ export const STATUS_LABEL: Record<SongStatus, string> = {
   erreur: 'Erreur',
 };
 
-export type FileKind = 'audio' | 'pdf' | 'musicxml' | 'midi';
+/** « analyse » : le résultat de l'écoute (notes, temps), gardé pour reprendre sans tout refaire. */
+export type FileKind = 'audio' | 'pdf' | 'musicxml' | 'midi' | 'analyse';
 
 export interface SongFile {
   name: string;
