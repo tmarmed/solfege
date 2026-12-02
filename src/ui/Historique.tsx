@@ -14,6 +14,8 @@ interface Props {
   refreshKey: number;
   /** Vrai quand l'onglet est affiché (pas de rafraîchissement automatique sinon). */
   actif?: boolean;
+  /** Relancer l'analyse d'un morceau en erreur (ouvre l'onglet Nouveau). */
+  onRelancer?: (chanson: SongRecord) => void;
 }
 
 const LIBELLE_TYPE: Record<FileKind, string> = {
@@ -68,7 +70,20 @@ function telecharger(blob: Blob, nom: string) {
   void saveFile(blob, nom);
 }
 
-export function Historique({ storage, refreshKey, actif = true }: Props) {
+/** Texte à copier pour signaler une erreur : le message et le contexte utile. */
+function rapportErreur(chanson: SongRecord): string {
+  return [
+    `Erreur Solfège : ${chanson.erreur || 'L’analyse a échoué.'}`,
+    `Morceau : ${chanson.titre}`,
+    `Date : ${new Date(chanson.date).toLocaleString('fr-FR')}`,
+    chanson.dureeSecondes !== undefined ? `Durée : ${chanson.dureeSecondes} s` : '',
+    `Fichiers : ${chanson.fichiers.map((f) => f.name).join(', ') || 'aucun'}`,
+    `Navigateur : ${navigator.userAgent}`,
+    `Adresse : ${window.location.origin}`,
+  ].filter(Boolean).join('\n');
+}
+
+export function Historique({ storage, refreshKey, actif = true, onRelancer }: Props) {
   const [chansons, setChansons] = useState<SongRecord[] | null>(null);
   const [chargement, setChargement] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -140,7 +155,7 @@ export function Historique({ storage, refreshKey, actif = true }: Props) {
         </div>
       )}
 
-      {chansons?.map((chanson) => <Carte key={chanson.id} chanson={chanson} storage={storage} onSupprimer={supprimer} />)}
+      {chansons?.map((chanson) => <Carte key={chanson.id} chanson={chanson} storage={storage} onSupprimer={supprimer} onRelancer={onRelancer} />)}
     </section>
   );
 }
@@ -149,9 +164,11 @@ interface PropsCarte {
   chanson: SongRecord;
   storage: SongStorage;
   onSupprimer: (id: string) => Promise<void>;
+  onRelancer?: (chanson: SongRecord) => void;
 }
 
-function Carte({ chanson, storage, onSupprimer }: PropsCarte) {
+function Carte({ chanson, storage, onSupprimer, onRelancer }: PropsCarte) {
+  const [copie, setCopie] = useState<'non' | 'ok' | 'manuel'>('non');
   const [confirmation, setConfirmation] = useState(false);
   const [suppression, setSuppression] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -231,7 +248,34 @@ function Carte({ chanson, storage, onSupprimer }: PropsCarte) {
 
       {chanson.statut === 'analyse' && chanson.etape && <p className="etape">{chanson.etape}</p>}
       {chanson.statut === 'erreur' && (
-        <p className="message message-erreur">{chanson.erreur || 'L’analyse a échoué.'}</p>
+        <div className="erreur-bloc">
+          <p className="message message-erreur">{chanson.erreur || 'L’analyse a échoué.'}</p>
+          <div className="erreur-actions">
+            <button
+              type="button"
+              className="bouton bouton-secondaire"
+              onClick={() => {
+                const texte = rapportErreur(chanson);
+                const repli = () => setCopie('manuel');
+                if (navigator.clipboard?.writeText) navigator.clipboard.writeText(texte).then(() => setCopie('ok'), repli);
+                else repli();
+              }}
+            >
+              {copie === 'ok' ? '✓ Erreur copiée' : 'Copier l’erreur'}
+            </button>
+            {onRelancer && chanson.fichiers.some((f) => f.kind === 'audio') && (
+              <button type="button" className="bouton" onClick={() => onRelancer(chanson)}>
+                ↻ Relancer l’analyse
+              </button>
+            )}
+          </div>
+          {copie === 'manuel' && (
+            <>
+              <p className="discret petit">La copie automatique n’est pas permise ici : sélectionnez le texte ci-dessous et copiez-le.</p>
+              <textarea className="erreur-texte" readOnly value={rapportErreur(chanson)} onFocus={(e) => e.currentTarget.select()} />
+            </>
+          )}
+        </div>
       )}
 
       {infos.length > 0 && (

@@ -11,7 +11,7 @@ import { toMusicXml } from '../core/musicxml';
 import { buildScore } from '../core/pipeline';
 import type { InstrumentChoice, RawAnalysis, SeparationMode } from '../core/pipeline';
 import type { Score } from '../core/score';
-import type { SongStorage } from '../types';
+import type { SongRecord, SongStorage } from '../types';
 import { BoutonDouble } from './BoutonDouble';
 import { Visionneuse } from './Visionneuse';
 import type { OuvertureVisionneuse } from './Visionneuse';
@@ -19,6 +19,10 @@ import type { OuvertureVisionneuse } from './Visionneuse';
 interface Props {
   storage: SongStorage;
   onSongChanged: () => void;
+  /** Morceau en erreur à relancer (depuis l'Historique). */
+  relance?: SongRecord | null;
+  /** Appelé une fois la relance prise en compte. */
+  onRelancePrise?: () => void;
 }
 
 type Phase = 'choix' | 'analyse' | 'resultat';
@@ -48,7 +52,7 @@ function noterEnCours(id: string, actif: boolean) {
 }
 
 
-export function Nouveau({ storage, onSongChanged }: Props) {
+export function Nouveau({ storage, onSongChanged, relance, onRelancePrise }: Props) {
   const [phase, setPhase] = useState<Phase>('choix');
   const [fichier, setFichier] = useState<File | null>(null);
   // Enregistrement au micro
@@ -236,10 +240,10 @@ export function Nouveau({ storage, onSongChanged }: Props) {
     return out;
   }
 
-  async function enregistrer(s: Score, id: string) {
+  async function enregistrer(s: Score, id: string, base = nettoyer(titre)) {
     setEnregistrement('encours');
     try {
-      const fichiers = await fabriquer(s, nettoyer(titre));
+      const fichiers = await fabriquer(s, base);
       for (const f of fichiers) await storage.addFile(id, f);
       const quarterBpm = s.layout.unitsPerBeat === 6 ? s.layout.bpm * 1.5 : s.layout.bpm;
       await storage.updateSong(id, {
@@ -261,8 +265,10 @@ export function Nouveau({ storage, onSongChanged }: Props) {
     onSongChanged();
   }
 
-  async function lancer() {
-    if (!fichier) return;
+  async function lancer(existant?: { id: string; fichier: File; titre: string }) {
+    const source = existant?.fichier ?? fichier;
+    const nom = existant?.titre ?? nettoyer(titre);
+    if (!source) return;
     setPhase('analyse');
     setErreur(null);
     setBrut(null);
@@ -271,14 +277,14 @@ export function Nouveau({ storage, onSongChanged }: Props) {
     let id: string | null = null;
     try {
       await storage.prepare?.().catch(() => {});
-      const audio = await decodeAudio(fichier);
-      setUrlAudio(URL.createObjectURL(fichier));
+      const audio = await decodeAudio(source);
+      setUrlAudio(URL.createObjectURL(source));
       setProgression({ fraction: 0, message: 'Enregistrement du morceau' });
-      const song = await storage.createSong(nettoyer(titre), fichier, fichier.name);
-      id = song.id;
+      // Relance : on garde la ligne du Sheet et le dossier Drive du morceau, sans recopier l'audio.
+      id = existant ? existant.id : (await storage.createSong(nom, source, source.name)).id;
       setSongId(id);
       noterEnCours(id, true);
-      await storage.updateSong(id, { statut: 'analyse', etape: 'Démarrage', dureeSecondes: Math.round(audio.durationSeconds) });
+      await storage.updateSong(id, { statut: 'analyse', etape: 'Démarrage', erreur: undefined, dureeSecondes: Math.round(audio.durationSeconds) });
       onSongChanged();
       let dernier = 0;
       const { raw } = await analyze(audio, mode, (fraction, message) => {
@@ -288,11 +294,11 @@ export function Nouveau({ storage, onSongChanged }: Props) {
       });
       if (!raw.tracks.some((t) => t.notes.length)) throw new Error('Aucune note n’a été reconnue dans ce morceau.');
       setProgression({ fraction: 1, message: 'Écriture des partitions' });
-      const s = buildScore(raw, { title: nettoyer(titre), instrument: reglages.instrument, beatsPerMeasure: reglages.mesure === 'auto' ? undefined : Number(reglages.mesure), downbeatShift: reglages.decalage, tablature: reglages.tablature, countIn: compteDe(reglages.compte) });
+      const s = buildScore(raw, { title: nom, instrument: reglages.instrument, beatsPerMeasure: reglages.mesure === 'auto' ? undefined : Number(reglages.mesure), downbeatShift: reglages.decalage, tablature: reglages.tablature, countIn: compteDe(reglages.compte) });
       setBrut(raw);
       setPartie(s.parts.length > 1 ? 'tout' : s.parts[0].id);
       setPhase('resultat');
-      await enregistrer(s, id);
+      await enregistrer(s, id, nom);
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       setErreur(message);
@@ -300,6 +306,32 @@ export function Nouveau({ storage, onSongChanged }: Props) {
       if (id) { await storage.updateSong(id, { statut: 'erreur', erreur: message, etape: undefined }).catch(() => {}); noterEnCours(id, false); onSongChanged(); }
     }
   }
+
+  // Relance depuis l'Historique : on récupère l'audio d'origine et on refait l'analyse dans la même fiche.
+  useEffect(() => {
+    if (!relance) return;
+    onRelancePrise?.();
+    if (phase === 'analyse') { setErreur('Une analyse est déjà en cours : attendez la fin avant de relancer.'); return; }
+    const audioFichier = relance.fichiers.find((f) => f.kind === 'audio');
+    if (!audioFichier) return;
+    void (async () => {
+      try {
+        setPhase('analyse');
+        setProgression({ fraction: 0, message: 'Récupération du morceau original' });
+        const blob = await storage.getFile(relance.id, audioFichier);
+        const f = new File([blob], audioFichier.name, { type: blob.type });
+        setFichier(f);
+        setTitre(relance.titre);
+        setEnregistre(false);
+        setUrlApercu(null);
+        await lancer({ id: relance.id, fichier: f, titre: relance.titre });
+      } catch (e) {
+        setPhase('choix');
+        setErreur(`Relance impossible : ${e instanceof Error ? e.message : e}`);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [relance]);
 
   function recommencer() {
     setPhase('choix'); setFichier(null); setTitre(''); setBrut(null); setSongId(null); setErreur(null);

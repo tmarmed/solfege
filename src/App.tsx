@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DEMO_DISPONIBLE, googleConfigure, isDemoMode, restoreSession, signIn, signOut, wasSignedIn } from './auth';
 import { createStorage } from './storage';
 import { ajouterExempleParDefaut } from './storage/exempleParDefaut';
-import type { UserInfo } from './types';
+import type { SongRecord, UserInfo } from './types';
 import { Connexion } from './ui/Connexion';
 import { Historique } from './ui/Historique';
 import { Nouveau } from './ui/Nouveau';
@@ -38,6 +38,7 @@ export default function App() {
   const [erreur, setErreur] = useState<string | null>(null);
   const [onglet, setOnglet] = useState<Onglet>('nouveau');
   const [refreshKey, setRefreshKey] = useState(0);
+  const [relance, setRelance] = useState<SongRecord | null>(null);
 
   // Au chargement : on tente de retrouver la session Google précédente, sans écran de consentement.
   useEffect(() => {
@@ -188,10 +189,10 @@ export default function App() {
         )}
         {/* « Nouveau » reste monté quand on change d'onglet : une analyse longue peut y être en cours. */}
         <div role="tabpanel" id="panneau-nouveau" aria-labelledby="onglet-nouveau" hidden={onglet !== 'nouveau'}>
-          <Nouveau storage={storage} onSongChanged={refresh} />
+          <Nouveau storage={storage} onSongChanged={refresh} relance={relance} onRelancePrise={() => setRelance(null)} />
         </div>
         <div role="tabpanel" id="panneau-historique" aria-labelledby="onglet-historique" hidden={onglet !== 'historique'}>
-          <Historique storage={storage} refreshKey={refreshKey} actif={onglet === 'historique'} />
+          <Historique storage={storage} refreshKey={refreshKey} actif={onglet === 'historique'} onRelancer={(c) => { setRelance(c); setOnglet('nouveau'); }} />
         </div>
       </main>
     </div>

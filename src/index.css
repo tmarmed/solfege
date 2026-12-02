@@ -675,3 +675,9 @@ button {
 .micro-rond-indisponible { background: #9aa5b4; box-shadow: 0 0 0 8px #eef1f5; }
 .source-micro .message { text-align: left; font-size: 0.88rem; }
 .visio-audio-midi { width: 100%; }
+
+/* ——— Erreur d'un morceau : copier, relancer ——— */
+.erreur-bloc { display: flex; flex-direction: column; gap: 8px; }
+.erreur-bloc .message { user-select: text; -webkit-user-select: text; }
+.erreur-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.erreur-texte { width: 100%; min-height: 120px; box-sizing: border-box; font: 0.8rem/1.4 ui-monospace, monospace; padding: 8px; border: 1px solid var(--bordure); border-radius: 8px; }
