@@ -24,7 +24,14 @@ interface Props {
   relance?: SongRecord | null;
   /** Appelé une fois la relance prise en compte. */
   onRelancePrise?: () => void;
+  /** Morceau de l'Historique à modifier : même fiche, même dossier, même ligne du Sheet. */
+  modifier?: SongRecord | null;
+  onModifierPrise?: () => void;
+  onVoirHistorique?: () => void;
 }
+
+/** Morceau ouvert pour modification : son audio est remplacé dans le même dossier si on réenregistre ou change de fichier. */
+interface Edition { id: string; nomOriginal: string; remplace: boolean }
 
 type Phase = 'choix' | 'analyse' | 'resultat';
 
@@ -53,7 +60,8 @@ function noterEnCours(id: string, actif: boolean) {
 }
 
 
-export function Nouveau({ storage, onSongChanged, relance, onRelancePrise }: Props) {
+export function Nouveau({ storage, onSongChanged, relance, onRelancePrise, modifier, onModifierPrise, onVoirHistorique }: Props) {
+  const [edition, setEdition] = useState<Edition | null>(null);
   const [phase, setPhase] = useState<Phase>('choix');
   const [fichier, setFichier] = useState<File | null>(null);
   // Enregistrement au micro
@@ -172,9 +180,12 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise }: Pro
       const brut = await s.stop();
       const quand = new Date().toLocaleString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
       const nom = `Enregistrement du ${quand}`.replace(/[:/]/g, 'h').replace(/\s+/g, ' ');
-      const f = new File([brut], `${nom}.${brut.name.split('.').pop()}`, { type: brut.type });
+      const f = edition
+        ? new File([brut], edition.nomOriginal, { type: brut.type })
+        : new File([brut], `${nom}.${brut.name.split('.').pop()}`, { type: brut.type });
+      if (edition) setEdition({ ...edition, remplace: true });
       setFichier(f);
-      setTitre(nom);
+      if (!edition) setTitre(nom);
       setEnregistre(true);
       setReglages((r) => ({ ...r, compte: 'auto' }));
       setUrlApercu(URL.createObjectURL(f));
@@ -226,6 +237,7 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise }: Pro
 
   function choisir(f: File | undefined | null) {
     if (!f) return;
+    if (edition) setEdition({ ...edition, remplace: true, nomOriginal: f.name });
     setEnregistre(false);
     setUrlApercu(null);
     setMicro('repos');
@@ -299,6 +311,11 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise }: Pro
       if (!raw) {
         const audio = await decodeAudio(source);
         setUrlAudio(URL.createObjectURL(source));
+        if (existant && edition?.remplace) {
+          // Nouvel enregistrement ou autre fichier : il remplace l'audio dans le même dossier (même nom de fichier).
+          avancer(0, 'Mise à jour de l’audio du morceau');
+          await storage.addFile(existant.id, { name: source.name, kind: 'audio', blob: source });
+        }
         if (!existant) {
           avancer(0, 'Enregistrement du morceau original');
           id = (await storage.createSong(nom, source, source.name)).id;
@@ -344,6 +361,29 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise }: Pro
     }
   }
 
+  // Modifier depuis l'Historique : on ouvre la fiche (audio, titre, réglages) sans relancer l'analyse.
+  useEffect(() => {
+    if (!modifier) return;
+    onModifierPrise?.();
+    const audioFichier = modifier.fichiers.find((f) => f.kind === 'audio');
+    if (!audioFichier) return;
+    void (async () => {
+      try {
+        const blob = await storage.getFile(modifier.id, audioFichier);
+        setFichier(new File([blob], audioFichier.name, { type: blob.type }));
+        setUrlApercu(null);
+        setTitre(modifier.titre);
+        setEnregistre(false);
+        setEdition({ id: modifier.id, nomOriginal: audioFichier.name, remplace: false });
+        setPhase('choix');
+        setErreur(null);
+      } catch (e) {
+        setErreur(`Ouverture impossible : ${e instanceof Error ? e.message : e}`);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modifier]);
+
   // Relance depuis l'Historique : on récupère l'audio d'origine et on refait l'analyse dans la même fiche.
   useEffect(() => {
     if (!relance) return;
@@ -378,6 +418,7 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise }: Pro
   }, [relance]);
 
   function recommencer() {
+    setEdition(null);
     setPhase('choix'); setFichier(null); setTitre(''); setBrut(null); setSongId(null); setErreur(null);
     setReglages({ instrument: 'auto', mesure: 'auto', decalage: 0, tablature: true, compte: 'non' }); setEnregistrement('non');
     setEnregistre(false); setUrlApercu(null); setMicro('repos');
@@ -559,7 +600,7 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise }: Pro
           téléphone, qui risque de couper la page. « Plusieurs instruments » reste possible, à vos risques.
         </p>
       )}
-      <button className="bouton" onClick={() => void lancer()} disabled={!titre.trim()}>Analyser et écrire les partitions</button>
+      <button className="bouton" onClick={() => void lancer(edition ? { id: edition.id, fichier: fichier!, titre } : undefined)} disabled={!titre.trim() || !fichier}>{edition ? 'Analyser et mettre à jour la fiche' : 'Analyser et écrire les partitions'}</button>
     </>
   );
 
@@ -596,6 +637,7 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise }: Pro
           <h2 className="titre-section">Enregistrement prêt</h2>
           <button type="button" className="bouton bouton-secondaire" onClick={() => void demarrerMicro()}>↺ Recommencer</button>
         </div>
+        {edition && <p className="message message-info">Modification de « {titre} » : l’analyse mettra à jour la même fiche.</p>}
         {urlApercu && <audio className="lecteur" controls src={urlApercu} />}
         {reglagesMorceau}
         <button type="button" className="lien" onClick={recommencer}>Importer un fichier à la place</button>
@@ -606,7 +648,17 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise }: Pro
 
   return (
     <section className="carte nouveau">
-      <h2 className="titre-section">Nouveau morceau</h2>
+      {edition ? (
+        <div className="resultat-entete">
+          <h2 className="titre-section">Modifier « {titre} »</h2>
+          <button type="button" className="bouton bouton-secondaire" onClick={recommencer}>← Retour</button>
+        </div>
+      ) : (
+        <div className="resultat-entete">
+          <h2 className="titre-section">Nouveau morceau</h2>
+          {onVoirHistorique && <button type="button" className="lien" onClick={onVoirHistorique}>Voir l’historique</button>}
+        </div>
+      )}
       <div className="sources">
         <label
           className={survol ? 'depot depot-survol' : 'depot'}

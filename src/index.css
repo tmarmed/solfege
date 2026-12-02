@@ -681,3 +681,4 @@ button {
 .erreur-bloc .message { user-select: text; -webkit-user-select: text; }
 .erreur-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .erreur-texte { width: 100%; min-height: 120px; box-sizing: border-box; font: 0.8rem/1.4 ui-monospace, monospace; padding: 8px; border: 1px solid var(--bordure); border-radius: 8px; }
+.resultat-entete .lien { min-height: 40px; }

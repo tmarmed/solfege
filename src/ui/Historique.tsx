@@ -16,6 +16,8 @@ interface Props {
   actif?: boolean;
   /** Relancer l'analyse d'un morceau en erreur (ouvre l'onglet Nouveau). */
   onRelancer?: (chanson: SongRecord) => void;
+  /** Ouvre le morceau dans l'écran Nouveau pour le modifier (réglages, nouvel enregistrement). */
+  onModifier?: (chanson: SongRecord) => void;
 }
 
 const LIBELLE_TYPE: Record<FileKind, string> = {
@@ -84,7 +86,7 @@ function rapportErreur(chanson: SongRecord): string {
   ].filter(Boolean).join('\n');
 }
 
-export function Historique({ storage, refreshKey, actif = true, onRelancer }: Props) {
+export function Historique({ storage, refreshKey, actif = true, onRelancer, onModifier }: Props) {
   const [chansons, setChansons] = useState<SongRecord[] | null>(null);
   const [chargement, setChargement] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -156,7 +158,7 @@ export function Historique({ storage, refreshKey, actif = true, onRelancer }: Pr
         </div>
       )}
 
-      {chansons?.map((chanson) => <Carte key={chanson.id} chanson={chanson} storage={storage} onSupprimer={supprimer} onRelancer={onRelancer} />)}
+      {chansons?.map((chanson) => <Carte key={chanson.id} chanson={chanson} storage={storage} onSupprimer={supprimer} onRelancer={onRelancer} onModifier={onModifier} />)}
     </section>
   );
 }
@@ -166,9 +168,10 @@ interface PropsCarte {
   storage: SongStorage;
   onSupprimer: (id: string) => Promise<void>;
   onRelancer?: (chanson: SongRecord) => void;
+  onModifier?: (chanson: SongRecord) => void;
 }
 
-function Carte({ chanson, storage, onSupprimer, onRelancer }: PropsCarte) {
+function Carte({ chanson, storage, onSupprimer, onRelancer, onModifier }: PropsCarte) {
   const [copie, setCopie] = useState<'non' | 'ok' | 'manuel'>('non');
   const [confirmation, setConfirmation] = useState(false);
   const [suppression, setSuppression] = useState(false);
@@ -330,6 +333,11 @@ function Carte({ chanson, storage, onSupprimer, onRelancer }: PropsCarte) {
 
       <footer className="chanson-pied">
         <div className="chanson-liens">
+          {onModifier && audio && (
+            <button type="button" className="lien" onClick={() => onModifier(chanson)}>
+              ✎ Modifier / réenregistrer
+            </button>
+          )}
           {chanson.dossierUrl && (
             <a className="lien" href={chanson.dossierUrl} target="_blank" rel="noopener noreferrer">
               Ouvrir le dossier Drive
