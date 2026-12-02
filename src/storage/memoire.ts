@@ -1,7 +1,8 @@
 // Stockage en mémoire : repli du mode démo quand le navigateur refuse IndexedDB
 // (navigation privée, page intégrée…). Tout disparaît à la fermeture de la page.
 
-import type { NouveauFichier, SongFile, SongRecord, SongStorage } from '../types';
+import type { NouveauFichier, Renommage, SongFile, SongRecord, SongStorage } from '../types';
+import { appliquerRenommages } from '../versions';
 
 export class MemoryStorage implements SongStorage {
   private songs = new Map<string, SongRecord>();
@@ -46,6 +47,19 @@ export class MemoryStorage implements SongStorage {
     const noms = new Set(fichiers.map((f) => f.name));
     for (const f of fichiers) this.blobs.delete(`${id}/${f.name}`);
     const next = { ...song, fichiers: song.fichiers.filter((f) => !noms.has(f.name)) };
+    this.songs.set(id, next);
+    return { ...next };
+  }
+  async renameFiles(id: string, renommages: Renommage[]): Promise<SongRecord> {
+    const song = this.songs.get(id);
+    if (!song) throw new Error('Morceau introuvable.');
+    for (const r of renommages) {
+      const blob = this.blobs.get(`${id}/${r.fichier.name}`);
+      if (!blob || r.fichier.name === r.name) continue;
+      this.blobs.set(`${id}/${r.name}`, blob);
+      this.blobs.delete(`${id}/${r.fichier.name}`);
+    }
+    const next = { ...song, fichiers: appliquerRenommages(song.fichiers, renommages, (r) => `${id}/${r.name}`) };
     this.songs.set(id, next);
     return { ...next };
   }

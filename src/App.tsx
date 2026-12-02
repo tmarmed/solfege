@@ -38,6 +38,8 @@ export default function App() {
   const [erreur, setErreur] = useState<string | null>(null);
   const [onglet, setOnglet] = useState<Onglet>('nouveau');
   const [refreshKey, setRefreshKey] = useState(0);
+  /** Morceau ouvert dans la fenêtre de modification de l'Historique : l'onglet Nouveau ne doit plus l'afficher. */
+  const [ouvertAilleurs, setOuvertAilleurs] = useState<string | null>(null);
 
   // Au chargement : on tente de retrouver la session Google précédente, sans écran de consentement.
   useEffect(() => {
@@ -188,10 +190,10 @@ export default function App() {
         )}
         {/* « Nouveau » reste monté quand on change d'onglet : une analyse longue peut y être en cours. */}
         <div role="tabpanel" id="panneau-nouveau" aria-labelledby="onglet-nouveau" hidden={onglet !== 'nouveau'}>
-          <Nouveau storage={storage} onSongChanged={refresh} onVoirHistorique={() => setOnglet('historique')} />
+          <Nouveau storage={storage} onSongChanged={refresh} onVoirHistorique={() => setOnglet('historique')} ouvertAilleurs={ouvertAilleurs} />
         </div>
         <div role="tabpanel" id="panneau-historique" aria-labelledby="onglet-historique" hidden={onglet !== 'historique'}>
-          <Historique storage={storage} refreshKey={refreshKey} actif={onglet === 'historique'} />
+          <Historique storage={storage} refreshKey={refreshKey} actif={onglet === 'historique'} onOuvertureFiche={setOuvertAilleurs} />
         </div>
       </main>
     </div>

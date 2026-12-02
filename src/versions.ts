@@ -1,7 +1,7 @@
 // Versions d'un morceau : règles communes à l'Historique, à l'écran de modification et aux stockages.
 // Chaque analyse crée une version ; ses fichiers portent son numéro (« V2 - … » dans le nom à partir de la 2e).
 
-import type { SongFile, SongRecord, VersionInfo } from './types';
+import type { Renommage, SongFile, SongRecord, VersionInfo } from './types';
 
 /** Nombre maximal de versions gardées pour un morceau. */
 export const MAX_VERSIONS = 10;
@@ -35,6 +35,24 @@ export function fichiersDeVersion(c: SongRecord, numero: number): SongFile[] {
 /** Numéro de la prochaine version (jamais un numéro déjà porté par un fichier, même orphelin). */
 export function prochainNumero(c: SongRecord): number {
   return Math.max(0, ...versionsDe(c).map((v) => v.numero), ...c.fichiers.map(numeroDuFichier)) + 1;
+}
+
+/** Version montrée dans l'Historique : la dernière qui a des partitions (une version ratée ne cache pas les bonnes). */
+export function versionAffichee(c: SongRecord): VersionInfo {
+  const v = versionsDe(c);
+  const reussies = v.filter((x) => fichiersDeVersion(c, x.numero).some((f) => f.kind === 'pdf' || f.kind === 'musicxml'));
+  return reussies[reussies.length - 1] ?? v[v.length - 1];
+}
+
+/** Liste des fichiers d'une fiche après des renommages (`fileId` : nouvel identifiant éventuel, par ancien nom). */
+export function appliquerRenommages(fichiers: SongFile[], renommages: Renommage[], fileId?: (r: Renommage) => string | undefined): SongFile[] {
+  const parNom = new Map(renommages.map((r) => [r.fichier.name, r]));
+  return fichiers.map((f) => {
+    const r = parNom.get(f.name);
+    if (!r) return f;
+    const { version: _ancienne, ...reste } = f;
+    return { ...reste, name: r.name, ...(fileId?.(r) ? { fileId: fileId(r) } : {}), ...(r.version !== 1 ? { version: r.version } : {}) };
+  });
 }
 
 /** Préfixe des noms de fichiers d'une version (rien pour la version 1, pour garder les anciens noms). */

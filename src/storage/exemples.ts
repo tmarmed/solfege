@@ -95,6 +95,10 @@ export function withExamples(inner: SongStorage): SongStorage {
       await copier(id);
       return inner.deleteFiles(id, fichiers);
     },
+    async renameFiles(id, renommages) {
+      await copier(id);
+      return inner.renameFiles(id, renommages);
+    },
     async deleteSong(id) {
       if (copies.has(id)) await inner.deleteSong(id);
       if (!id.startsWith('exemple-')) return;

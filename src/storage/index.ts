@@ -32,6 +32,7 @@ function demoAvecRepli(): SongStorage {
     addFile: async (...a) => (await pick()).addFile(...a),
     getFile: async (...a) => (await pick()).getFile(...a),
     deleteFiles: async (...a) => (await pick()).deleteFiles(...a),
+    renameFiles: async (...a) => (await pick()).renameFiles(...a),
     deleteSong: async (...a) => (await pick()).deleteSong(...a),
   };
 }

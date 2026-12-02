@@ -34,6 +34,8 @@ interface Props {
   onVoirHistorique?: () => void;
   /** Morceau de l'Historique à ouvrir, et ce qu'il faut faire en l'ouvrant. */
   ouvrir?: { chanson: SongRecord; action: ActionFiche } | null;
+  /** Morceau qui vient de s'ouvrir dans la fenêtre de l'Historique : l'onglet Nouveau le lâche s'il l'affichait. */
+  ouvertAilleurs?: string | null;
   /** Affiché dans la fenêtre de modification de l'Historique (et non dans l'onglet Nouveau). */
   enFenetre?: { onFermer: () => void; onOccupe?: (occupe: boolean) => void; avis?: string | null; onTermine: () => void };
 }
@@ -43,6 +45,8 @@ type Reglages = Omit<ReglagesVersion, 'mode'>;
 type EtatMicro = 'repos' | 'ouverture' | 'enregistrement' | 'refuse' | 'aucun' | 'bloque';
 
 const REGLAGES_DEFAUT: Reglages = { instrument: 'auto', mesure: 'auto', decalage: 0, tablature: true, compte: 'non' };
+/** Réglages de départ de tout nouvel audio (fichier, enregistrement, réenregistrement) : tout en automatique. */
+const REGLAGES_DEPART: Reglages = { ...REGLAGES_DEFAUT, compte: 'auto' };
 const compteDe = (c: Reglages['compte']): 'auto' | number | undefined => (c === 'non' ? undefined : c === 'auto' ? 'auto' : Number(c));
 const optionsScore = (r: Reglages, titre: string) => ({
   title: titre || 'Morceau',
@@ -130,7 +134,7 @@ interface Sauvegarde {
   reglages: ReglagesVersion;
 }
 
-export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, enFenetre }: Props) {
+export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouvertAilleurs, enFenetre }: Props) {
   const [phase, setPhase] = useState<Phase>('choix');
   // Audio en attente d'analyse (fichier choisi ou enregistrement du micro).
   const [fichier, setFichier] = useState<File | null>(null);
@@ -145,7 +149,7 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, enFe
   const minuteries = useRef<number[]>([]);
   const [titre, setTitre] = useState('');
   const [mode, setMode] = useState<SeparationMode>('auto');
-  const [reglages, setReglages] = useState<Reglages>(REGLAGES_DEFAUT);
+  const [reglages, setReglages] = useState<Reglages>(REGLAGES_DEPART);
   const [progression, setProgression] = useState({ fraction: 0, message: '' });
   const [erreur, setErreur] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -182,6 +186,11 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, enFe
   const audioVu = fichiersVus.find((f) => f.kind === 'audio');
   const aDesPartitions = fichiersVus.some((f) => f.kind === 'pdf' || f.kind === 'musicxml');
   const plein = versions.length >= MAX_VERSIONS;
+  /** Les réglages affichés ne sont plus ceux de la version : l'aperçu n'appartient à aucune version. */
+  const modifie = phase === 'fiche' && !!versionVue && reglagesVersion !== cleReglages(reglages, mode);
+  /** Version demandée avec la navette alors que des réglages ne sont pas enregistrés. */
+  const [allerVers, setAllerVers] = useState<number | null>(null);
+  const aller = (p: number) => { setAllerVers(null); setInfo(null); setErreur(null); setNumeroVu(versions[p - 1].numero); };
 
   const score: Score | null = useMemo(() => {
     if (!brut) return null;
@@ -305,7 +314,7 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, enFe
       setDepuisMicro(true);
       // Même règle pour un premier enregistrement et un réenregistrement : tout en automatique,
       // l'utilisateur précise s'il le veut avant de lancer l'analyse.
-      setReglages({ ...REGLAGES_DEFAUT, compte: 'auto' });
+      setReglages(REGLAGES_DEPART);
       setMode('auto');
       setUrlApercu(URL.createObjectURL(f));
       setMicro('repos');
@@ -360,7 +369,7 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, enFe
     setInfo(null);
     setFichier(f);
     setDepuisMicro(false);
-    setReglages(REGLAGES_DEFAUT);
+    setReglages(REGLAGES_DEPART);
     setMode('auto');
     if (chanson) {
       // Sur la fiche : le nouveau fichier deviendra une nouvelle version.
@@ -496,6 +505,12 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, enFe
         }).catch(() => {});
       } else {
         journalEtape(idCourant, 'Analyse déjà faite : écriture des partitions');
+        // Nouvelle version née de nouveaux réglages : elle garde sa propre copie du résultat de l'écoute.
+        if (l.numero === undefined) {
+          await storage.addFile(idCourant, {
+            name: `${prefixeVersion(numero)}analyse.json`, kind: 'analyse', version: numero, blob: new Blob([JSON.stringify(raw)], { type: 'application/json' }),
+          }).catch(() => {});
+        }
         await storage.updateSong(idCourant, {
           statut: 'analyse', etape: 'Écriture des partitions', erreur: undefined, versions,
           ...(l.dureeSecondes !== undefined ? { dureeSecondes: l.dureeSecondes } : {}),
@@ -596,7 +611,12 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, enFe
     try {
       const autres = chanson.fichiers.filter((f) => numeroDuFichier(f) !== versionVue.numero);
       if (autres.length) await storage.deleteFiles(chanson.id, autres);
-      await storage.updateSong(chanson.id, { versions: [versionVue], ...champsDeVersion(versionVue), statut: 'termine', erreur: undefined, etape: undefined });
+      // La version finale devient la version 1 : ses fichiers perdent leur préfixe « V3 - ».
+      if (versionVue.numero !== 1) {
+        await storage.renameFiles(chanson.id, fichiersVus.map((f) => ({ fichier: f, name: f.name.replace(/^V\d+ - /, ''), version: 1 })));
+        analyses.current.delete(`${chanson.id}#${versionVue.numero}`);
+      }
+      await storage.updateSong(chanson.id, { versions: [{ ...versionVue, numero: 1 }], ...champsDeVersion(versionVue), statut: 'termine', erreur: undefined, etape: undefined });
       onSongChanged();
       setAction(false);
       setConfirmation(null);
@@ -643,10 +663,18 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, enFe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ouvrir]);
 
+  // Le même morceau s'ouvre dans la fenêtre de l'Historique : l'onglet Nouveau le lâche (un seul écran par morceau).
+  const idAffiche = chanson?.id;
+  useEffect(() => {
+    if (enFenetre || !ouvertAilleurs || ouvertAilleurs !== idAffiche || occupe) return;
+    recommencer();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ouvertAilleurs]);
+
   function recommencer() {
     if (enFenetre) { enFenetre.onFermer(); return; }
     setPhase('choix'); setFichier(null); setTitre(''); setBrut(null); setChanson(null); setNumeroVu(null); setErreur(null); setInfo(null);
-    setReglages(REGLAGES_DEFAUT); setMode('auto'); setEnregistrement('non');
+    setReglages(REGLAGES_DEPART); setMode('auto'); setEnregistrement('non');
     setPret(false); setUrlApercu(null); setMicro('repos');
   }
 
@@ -675,7 +703,7 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, enFe
       position={position}
       total={versions.length}
       detail={[heureDeVersion(versionVue.date), versionVue.origine].filter(Boolean).join(' · ')}
-      onAller={(p) => { setInfo(null); setErreur(null); setNumeroVu(versions[p - 1].numero); }}
+      onAller={(p) => (modifie ? setAllerVers(p) : aller(p))}
       desactive={phase !== 'fiche' || occupe || pret}
     />
   ) : null;
@@ -807,7 +835,6 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, enFe
     if (!chanson || !versionVue) return null;
     const derniere = position === versions.length;
     const enErreur = chanson.statut === 'erreur' && derniere;
-    const modifie = reglagesVersion !== cleReglages(reglages, mode);
     const probleme = problemeMicro(micro);
     const L = score?.layout;
     const quarterBpm = L ? Math.round(L.unitsPerBeat === 6 ? L.bpm * 1.5 : L.bpm) : versionVue.tempo;
@@ -826,7 +853,12 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, enFe
             {!enFenetre && <button className="bouton bouton-secondaire" onClick={recommencer} disabled={bloque}>Nouveau morceau</button>}
           </div>
           {info && <p className="message message-succes" role="status">{info}</p>}
-          {!derniere && !info && (
+          {modifie && (
+            <p className="message message-info" role="status">
+              <strong>Aperçu non enregistré.</strong> Ces réglages ne font partie d’aucune version : « Relancer avec ces réglages » en crée une.
+            </p>
+          )}
+          {!derniere && !info && !modifie && (
             <p className="message message-info" role="status">
               <strong>Vous regardez la version {position} sur {versions.length}.</strong> Rien n’est perdu : utilisez ‹ › pour comparer.
             </p>
@@ -849,7 +881,7 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, enFe
               </>
             )}
           </div>
-          {score && reglages.compte !== 'non' && !score.countIn && (
+          {score && reglages.compte !== 'non' && reglages.compte !== 'auto' && !score.countIn && (
             <p className="discret petit">La pulsation comptée au début n’a pas été reconnue : le tempo est estimé d’après la musique. Vous pouvez indiquer le nombre de temps comptés dans « Corriger si besoin ».</p>
           )}
           <div className="fiche-sources">
@@ -1011,7 +1043,18 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, enFe
             <IconeDrapeau /> Finaliser avec cette version
           </button>
         </div>
-        {modifie && <p className="discret petit fiche-note">Réglages changés : relancez-les pour en faire une version, ou revenez aux réglages de la version pour la finaliser.</p>}
+        {modifie && <p className="discret petit fiche-note">« Finaliser » attend que l’aperçu soit enregistré (« Relancer avec ces réglages ») ou abandonné.</p>}
+        {allerVers !== null && (
+          <Confirmation
+            titre="Réglages non enregistrés"
+            texte={`Vous avez changé des réglages sans les relancer : ils ne font partie d’aucune version et seront perdus si vous changez de version.${plein ? ` Il y a déjà ${MAX_VERSIONS} versions : supprimez-en une pour pouvoir les enregistrer.` : ''}`}
+            bouton={plein ? 'Abandonner les changements' : 'Relancer avec ces réglages'}
+            genre={plein ? 'danger' : 'principal'}
+            autre={plein ? undefined : { libelle: 'Abandonner les changements', onClick: () => aller(allerVers) }}
+            onConfirmer={() => { if (plein) aller(allerVers); else { setAllerVers(null); void relancerReglages(); } }}
+            onAnnuler={() => setAllerVers(null)}
+          />
+        )}
 
         {confirmation === 'version' && (
           <Confirmation

@@ -3,17 +3,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { STATUS_LABEL } from '../types';
 import type { SongRecord, SongStorage } from '../types';
-import { derniereVersion, fichiersDeVersion, versionsDe } from '../versions';
+import { derniereVersion, fichiersDeVersion, versionAffichee, versionsDe } from '../versions';
 import { Confirmation } from './Confirmation';
 import { FenetreModification } from './FenetreModification';
 import type { ActionFiche } from './FenetreModification';
 import { BoutonMorceauOriginal, ListeFichiers } from './Fichiers';
-import { IconeCorbeille, IconeCrayon, IconeMicro } from './Icones';
+import { IconeCorbeille, IconeCrayon, IconeDossier, IconeMicro } from './Icones';
 
 interface Props {
   storage: SongStorage;
   /** Change à chaque fois que l'onglet « Nouveau » a modifié une chanson. */
   refreshKey: number;
+  /** Prévient qu'un morceau s'ouvre dans la fenêtre de modification (l'onglet Nouveau le lâche s'il l'affichait). */
+  onOuvertureFiche?: (id: string) => void;
   /** Vrai quand l'onglet est affiché (pas de rafraîchissement automatique sinon). */
   actif?: boolean;
 }
@@ -50,9 +52,9 @@ function rapportErreur(chanson: SongRecord): string {
   ].filter(Boolean).join('\n');
 }
 
-export function Historique({ storage, refreshKey, actif = true }: Props) {
+export function Historique({ storage, refreshKey, actif = true, onOuvertureFiche }: Props) {
   const [fenetre, setFenetre] = useState<{ chanson: SongRecord; action: ActionFiche } | null>(null);
-  const ouvrir = (chanson: SongRecord, action: ActionFiche) => setFenetre({ chanson, action });
+  const ouvrir = (chanson: SongRecord, action: ActionFiche) => { onOuvertureFiche?.(chanson.id); setFenetre({ chanson, action }); };
   const [chansons, setChansons] = useState<SongRecord[] | null>(null);
   const [chargement, setChargement] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -152,17 +154,24 @@ function Carte({ chanson, storage, onSupprimer, onOuvrir }: PropsCarte) {
   const [suppression, setSuppression] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
 
-  // L'Historique montre la dernière version du morceau.
+  // L'Historique montre la dernière version qui a des partitions : une version ratée ne cache pas les bonnes.
   const versions = versionsDe(chanson);
   const derniere = derniereVersion(chanson);
-  const fichiers = fichiersDeVersion(chanson, derniere.numero);
+  const affichee = versionAffichee(chanson);
+  const derniereRatee = chanson.statut === 'erreur' && affichee.numero !== derniere.numero;
+  const fichiers = fichiersDeVersion(chanson, affichee.numero);
   const audio = fichiers.find((f) => f.kind === 'audio');
+  const relancable = fichiersDeVersion(chanson, derniere.numero).some((f) => f.kind === 'audio');
+  const instruments = derniereRatee ? affichee.instruments ?? chanson.instruments : chanson.instruments;
+  // Plusieurs versions : le morceau attend qu'on en choisisse une (« Finaliser avec cette version »).
+  const aFinaliser = chanson.statut === 'termine' && versions.length > 1;
 
+  const vue = derniereRatee ? affichee : chanson;
   const infos: string[] = [];
-  if (chanson.dureeSecondes !== undefined) infos.push(formatDuree(chanson.dureeSecondes));
-  if (chanson.tempo !== undefined) infos.push(`${Math.round(chanson.tempo)} bpm`);
-  if (chanson.tonalite) infos.push(chanson.tonalite);
-  if (chanson.mesure) infos.push(chanson.mesure);
+  if (vue.dureeSecondes !== undefined) infos.push(formatDuree(vue.dureeSecondes));
+  if (vue.tempo !== undefined) infos.push(`${Math.round(vue.tempo)} bpm`);
+  if (vue.tonalite) infos.push(vue.tonalite);
+  if (vue.mesure) infos.push(vue.mesure);
 
   const confirmer = async () => {
     setSuppression(true);
@@ -185,19 +194,22 @@ function Carte({ chanson, storage, onSupprimer, onOuvrir }: PropsCarte) {
           <h3>{chanson.titre}</h3>
           <p className="discret petit">
             {formatDate(chanson.date)}
-            {versions.length > 1 && ` · ${versions.length} versions (affichée : la dernière)`}
+            {versions.length > 1 && ` · ${versions.length} versions (affichée : ${derniereRatee ? `la version ${versions.indexOf(versions.find((v) => v.numero === affichee.numero)!) + 1}, la dernière réussie` : 'la dernière'})`}
           </p>
         </div>
-        <span className={`statut statut-${chanson.statut}`}>
+        <span className={`statut statut-${aFinaliser ? 'afinaliser' : chanson.statut}`}>
           {chanson.statut === 'analyse' && <span className="roue" aria-hidden="true" />}
-          {STATUS_LABEL[chanson.statut]}
+          {aFinaliser ? `À finaliser · ${versions.length} versions` : STATUS_LABEL[chanson.statut]}
         </span>
       </header>
 
       {chanson.statut === 'analyse' && chanson.etape && <p className="etape">{chanson.etape}</p>}
       {chanson.statut === 'erreur' && (
         <div className="erreur-bloc">
-          <p className="message message-erreur">{chanson.erreur || 'L’analyse a échoué.'}</p>
+          <p className="message message-erreur">
+            {derniereRatee && <strong>La version {versions.length} a échoué : relancez-la, ou supprimez-la avec « Modifier ». Les partitions ci-dessous sont celles de la dernière version réussie.{'\n'}</strong>}
+            {chanson.erreur || 'L’analyse a échoué.'}
+          </p>
           <div className="erreur-actions">
             <button
               type="button"
@@ -211,7 +223,7 @@ function Carte({ chanson, storage, onSupprimer, onOuvrir }: PropsCarte) {
             >
               {copie === 'ok' ? '✓ Erreur copiée' : 'Copier l’erreur'}
             </button>
-            {audio && (
+            {relancable && (
               <button type="button" className="bouton" onClick={() => onOuvrir(chanson, 'relancer')}>
                 ↻ Relancer l’analyse
               </button>
@@ -234,9 +246,9 @@ function Carte({ chanson, storage, onSupprimer, onOuvrir }: PropsCarte) {
         </p>
       )}
 
-      {chanson.instruments.length > 0 && (
+      {instruments.length > 0 && (
         <ul className="puces" aria-label="Instruments détectés">
-          {chanson.instruments.map((instrument) => (
+          {instruments.map((instrument) => (
             <li key={instrument} className="puce">
               {instrument}
             </li>
@@ -244,14 +256,14 @@ function Carte({ chanson, storage, onSupprimer, onOuvrir }: PropsCarte) {
         </ul>
       )}
 
-      <ListeFichiers storage={storage} songId={chanson.id} titre={chanson.titre} fichiers={fichiers} instruments={chanson.instruments} onErreur={setErreur} />
+      <ListeFichiers storage={storage} songId={chanson.id} titre={chanson.titre} fichiers={fichiers} instruments={instruments} onErreur={setErreur} />
 
       {(audio || chanson.dossierUrl) && (
         <div className="chanson-liens">
           {audio && <BoutonMorceauOriginal storage={storage} songId={chanson.id} titre={chanson.titre} audio={audio} onErreur={setErreur} />}
           {chanson.dossierUrl && (
-            <a className="lien" href={chanson.dossierUrl} target="_blank" rel="noopener noreferrer">
-              Ouvrir le dossier Drive
+            <a className="bouton bouton-secondaire chanson-drive" href={chanson.dossierUrl} target="_blank" rel="noopener noreferrer">
+              <IconeDossier /> Dossier Drive
             </a>
           )}
         </div>
@@ -271,7 +283,7 @@ function Carte({ chanson, storage, onSupprimer, onOuvrir }: PropsCarte) {
           <IconeMicro /> Réenregistrer
         </button>
         <button type="button" className="bouton bouton-secondaire bouton-danger-texte" onClick={() => setConfirmation(true)}>
-          <IconeCorbeille /> Supprimer
+          <IconeCorbeille /> Supprimer la pièce
         </button>
       </footer>
       {confirmation && (

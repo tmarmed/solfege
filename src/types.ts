@@ -75,6 +75,8 @@ export interface SongRecord {
 
 export interface NouveauFichier { name: string; kind: FileKind; instrument?: string; version?: number; blob: Blob }
 
+export interface Renommage { fichier: SongFile; name: string; version: number }
+
 /** Stockage de l'historique et des fichiers : Google (Sheet + Drive) ou démo (dans le navigateur). */
 export interface SongStorage {
   listSongs(): Promise<SongRecord[]>;
@@ -89,6 +91,8 @@ export interface SongStorage {
   getFile(id: string, file: SongFile): Promise<Blob>;
   /** Supprime des fichiers du morceau (corbeille du Drive en mode Google) et les retire de sa fiche. */
   deleteFiles(id: string, fichiers: SongFile[]): Promise<SongRecord>;
+  /** Renomme des fichiers du morceau et change leur numéro de version (version finale : sans « V3 - »). */
+  renameFiles(id: string, renommages: Renommage[]): Promise<SongRecord>;
   deleteSong(id: string): Promise<void>;
   /** Facultatif : prépare un long travail (renouvelle la session Google pendant le clic de l'utilisateur). */
   prepare?(): Promise<void>;

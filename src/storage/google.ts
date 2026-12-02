@@ -1,7 +1,8 @@
 // Stockage Google : l'historique dans un Google Sheet, les fichiers dans Google Drive.
 // Appels REST directs (Drive v3, Sheets v4) avec `fetch`, sans bibliothèque.
 
-import type { FileKind, NouveauFichier, SongFile, SongRecord, SongStatus, SongStorage, VersionInfo } from '../types';
+import type { FileKind, NouveauFichier, Renommage, SongFile, SongRecord, SongStatus, SongStorage, VersionInfo } from '../types';
+import { appliquerRenommages } from '../versions';
 
 const DRIVE = 'https://www.googleapis.com/drive/v3';
 const DRIVE_ENVOI = 'https://www.googleapis.com/upload/drive/v3';
@@ -335,6 +336,30 @@ export class GoogleStorage implements SongStorage {
     this.aEcrire.add(id);
     await this.ecrire(id);
     return suite;
+  }
+
+  async renameFiles(id: string, renommages: Renommage[]): Promise<SongRecord> {
+    const chanson = await this.trouver(id);
+    const faits: Renommage[] = [];
+    try {
+      for (const r of renommages) {
+        if (r.fichier.fileId && r.fichier.name !== r.name) {
+          await this.json(`${DRIVE}/files/${encodeURIComponent(r.fichier.fileId)}?fields=id`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+            body: JSON.stringify({ name: r.name }),
+          });
+        }
+        faits.push(r);
+      }
+    } finally {
+      // Même si un renommage échoue, la fiche reflète ceux qui ont réussi.
+      const recente = this.chansons.get(id) ?? chanson;
+      this.chansons.set(id, { ...recente, fichiers: appliquerRenommages(recente.fichiers, faits) });
+      this.aEcrire.add(id);
+      await this.ecrire(id);
+    }
+    return this.chansons.get(id)!;
   }
 
   async deleteSong(id: string): Promise<void> {

@@ -1,6 +1,7 @@
 // Stockage du mode démo : tout reste dans le navigateur (IndexedDB), rien n'est envoyé.
 
-import type { NouveauFichier, SongFile, SongRecord, SongStorage } from '../types';
+import type { NouveauFichier, Renommage, SongFile, SongRecord, SongStorage } from '../types';
+import { appliquerRenommages } from '../versions';
 
 const BASE = 'solfege-demo';
 const CHANSONS = 'chansons';
@@ -130,6 +131,25 @@ export class DemoStorage implements SongStorage {
       id,
       (chanson) => ({ ...chanson, fichiers: chanson.fichiers.filter((f) => !noms.has(f.name)) }),
       (tx) => { for (const f of fichiers) tx.objectStore(FICHIERS).delete(`${id}/${f.name}`); },
+    );
+  }
+
+  renameFiles(id: string, renommages: Renommage[]): Promise<SongRecord> {
+    return this.modifier(
+      id,
+      (chanson) => ({ ...chanson, fichiers: appliquerRenommages(chanson.fichiers, renommages, (r) => `${id}/${r.name}`) }),
+      (tx) => {
+        const magasin = tx.objectStore(FICHIERS);
+        for (const r of renommages) {
+          if (r.fichier.name === r.name) continue;
+          const lecture = magasin.get(`${id}/${r.fichier.name}`);
+          lecture.onsuccess = () => {
+            if (lecture.result === undefined) return;
+            magasin.put(lecture.result, `${id}/${r.name}`);
+            magasin.delete(`${id}/${r.fichier.name}`);
+          };
+        }
+      },
     );
   }
 

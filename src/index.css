@@ -722,3 +722,13 @@ label.bouton { cursor: pointer; }
   .fiche-relancer .bouton { width: 100%; }
   .chanson-actions .bouton { font-size: 0.85rem; gap: 4px; }
 }
+
+/* ---------- Cohérence : statut « À finaliser », bouton du dossier Drive, aperçu non enregistré ---------- */
+.statut-afinaliser { background: var(--alerte-fond); color: #8a4700; }
+.chanson-liens { justify-content: space-between; }
+.chanson-drive { margin-left: auto; text-decoration: none; }
+.erreur-bloc .message strong { display: block; margin-bottom: 4px; }
+@media (max-width: 640px) {
+  .chanson-actions .bouton { flex-direction: column; gap: 2px; padding: 6px 4px; font-size: 0.78rem; line-height: 1.15; text-align: center; }
+  .confirmation-boutons .bouton { flex: 1 1 100%; }
+}

@@ -174,6 +174,7 @@ class FauxGoogle {
       if (!f) return this.erreur(404, 'File not found');
       if (methode === 'PATCH') {
         if (corps!.trashed === true) f.trashed = true;
+        if (typeof corps!.name === 'string') f.name = corps!.name;
         return this.reponse(this.vue(f, u.searchParams.get('fields')));
       }
       verifier(methode === 'GET', 'lecture Drive = GET');
@@ -406,6 +407,12 @@ egal(google.fichiers.get(v2pdf.fileId!)!.trashed, true, 'fichier de la version 2
 egal(google.fichiers.get(pdf2.fileId!)!.trashed, false, 'fichier de la version 1 intact');
 egal(apres.fichiers.some((f) => f.version === 2), false, 'fichiers de la version 2 retirés de la fiche');
 egal((JSON.parse(String(google.lignes()[1][13])) as { name: string }[]).some((f) => f.name.startsWith('V2 - ')), false, 'colonne « fichiers » à jour');
+const v3 = await stockage.addFile(b.id, { name: 'V3 - Piano.mid', kind: 'midi', instrument: 'Piano', version: 3, blob: new Blob(['MThd']) });
+const renomme = await stockage.renameFiles(b.id, [{ fichier: v3, name: 'Piano.mid', version: 1 }]);
+egal(google.fichiers.get(v3.fileId!)!.name, 'Piano.mid', 'fichier renommé dans Drive');
+const fr = renomme.fichiers.find((f) => f.fileId === v3.fileId)!;
+egal([fr.name, fr.version], ['Piano.mid', undefined], 'fiche à jour après renommage');
+verifier(String(google.lignes()[1][13]).includes('"Piano.mid"') && !String(google.lignes()[1][13]).includes('V3 - '), 'colonne « fichiers » après renommage');
 console.log('ok 6 bis — versions');
 
 // --- 7. Tableur mis à la corbeille : recréé à la prochaine session
