@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { googleConfigure, isDemoMode, restoreSession, signIn, signOut, wasSignedIn } from './auth';
 import { createStorage } from './storage';
+import { ajouterExempleParDefaut } from './storage/exempleParDefaut';
 import type { UserInfo } from './types';
 import { Connexion } from './ui/Connexion';
 import { Historique } from './ui/Historique';
@@ -58,6 +59,12 @@ export default function App() {
 
   const storage = useMemo(() => (phase === 'pret' ? createStorage(DEMO ? 'demo' : 'google') : null), [phase]);
   const refresh = useCallback(() => setRefreshKey((k) => k + 1), []);
+
+  // Version Google : à la première connexion, un exemple est déposé dans l'historique (Sheet + Drive).
+  useEffect(() => {
+    if (DEMO || !storage || !utilisateur?.email) return;
+    void ajouterExempleParDefaut(storage, utilisateur.email, refresh).catch((e) => console.warn('Exemple par défaut :', e));
+  }, [storage, utilisateur, refresh]);
 
   const connecter = async () => {
     setConnexionEnCours(true);
