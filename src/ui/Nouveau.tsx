@@ -35,7 +35,7 @@ interface Props {
   /** Morceau de l'Historique à ouvrir, et ce qu'il faut faire en l'ouvrant. */
   ouvrir?: { chanson: SongRecord; action: ActionFiche } | null;
   /** Affiché dans la fenêtre de modification de l'Historique (et non dans l'onglet Nouveau). */
-  enFenetre?: { onFermer: () => void; onOccupe?: (occupe: boolean) => void; avis?: string | null };
+  enFenetre?: { onFermer: () => void; onOccupe?: (occupe: boolean) => void; avis?: string | null; onTermine: () => void };
 }
 
 type Phase = 'choix' | 'analyse' | 'fiche';
@@ -303,7 +303,10 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, enFe
       if (!chansonCourante.current) setTitre(nom);
       setPret(true);
       setDepuisMicro(true);
-      setReglages((r) => ({ ...r, compte: 'auto', decalage: 0, mesure: 'auto' }));
+      // Même règle pour un premier enregistrement et un réenregistrement : tout en automatique,
+      // l'utilisateur précise s'il le veut avant de lancer l'analyse.
+      setReglages({ ...REGLAGES_DEFAUT, compte: 'auto' });
+      setMode('auto');
       setUrlApercu(URL.createObjectURL(f));
       setMicro('repos');
     } catch (e) {
@@ -357,7 +360,8 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, enFe
     setInfo(null);
     setFichier(f);
     setDepuisMicro(false);
-    setReglages((r) => ({ ...r, compte: 'non', decalage: 0, mesure: 'auto' }));
+    setReglages(REGLAGES_DEFAUT);
+    setMode('auto');
     if (chanson) {
       // Sur la fiche : le nouveau fichier deviendra une nouvelle version.
       if (plein) { setErreur(`${MAX_VERSIONS} versions au plus : supprimez-en une avant d’en ajouter une nouvelle.`); setFichier(null); return; }
@@ -593,16 +597,16 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, enFe
       const autres = chanson.fichiers.filter((f) => numeroDuFichier(f) !== versionVue.numero);
       if (autres.length) await storage.deleteFiles(chanson.id, autres);
       await storage.updateSong(chanson.id, { versions: [versionVue], ...champsDeVersion(versionVue), statut: 'termine', erreur: undefined, etape: undefined });
-      await afficher(chanson.id, versionVue.numero);
-      setInfo(versions.length > 1
-        ? `Version finale enregistrée. ${autresVersions(versions.length - 1, !!chanson.dossierUrl)}`
-        : 'Version finale enregistrée.');
       onSongChanged();
+      setAction(false);
+      setConfirmation(null);
+      // Le morceau est fini : retour à la liste (l'Historique), là où on était parti.
+      terminer();
     } catch (e) {
       setErreur(`Finalisation impossible : ${message(e)}`);
+      setAction(false);
+      setConfirmation(null);
     }
-    setAction(false);
-    setConfirmation(null);
   }
 
   async function supprimerPiece() {
@@ -613,7 +617,7 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, enFe
       onSongChanged();
       setAction(false);
       setConfirmation(null);
-      recommencer();
+      terminer();
     } catch (e) {
       setErreur(`Suppression impossible : ${message(e)}`);
       setAction(false);
@@ -644,6 +648,13 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, enFe
     setPhase('choix'); setFichier(null); setTitre(''); setBrut(null); setChanson(null); setNumeroVu(null); setErreur(null); setInfo(null);
     setReglages(REGLAGES_DEFAUT); setMode('auto'); setEnregistrement('non');
     setPret(false); setUrlApercu(null); setMicro('repos');
+  }
+
+  /** Fin du travail sur le morceau (finalisé ou supprimé) : retour à la liste, là où on était parti. */
+  function terminer() {
+    if (enFenetre) { enFenetre.onTermine(); return; }
+    recommencer();
+    onVoirHistorique?.();
   }
 
   /** Revient sur la fiche sans analyser le nouvel audio. */

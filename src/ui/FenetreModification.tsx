@@ -42,7 +42,7 @@ export function FenetreModification({ storage, chanson, action, onFermer, onChan
         storage={storage}
         onSongChanged={onChange}
         ouvrir={{ chanson, action }}
-        enFenetre={{ onFermer: demanderFermeture, onOccupe: setOccupe, avis: avertir && occupe ? 'Une analyse est en cours : attendez la fin avant de fermer, sinon elle serait perdue.' : null }}
+        enFenetre={{ onFermer: demanderFermeture, onTermine: onFermer, onOccupe: setOccupe, avis: avertir && occupe ? 'Une analyse est en cours : attendez la fin avant de fermer, sinon elle serait perdue.' : null }}
       />
     </div>
   );
