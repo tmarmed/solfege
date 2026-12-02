@@ -10,6 +10,8 @@ export const SCOPES = 'https://www.googleapis.com/auth/drive.file openid email p
 const CLE_CONNECTE = 'solfege.connecte';
 const CLE_EMAIL = 'solfege.email';
 const CLE_JETON = 'solfege.jeton';
+/** Profil Google (nom, e-mail, photo) gardé sur l'appareil : l'application s'ouvre sans repasser par la connexion. */
+const CLE_PROFIL = 'solfege.profil';
 const URL_GSI = 'https://accounts.google.com/gsi/client';
 /** Marge avant l'expiration réelle (1 h) pour renouveler le jeton à l'avance. */
 const MARGE_MS = 5 * 60 * 1000;
@@ -66,10 +68,31 @@ export function wasSignedIn(): boolean {
 let jeton: Jeton | null = lireJetonSession();
 let demandeEnCours: Promise<string> | null = null;
 let chargementGsi: Promise<void> | null = null;
+/** Client Google préparé à l'avance : la fenêtre Google doit s'ouvrir pendant le toucher, sans attente. */
+let client: ClientJeton | null = null;
+let demandeCourante: { resolve: (v: string) => void; reject: (e: Error) => void } | null = null;
+
+/** État de la session : « a_renouveler » = un appel Google attend que l'utilisateur touche « Continuer ». */
+export type EtatSession = 'ok' | 'a_renouveler';
+let etat: EtatSession = 'ok';
+const abonnes = new Set<(e: EtatSession) => void>();
+/** Appels Google en attente d'un nouveau jeton (hors d'un toucher, la fenêtre Google serait bloquée). */
+let enAttente: { resolve: (v: string) => void; reject: (e: Error) => void }[] = [];
+
+export function surEtatSession(cb: (e: EtatSession) => void): () => void {
+  abonnes.add(cb);
+  cb(etat);
+  return () => { abonnes.delete(cb); };
+}
+function changerEtat(e: EtatSession) {
+  if (etat === e) return;
+  etat = e;
+  for (const cb of abonnes) cb(e);
+}
 
 function lireJetonSession(): Jeton | null {
   try {
-    const brut = sessionStorage.getItem(CLE_JETON);
+    const brut = localStorage.getItem(CLE_JETON) ?? sessionStorage.getItem(CLE_JETON);
     if (!brut) return null;
     const j = JSON.parse(brut) as Jeton;
     return typeof j.valeur === 'string' && typeof j.expire === 'number' ? j : null;
@@ -81,10 +104,11 @@ function lireJetonSession(): Jeton | null {
 function memoriserJeton(j: Jeton | null) {
   jeton = j;
   try {
-    if (j) sessionStorage.setItem(CLE_JETON, JSON.stringify(j));
-    else sessionStorage.removeItem(CLE_JETON);
+    if (j) localStorage.setItem(CLE_JETON, JSON.stringify(j));
+    else localStorage.removeItem(CLE_JETON);
+    sessionStorage.removeItem(CLE_JETON);
   } catch {
-    // Stockage de session indisponible : le jeton reste seulement en mémoire.
+    // Stockage indisponible : le jeton reste seulement en mémoire.
   }
 }
 
@@ -124,32 +148,66 @@ function messageErreur(type: string): string {
   }
 }
 
-/** Demande un jeton d'accès. `silencieux` : sans écran de consentement si l'accès a déjà été accordé. */
-function demanderJeton(silencieux: boolean): Promise<string> {
-  if (demandeEnCours) return demandeEnCours;
-  const demande = (async () => {
-    await chargerGsi();
-    return new Promise<string>((resolve, reject) => {
-      const client = window.google!.accounts.oauth2.initTokenClient({
-        client_id: CLIENT_ID,
-        scope: SCOPES,
-        callback: (reponse) => {
-          if (reponse.error || !reponse.access_token) {
-            reject(new Error(reponse.error_description || messageErreur(reponse.error ?? 'inconnue')));
-            return;
-          }
-          const duree = Number(reponse.expires_in) || 3600;
-          memoriserJeton({ valeur: reponse.access_token, expire: Date.now() + duree * 1000 });
-          localStorage.setItem(CLE_CONNECTE, '1');
-          resolve(reponse.access_token);
-        },
-        error_callback: (erreur) => reject(new Error(messageErreur(erreur.type))),
-      });
-      const email = localStorage.getItem(CLE_EMAIL) ?? undefined;
-      if (silencieux) client.requestAccessToken({ prompt: '', login_hint: email });
-      else client.requestAccessToken(email ? { prompt: '', login_hint: email } : {});
+/** Charge Google Identity Services et prépare le client (une seule fois). */
+function preparerClient(): Promise<void> {
+  return chargerGsi().then(() => {
+    if (client) return;
+    client = window.google!.accounts.oauth2.initTokenClient({
+      client_id: CLIENT_ID,
+      scope: SCOPES,
+      callback: (reponse) => {
+        const d = demandeCourante;
+        demandeCourante = null;
+        if (reponse.error || !reponse.access_token) {
+          d?.reject(new Error(reponse.error_description || messageErreur(reponse.error ?? 'inconnue')));
+          return;
+        }
+        const duree = Number(reponse.expires_in) || 3600;
+        memoriserJeton({ valeur: reponse.access_token, expire: Date.now() + duree * 1000 });
+        localStorage.setItem(CLE_CONNECTE, '1');
+        d?.resolve(reponse.access_token);
+        // Les appels qui attendaient repartent tout seuls.
+        const attente = enAttente;
+        enAttente = [];
+        for (const a of attente) a.resolve(reponse.access_token);
+        changerEtat('ok');
+      },
+      error_callback: (erreur) => {
+        const d = demandeCourante;
+        demandeCourante = null;
+        d?.reject(new Error(messageErreur(erreur.type)));
+      },
     });
-  })();
+  });
+}
+
+/** À appeler au démarrage : Google est prêt avant le premier toucher (sinon la fenêtre serait bloquée). */
+export function prechargerConnexion(): void {
+  if (googleConfigure()) void preparerClient().catch(() => {});
+}
+
+/**
+ * Demande un jeton d'accès. `silencieux` : sans écran de consentement si l'accès a déjà été accordé
+ * (la fenêtre Google s'ouvre et se referme seule). `forcer` : remplace une demande restée sans réponse
+ * (fenêtre fermée à la main).
+ */
+function demanderJeton(silencieux: boolean, forcer = false): Promise<string> {
+  if (demandeEnCours && !forcer) return demandeEnCours;
+  if (forcer && demandeCourante) {
+    demandeCourante.reject(new Error('Demande remplacée.'));
+    demandeCourante = null;
+  }
+  const demande = new Promise<string>((resolve, reject) => {
+    const ouvrir = () => {
+      demandeCourante = { resolve, reject };
+      const email = localStorage.getItem(CLE_EMAIL) ?? undefined;
+      // Appel synchrone : il doit rester dans le toucher de l'utilisateur.
+      if (silencieux || email) client!.requestAccessToken({ prompt: '', login_hint: email });
+      else client!.requestAccessToken({});
+    };
+    if (client) ouvrir();
+    else preparerClient().then(ouvrir, reject);
+  });
   demandeEnCours = demande;
   const liberer = () => {
     if (demandeEnCours === demande) demandeEnCours = null;
@@ -160,28 +218,47 @@ function demanderJeton(silencieux: boolean): Promise<string> {
 
 /** Connexion à la demande de l'utilisateur (clic sur « Se connecter avec Google »). */
 export async function signIn(): Promise<UserInfo> {
-  await demanderJeton(false);
+  await demanderJeton(false, true);
   return fetchUserInfo();
 }
 
 /**
- * Au chargement de la page : retrouve la session précédente sans écran de consentement.
- * Renvoie `null` si ce n'est pas possible (jamais connecté, fenêtre bloquée…).
+ * Au chargement de la page : l'utilisateur déjà connecté sur cet appareil retrouve l'application tout de
+ * suite, sans écran de connexion (profil gardé sur l'appareil). Si le jeton a expiré, il sera renouvelé
+ * au premier toucher (bandeau « Continuer »), sans repasser par la connexion.
  */
-export async function restoreSession(): Promise<UserInfo | null> {
+export function sessionMemorisee(): UserInfo | null {
   if (!googleConfigure()) return null;
-  if (!jetonValide() && !wasSignedIn()) return null;
+  if (!wasSignedIn() && !jetonValide()) return null;
   try {
-    return await fetchUserInfo();
+    const brut = localStorage.getItem(CLE_PROFIL);
+    if (brut) {
+      const p = JSON.parse(brut) as UserInfo;
+      if (p && typeof p.email === 'string') return p;
+    }
   } catch {
-    return null;
+    // Profil illisible : on repart de l'e-mail.
   }
+  const email = localStorage.getItem(CLE_EMAIL);
+  return email ? { nom: email, email } : null;
+}
+
+/** Renouvelle la session, à appeler sur un toucher (« Continuer » du bandeau). */
+export function renouvelerSession(): Promise<string> {
+  return demanderJeton(true, true);
 }
 
 /** Jeton d'accès valide ; renouvelé en silence s'il est expiré ou sur le point de l'être. */
 export async function getAccessToken(): Promise<string> {
   if (jetonValide()) return jeton!.valeur;
-  return demanderJeton(true);
+  // Pendant un toucher de l'utilisateur, la fenêtre Google peut s'ouvrir : on renouvelle tout de suite.
+  const nav = navigator as Navigator & { userActivation?: { isActive: boolean } };
+  if (nav.userActivation?.isActive) return demanderJeton(true);
+  // Sinon le navigateur la bloquerait : on attend que l'utilisateur touche « Continuer » (bandeau).
+  return new Promise<string>((resolve, reject) => {
+    enAttente.push({ resolve, reject });
+    changerEtat('a_renouveler');
+  });
 }
 
 /**
@@ -204,13 +281,7 @@ export async function authFetch(url: string, init: RequestInit = {}): Promise<Re
   const reponse = await appeler(await getAccessToken());
   if (reponse.status !== 401) return reponse;
   memoriserJeton(null);
-  let nouveau: string;
-  try {
-    nouveau = await demanderJeton(true);
-  } catch {
-    throw new Error('Votre session Google a expiré. Reconnectez-vous pour continuer.');
-  }
-  return appeler(nouveau);
+  return appeler(await getAccessToken());
 }
 
 export async function fetchUserInfo(): Promise<UserInfo> {
@@ -219,7 +290,9 @@ export async function fetchUserInfo(): Promise<UserInfo> {
   const profil = (await reponse.json()) as { name?: string; email?: string; picture?: string };
   const email = profil.email ?? '';
   if (email) localStorage.setItem(CLE_EMAIL, email);
-  return { nom: profil.name || email || 'Utilisateur', email, photo: profil.picture };
+  const utilisateur: UserInfo = { nom: profil.name || email || 'Utilisateur', email, photo: profil.picture };
+  try { localStorage.setItem(CLE_PROFIL, JSON.stringify(utilisateur)); } catch { /* stockage indisponible */ }
+  return utilisateur;
 }
 
 /** Oublie la session sur cet appareil (l'autorisation Google elle-même n'est pas révoquée). */
@@ -227,4 +300,9 @@ export function signOut(): void {
   memoriserJeton(null);
   localStorage.removeItem(CLE_CONNECTE);
   localStorage.removeItem(CLE_EMAIL);
+  localStorage.removeItem(CLE_PROFIL);
+  const attente = enAttente;
+  enAttente = [];
+  for (const a of attente) a.reject(new Error('Déconnecté.'));
+  changerEtat('ok');
 }

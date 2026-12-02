@@ -1,7 +1,8 @@
 // Coque de l'application : connexion, en-tête et les deux onglets.
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { DEMO_DISPONIBLE, googleConfigure, isDemoMode, restoreSession, signIn, signOut, wasSignedIn } from './auth';
+import { DEMO_DISPONIBLE, fetchUserInfo, googleConfigure, isDemoMode, prechargerConnexion, renouvelerSession, sessionMemorisee, signIn, signOut, surEtatSession } from './auth';
+import type { EtatSession } from './auth';
 import { createStorage } from './storage';
 import { ajouterExempleParDefaut } from './storage/exempleParDefaut';
 import type { UserInfo } from './types';
@@ -32,8 +33,11 @@ function Logo() {
 }
 
 export default function App() {
-  const [phase, setPhase] = useState<Phase>(DEMO ? 'pret' : wasSignedIn() ? 'chargement' : 'connexion');
-  const [utilisateur, setUtilisateur] = useState<UserInfo | null>(null);
+  // Déjà connecté sur cet appareil : l'application s'ouvre tout de suite, sans écran de connexion.
+  const [utilisateur, setUtilisateur] = useState<UserInfo | null>(() => (DEMO ? null : sessionMemorisee()));
+  const [phase, setPhase] = useState<Phase>(() => (DEMO || utilisateur ? 'pret' : 'connexion'));
+  const [etatSession, setEtatSession] = useState<EtatSession>('ok');
+  const [renouvellement, setRenouvellement] = useState<{ enCours: boolean; erreur: string | null }>({ enCours: false, erreur: null });
   const [connexionEnCours, setConnexionEnCours] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const [onglet, setOnglet] = useState<Onglet>('nouveau');
@@ -41,23 +45,28 @@ export default function App() {
   /** Morceau ouvert dans la fenêtre de modification de l'Historique : l'onglet Nouveau ne doit plus l'afficher. */
   const [ouvertAilleurs, setOuvertAilleurs] = useState<string | null>(null);
 
-  // Au chargement : on tente de retrouver la session Google précédente, sans écran de consentement.
+  // Google est préparé dès l'ouverture : sa fenêtre pourra s'ouvrir au premier toucher, sans être bloquée.
   useEffect(() => {
     if (DEMO) return;
-    let annule = false;
-    void restoreSession().then((profil) => {
-      if (annule) return;
-      if (profil) {
-        setUtilisateur(profil);
-        setPhase('pret');
-      } else {
-        setPhase((p) => (p === 'chargement' ? 'connexion' : p));
-      }
+    prechargerConnexion();
+    return surEtatSession((e) => {
+      setEtatSession(e);
+      if (e === 'ok') setRenouvellement({ enCours: false, erreur: null });
     });
-    return () => {
-      annule = true;
-    };
   }, []);
+
+  // Profil complet (nom, photo) relu en arrière-plan quand on ne connaît que l'e-mail.
+  const profilPartiel = !!utilisateur && !utilisateur.photo && utilisateur.nom === utilisateur.email;
+  useEffect(() => {
+    if (DEMO || !profilPartiel) return;
+    void fetchUserInfo().then(setUtilisateur).catch(() => {});
+  }, [profilPartiel]);
+
+  /** « Continuer » du bandeau : nouveau jeton Google (la fenêtre s'ouvre et se referme seule). */
+  const continuerSession = () => {
+    setRenouvellement({ enCours: true, erreur: null });
+    renouvelerSession().catch((e) => setRenouvellement({ enCours: false, erreur: messageDe(e) }));
+  };
 
   const storage = useMemo(() => (phase === 'pret' ? createStorage(DEMO ? 'demo' : 'google') : null), [phase]);
   const refresh = useCallback(() => setRefreshKey((k) => k + 1), []);
@@ -183,6 +192,23 @@ export default function App() {
       </header>
 
       <main className="contenu">
+        {etatSession === 'a_renouveler' && (
+          <div className="bandeau-session" role="alert">
+            <p>
+              <strong>Votre session Google doit être renouvelée.</strong> Google la limite à une heure par sécurité :
+              touchez « Continuer », une fenêtre Google s’ouvre et se referme seule.
+            </p>
+            <div className="bandeau-session-boutons">
+              <button type="button" className="bouton" onClick={continuerSession} disabled={renouvellement.enCours}>
+                {renouvellement.enCours ? 'Un instant…' : 'Continuer'}
+              </button>
+              {renouvellement.erreur && (
+                <button type="button" className="lien" onClick={deconnecter}>Changer de compte</button>
+              )}
+            </div>
+            {renouvellement.erreur && <p className="message message-erreur">{renouvellement.erreur} Touchez « Continuer » pour réessayer.</p>}
+          </div>
+        )}
         {DEMO && (
           <p className="message message-info">
             Mode démo : rien n’est envoyé à Google, l’historique et les fichiers restent dans ce navigateur.

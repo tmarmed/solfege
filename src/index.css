@@ -789,3 +789,8 @@ label.bouton { cursor: pointer; }
   .trois-boutons, .chanson-actions { gap: 4px; }
   .trois-boutons .bouton, .chanson-actions .bouton { padding: 8px 2px; gap: 2px; }
 }
+
+/* ---------- Bandeau « session Google à renouveler » ---------- */
+.bandeau-session { margin-bottom: 14px; padding: 12px 14px; border-radius: 12px; background: var(--primaire-fond); color: #174ea6; display: flex; flex-direction: column; gap: 10px; }
+.bandeau-session p { margin: 0; font-size: 0.92rem; }
+.bandeau-session-boutons { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }

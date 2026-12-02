@@ -39,6 +39,19 @@ Google Drive.
 - Boutons : jamais de texte qui sort du bouton ni de rangées collées, de 320 px à l'ordinateur, même
   avec le texte agrandi. Vérifier après tout changement d'interface (voir « Tests »).
 
+## Connexion Google (rester connecté)
+
+- Profil et jeton gardés dans `localStorage` (`src/auth.ts`) : l'application s'ouvre sans écran de
+  connexion pour un utilisateur déjà connecté sur l'appareil.
+- Le jeton Google dure 1 h et aucune fenêtre Google ne peut s'ouvrir hors d'un toucher (application
+  sans serveur, pas de jeton de rafraîchissement). Donc : renouvellement automatique pendant un toucher
+  (`navigator.userActivation`), sinon bandeau « Continuer » ; les appels Google attendent, puis
+  repartent seuls. Client Google préparé dès l'ouverture (`prechargerConnexion`) pour que sa fenêtre
+  s'ouvre pendant le toucher.
+- Ne jamais réessayer d'ouvrir la fenêtre Google sans toucher (elle serait bloquée).
+- Côté Google Cloud : application à publier (« Publier l'application », voir
+  `docs/connexion-google.md`, étape 3 bis), sinon limite de 7 jours en mode « Test ».
+
 ## Livraison
 
 - Dépôt `tmarmed/solfege`, branche `main`. Un push sur `main` publie tout seul sur Netlify
@@ -54,6 +67,8 @@ Google Drive.
 ## Tests
 
 - `npm run test:stockage` : stockage Google simulé (Sheet + Drive), versions comprises.
+- `npx tsx tests/session.ts` (serveur lancé, `.env.local` avec l'identifiant client) : rester connecté,
+  jeton expiré, bandeau « Continuer », déconnexion — contre un faux Google (`tests/fauxGoogle.ts`).
 - `npm run test:corpus` : qualité sur les 18 morceaux de `tests/corpus`.
 - `node tests/e2e.cjs <morceau> solo <largeur>` : parcours complet dans Chromium (serveur
   `npx vite --port 5199` lancé avant, page `?demo`).
@@ -82,6 +97,6 @@ Google Drive.
    - Maquette d'abord.
 3. Toujours à tester par l'utilisateur, en vrai :
    - la connexion Google sur Netlify et l'écriture dans le Sheet et le Drive, renommage des fichiers
-     à la finalisation compris ;
+     à la finalisation compris ; rester connecté (rouvrir l'application, bandeau « Continuer » après 1 h) ;
    - le micro de l'iPhone ;
    - la qualité sur une vraie voix.

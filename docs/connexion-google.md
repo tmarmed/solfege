@@ -30,7 +30,18 @@ Sans cet identifiant, l'application fonctionne quand même, en **mode démo** : 
 
 Tant que l'application reste en mode « Test », seuls ces utilisateurs peuvent se connecter, et Google
 affiche un avertissement « Google n'a pas validé cette application » : cliquez sur **Continuer**.
-En mode « Test », Google peut aussi redemander la connexion tous les 7 jours : c'est normal.
+En mode « Test », Google peut aussi redemander l'autorisation au bout de 7 jours.
+
+### 3 bis. Sortir du mode « Test » (recommandé)
+
+Solfège ne demande que des autorisations « non sensibles » (les fichiers qu'il crée lui-même dans le
+Drive, l'adresse e-mail et le nom). Google n'exige donc pas de vérification pour publier l'application.
+
+1. **Google Auth Platform** (ou « Écran de consentement OAuth ») → **Audience**.
+2. Sous « État de publication : Test », cliquez sur **Publier l'application**, puis confirmez.
+3. N'ajoutez **pas de logo** dans « Branding » : un logo déclenche une vérification par Google.
+
+Effets : plus de limite de 7 jours, plus besoin d'ajouter chaque utilisateur dans « Utilisateurs tests ».
 
 ## 4. Créer l'identifiant client
 
@@ -39,7 +50,7 @@ En mode « Test », Google peut aussi redemander la connexion tous les 7 jours :
 3. Type d'application : **Application Web**. Nom : `Solfège web`.
 4. Dans **Origines JavaScript autorisées**, ajoutez ces deux adresses, exactement (sans barre oblique finale) :
    - `http://localhost:5173`
-   - `https://tmarmed.github.io`
+   - `https://solfeges.netlify.app`
 5. Laissez « URI de redirection autorisés » vide. Cliquez sur **Créer**.
 6. Copiez l'**ID client** : il ressemble à `123456789-abcdef.apps.googleusercontent.com`.
 
@@ -56,19 +67,26 @@ VITE_GOOGLE_CLIENT_ID=123456789-abcdef.apps.googleusercontent.com
 
 Puis relancez `npm run dev`.
 
-**Pour le site publié (GitHub Pages)** — dans le dépôt GitHub : **Settings** → **Secrets and variables**
-→ **Actions** → onglet **Variables** → **New repository variable** :
+**Pour le site publié (Netlify)** — l'identifiant est écrit dans `netlify.toml`
+(`VITE_GOOGLE_CLIENT_ID`). Il est pris en compte à chaque publication.
 
-- Name : `VITE_GOOGLE_CLIENT_ID`
-- Value : votre ID client
+## Rester connecté
 
-La variable sera prise en compte à la prochaine publication du site.
+- Une fois connecté sur un appareil, Solfège s'ouvre directement les fois suivantes, sans écran de
+  connexion, même après avoir fermé l'onglet ou l'application.
+- Par sécurité, Google limite chaque autorisation à **une heure**. Une application sans serveur ne peut
+  pas la prolonger toute seule : le navigateur bloque toute fenêtre Google qui ne vient pas d'un toucher.
+  Après une heure, Solfège affiche donc un bandeau **« Continuer »** : un seul toucher, la fenêtre Google
+  s'ouvre et se referme seule, sans resaisir de mot de passe. Pendant l'utilisation, ce renouvellement
+  se fait aussi tout seul sur n'importe quel toucher.
+- « Se déconnecter » efface la session de cet appareil.
 
 ## En cas de problème
 
 - **« Erreur 400 : redirect_uri_mismatch » ou « origin_mismatch »** : l'adresse du site ne figure pas
   dans les « Origines JavaScript autorisées » (étape 4). La modification peut mettre quelques minutes à s'appliquer.
-- **« Accès bloqué » / « access_denied »** : votre adresse n'est pas dans les utilisateurs tests (étape 3).
+- **« Accès bloqué » / « access_denied »** : votre adresse n'est pas dans les utilisateurs tests (étape 3),
+  ou publiez l'application (étape 3 bis).
 - **Message parlant d'API à activer** : refaites l'étape 2.
 - **La fenêtre de connexion ne s'ouvre pas** : autorisez les fenêtres pop-up pour le site.
 - Pour essayer sans compte Google : ajoutez `?demo` à la fin de l'adresse du site.
