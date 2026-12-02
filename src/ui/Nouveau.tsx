@@ -1,6 +1,9 @@
-// Onglet « Nouveau » : import d'un morceau, analyse, partitions par instrument.
+// Écran « Nouveau » et écran de modification : c'est le même composant.
+// 1. Choix du morceau (fichier ou micro) → 2. analyse → 3. fiche du morceau, avec ses versions.
+// La fiche s'ouvre aussi depuis l'Historique (Modifier, Réenregistrer, Relancer), dans une fenêtre.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { analyze, decodeAudio } from '../browser/engine';
 import { appareil, journalDebut, journalDetails, journalEfface, journalEtape } from '../browser/journal';
 import { micBlockedByPage, micErrorOf, micSupported, openMic } from '../browser/recorder';
@@ -10,44 +13,50 @@ import { inClaudeArtifact, saveFile } from '../browser/save';
 import { toMidi } from '../core/midi';
 import { toMusicXml } from '../core/musicxml';
 import { buildScore } from '../core/pipeline';
-import type { InstrumentChoice, RawAnalysis, SeparationMode } from '../core/pipeline';
+import type { RawAnalysis, SeparationMode } from '../core/pipeline';
 import type { Score } from '../core/score';
-import type { SongRecord, SongStorage } from '../types';
+import type { ReglagesVersion, SongRecord, SongStorage, VersionInfo } from '../types';
+import {
+  MAX_VERSIONS, champsDeVersion, derniereVersion, fichiersDeVersion, heureDeVersion, numeroDuFichier, prefixeVersion, prochainNumero, versionsDe,
+} from '../versions';
 import { BoutonDouble } from './BoutonDouble';
+import { Confirmation } from './Confirmation';
+import type { ActionFiche } from './FenetreModification';
+import { BoutonMorceauOriginal, ListeFichiers } from './Fichiers';
+import { IconeCorbeille, IconeDrapeau, IconeFermer, IconeFichier, IconeMicro, IconeRelancer } from './Icones';
+import { Navette } from './Navette';
 import { Visionneuse } from './Visionneuse';
 import type { OuvertureVisionneuse } from './Visionneuse';
 
 interface Props {
   storage: SongStorage;
   onSongChanged: () => void;
-  /** Morceau en erreur à relancer (depuis l'Historique). */
-  relance?: SongRecord | null;
-  /** Appelé une fois la relance prise en compte. */
-  onRelancePrise?: () => void;
-  /** Morceau de l'Historique à modifier : même fiche, même dossier, même ligne du Sheet. */
-  modifier?: SongRecord | null;
-  onModifierPrise?: () => void;
   onVoirHistorique?: () => void;
+  /** Morceau de l'Historique à ouvrir, et ce qu'il faut faire en l'ouvrant. */
+  ouvrir?: { chanson: SongRecord; action: ActionFiche } | null;
   /** Affiché dans la fenêtre de modification de l'Historique (et non dans l'onglet Nouveau). */
-  enFenetre?: { onFermer: () => void; onOccupe?: (occupe: boolean) => void };
+  enFenetre?: { onFermer: () => void; onOccupe?: (occupe: boolean) => void; avis?: string | null };
 }
 
-/** Morceau ouvert pour modification : son audio est remplacé dans le même dossier si on réenregistre ou change de fichier. */
-interface Edition { id: string; nomOriginal: string; remplace: boolean }
+type Phase = 'choix' | 'analyse' | 'fiche';
+type Reglages = Omit<ReglagesVersion, 'mode'>;
+type EtatMicro = 'repos' | 'ouverture' | 'enregistrement' | 'refuse' | 'aucun' | 'bloque';
 
-type Phase = 'choix' | 'analyse' | 'resultat';
-
-interface Reglages {
-  instrument: InstrumentChoice;
-  mesure: 'auto' | '3' | '4' | '2';
-  decalage: number;
-  tablature: boolean;
-  /** Pulsation comptée à voix haute au début : non, à chercher, ou nombre de temps comptés. */
-  compte: 'non' | 'auto' | '2' | '3' | '4' | '5' | '6' | '7' | '8';
-}
+const REGLAGES_DEFAUT: Reglages = { instrument: 'auto', mesure: 'auto', decalage: 0, tablature: true, compte: 'non' };
 const compteDe = (c: Reglages['compte']): 'auto' | number | undefined => (c === 'non' ? undefined : c === 'auto' ? 'auto' : Number(c));
+const optionsScore = (r: Reglages, titre: string) => ({
+  title: titre || 'Morceau',
+  instrument: r.instrument,
+  beatsPerMeasure: r.mesure === 'auto' ? undefined : Number(r.mesure),
+  downbeatShift: r.decalage,
+  tablature: r.tablature,
+  countIn: compteDe(r.compte),
+});
+/** Réglages comparables (pour savoir s'ils ont changé depuis ceux de la version affichée). */
+const cleReglages = (r: Reglages, mode: SeparationMode) => JSON.stringify({ ...REGLAGES_DEFAUT, ...r, mode });
 
 const nettoyer = (nom: string) => nom.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || 'Morceau';
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 // Analyses lancées sur cet appareil et pas encore finies : si la page est rechargée, elles sont perdues
 // et l'historique doit le dire (au lieu de rester sur « Analyse en cours »).
@@ -61,56 +70,123 @@ function noterEnCours(id: string, actif: boolean) {
   try { localStorage.setItem(CLE_EN_COURS, JSON.stringify(ids)); } catch { /* stockage indisponible */ }
 }
 
+/** Le micro ne peut pas marcher sur cette page (démo hébergée par Claude, ou navigateur sans micro). */
+const microImpossible = () => inClaudeArtifact() || micBlockedByPage() || !micSupported();
 
-/** Audio d'origine d'une fiche, en fichier (utilisé par « Modifier » et « Relancer »). */
-async function audioDeLaFiche(storage: SongStorage, chanson: SongRecord): Promise<File | null> {
-  const audio = chanson.fichiers.find((f) => f.kind === 'audio');
-  if (!audio) return null;
-  const blob = await storage.getFile(chanson.id, audio);
-  return new File([blob], audio.name, { type: blob.type });
+/** Message à afficher quand le micro ne marche pas (même texte sur l'écran de choix et sur la fiche). */
+function problemeMicro(etat: EtatMicro): { titre: string; texte: string } | null {
+  if (etat === 'bloque') {
+    return {
+      titre: 'Le micro ne fonctionne pas ici',
+      texte: inClaudeArtifact() || micBlockedByPage()
+        ? 'Cette page de démonstration est hébergée par Claude, qui interdit l’accès au micro. L’enregistrement fonctionnera dans la version installée de l’application. En attendant, importez un fichier audio.'
+        : 'Ce navigateur ne permet pas d’enregistrer avec le micro. Essayez Chrome ou Safari à jour, ou importez un fichier audio.',
+    };
+  }
+  if (etat === 'refuse') {
+    return { titre: 'Le micro est bloqué', texte: 'L’accès au micro a été refusé. Pour l’autoriser : touchez « aA » dans la barre d’adresse (iPhone) ou le cadenas (Android, ordinateur), puis Micro → Autoriser, et rechargez la page.' };
+  }
+  if (etat === 'aucun') return { titre: 'Aucun micro trouvé', texte: 'Aucun micro n’a été trouvé. Branchez un micro ou vérifiez les réglages de l’appareil.' };
+  return null;
 }
 
-export function Nouveau({ storage, onSongChanged, relance, onRelancePrise, modifier, onModifierPrise, onVoirHistorique, enFenetre }: Props) {
-  const [edition, setEdition] = useState<Edition | null>(null);
+/** « Les 2 autres versions sont… » / « L’autre version est… » (après ou avant « Finaliser »). */
+function autresVersions(n: number, drive: boolean, avant = false): string {
+  const sujet = n > 1 ? `Les ${n} autres versions` : 'L’autre version';
+  const pluriel = n > 1;
+  if (drive) return `${sujet} ${avant ? (pluriel ? 'partent' : 'part') : (pluriel ? 'sont' : 'est')} dans la corbeille du Drive (récupérable${pluriel ? 's' : ''} 30 jours).`;
+  return `${sujet} ${avant ? (pluriel ? 'sont' : 'est') : (pluriel ? 'ont été' : 'a été')} supprimée${pluriel ? 's' : ''}.`;
+}
+
+/** Audio d'une version, en fichier (nom d'origine, sans le préfixe « V2 - »). */
+async function audioDeVersion(storage: SongStorage, chanson: SongRecord, numero: number): Promise<File> {
+  const audio = fichiersDeVersion(chanson, numero).find((f) => f.kind === 'audio');
+  if (!audio) throw new Error('l’audio de cette version est introuvable');
+  const blob = await storage.getFile(chanson.id, audio);
+  return new File([blob], audio.name.replace(/^V\d+ - /, ''), { type: blob.type });
+}
+
+/** Ce qu'il faut pour lancer une analyse. */
+interface Lancement {
+  fichier: File;
+  titre: string;
+  /** Morceau existant ; absent = nouveau morceau. */
+  chanson?: SongRecord;
+  /** Version à compléter (relance après une erreur) ; absent = nouvelle version. */
+  numero?: number;
+  /** D'où vient la nouvelle version (affiché sous la navette). */
+  origine?: string;
+  /** Analyse déjà faite : on ne refait que les partitions. */
+  analyse?: RawAnalysis;
+  dureeSecondes?: number;
+}
+
+interface Sauvegarde {
+  s: Score;
+  id: string;
+  base: string;
+  numero: number;
+  versions: VersionInfo[];
+  reglages: ReglagesVersion;
+}
+
+export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, enFenetre }: Props) {
   const [phase, setPhase] = useState<Phase>('choix');
-  const signalerOccupe = enFenetre?.onOccupe;
-  useEffect(() => { signalerOccupe?.(phase === 'analyse'); }, [phase, signalerOccupe]);
+  // Audio en attente d'analyse (fichier choisi ou enregistrement du micro).
   const [fichier, setFichier] = useState<File | null>(null);
-  // Enregistrement au micro
-  const [micro, setMicro] = useState<'repos' | 'ouverture' | 'enregistrement' | 'refuse' | 'aucun' | 'bloque'>('repos');
+  /** Un nouvel audio est prêt : on l'écoute et on lance l'analyse. */
+  const [pret, setPret] = useState(false);
+  const [depuisMicro, setDepuisMicro] = useState(false);
+  const [micro, setMicro] = useState<EtatMicro>('repos');
   const [secondes, setSecondes] = useState(0);
   const [niveaux, setNiveaux] = useState<number[]>([]);
-  const [enregistre, setEnregistre] = useState(false);
   const [urlApercu, setUrlApercu] = useState<string | null>(null);
   const session = useRef<MicSession | null>(null);
   const minuteries = useRef<number[]>([]);
   const [titre, setTitre] = useState('');
   const [mode, setMode] = useState<SeparationMode>('auto');
-  const [reglages, setReglages] = useState<Reglages>({ instrument: 'auto', mesure: 'auto', decalage: 0, tablature: true, compte: 'non' });
+  const [reglages, setReglages] = useState<Reglages>(REGLAGES_DEFAUT);
   const [progression, setProgression] = useState({ fraction: 0, message: '' });
   const [erreur, setErreur] = useState<string | null>(null);
-  const [brut, setBrut] = useState<RawAnalysis | null>(null);
-  const [songId, setSongId] = useState<string | null>(null);
-  const [partie, setPartie] = useState<string>('tout');
-  const [enregistrement, setEnregistrement] = useState<'non' | 'encours' | 'fait' | 'erreur'>('non');
+  const [info, setInfo] = useState<string | null>(null);
   const [survol, setSurvol] = useState(false);
   const [visio, setVisio] = useState<OuvertureVisionneuse | null>(null);
   const fermerVisio = useCallback(() => setVisio(null), []);
-  const [urlAudio, setUrlAudio] = useState<string | null>(null);
   const zonePartition = useRef<HTMLDivElement>(null);
-  const [reglagesEnregistres, setReglagesEnregistres] = useState('');
+
+  // Fiche du morceau et version affichée
+  const [chanson, setChanson] = useState<SongRecord | null>(null);
+  const [numeroVu, setNumeroVu] = useState<number | null>(null);
+  const [brut, setBrut] = useState<RawAnalysis | null>(null);
+  const [chargementVersion, setChargementVersion] = useState(false);
+  const [reglagesVersion, setReglagesVersion] = useState('');
+  const [partie, setPartie] = useState<string>('tout');
+  const [enregistrement, setEnregistrement] = useState<'non' | 'encours' | 'fait' | 'erreur'>('non');
+  const [confirmation, setConfirmation] = useState<null | 'version' | 'piece' | 'finaliser'>(null);
+  const [action, setAction] = useState(false);
+  /** Résultats d'analyse déjà lus, par « morceau#version ». */
+  const analyses = useRef(new Map<string, RawAnalysis>());
+  // Fiche ouverte, lue par les minuteries du micro (qui gardent l'état du moment où elles ont démarré).
+  const chansonCourante = useRef<SongRecord | null>(null);
+  chansonCourante.current = chanson;
+  const aReessayer = useRef<Sauvegarde | null>(null);
+
+  const occupe = phase === 'analyse' || enregistrement === 'encours' || action || micro === 'enregistrement';
+  const signalerOccupe = enFenetre?.onOccupe;
+  useEffect(() => { signalerOccupe?.(occupe); }, [occupe, signalerOccupe]);
+
+  const versions = chanson ? versionsDe(chanson) : [];
+  const position = versions.findIndex((v) => v.numero === numeroVu) + 1;
+  const versionVue: VersionInfo | undefined = versions[position - 1];
+  const fichiersVus = chanson && versionVue ? fichiersDeVersion(chanson, versionVue.numero) : [];
+  const audioVu = fichiersVus.find((f) => f.kind === 'audio');
+  const aDesPartitions = fichiersVus.some((f) => f.kind === 'pdf' || f.kind === 'musicxml');
+  const plein = versions.length >= MAX_VERSIONS;
 
   const score: Score | null = useMemo(() => {
     if (!brut) return null;
     try {
-      return buildScore(brut, {
-        title: titre || 'Morceau',
-        instrument: reglages.instrument,
-        beatsPerMeasure: reglages.mesure === 'auto' ? undefined : Number(reglages.mesure),
-        downbeatShift: reglages.decalage,
-        tablature: reglages.tablature,
-        countIn: compteDe(reglages.compte),
-      });
+      return buildScore(brut, optionsScore(reglages, titre));
     } catch (e) {
       console.error(e);
       return null;
@@ -119,13 +195,39 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise, modif
 
   const partieAffichee = score && (partie === 'tout' || score.parts.some((p) => p.id === partie)) ? partie : 'tout';
 
+  // Version affichée : ses réglages, et son résultat d'analyse s'il a été gardé.
   useEffect(() => {
-    if (phase !== 'resultat' || !score || !zonePartition.current) return;
-    const xml = toMusicXml(score, partieAffichee === 'tout' ? undefined : partieAffichee);
-    void renderScore(zonePartition.current, xml).catch((e) => setErreur(`Affichage de la partition impossible : ${e instanceof Error ? e.message : e}`));
-  }, [phase, score, partieAffichee]);
+    if (!chanson || numeroVu === null) return;
+    const v = versionsDe(chanson).find((x) => x.numero === numeroVu);
+    if (!v) return;
+    const { mode: m, ...r } = { ...REGLAGES_DEFAUT, ...(v.reglages ?? {}) } as ReglagesVersion;
+    setReglages(r);
+    setMode(m ?? 'auto');
+    setReglagesVersion(cleReglages(r, m ?? 'auto'));
+    const cle = `${chanson.id}#${v.numero}`;
+    const connue = analyses.current.get(cle);
+    if (connue) { setBrut(connue); setChargementVersion(false); return; }
+    setBrut(null);
+    const fichierAnalyse = fichiersDeVersion(chanson, v.numero).find((f) => f.kind === 'analyse');
+    if (!fichierAnalyse) { setChargementVersion(false); return; }
+    let annule = false;
+    setChargementVersion(true);
+    void storage.getFile(chanson.id, fichierAnalyse)
+      .then(async (b) => {
+        const raw = JSON.parse(await b.text()) as RawAnalysis;
+        analyses.current.set(cle, raw);
+        if (!annule) setBrut(raw);
+      })
+      .catch(() => { /* sans analyse : on montre les partitions enregistrées */ })
+      .finally(() => { if (!annule) setChargementVersion(false); });
+    return () => { annule = true; };
+  }, [chanson, numeroVu, storage]);
 
-  useEffect(() => () => { if (urlAudio) URL.revokeObjectURL(urlAudio); }, [urlAudio]);
+  useEffect(() => {
+    if (phase !== 'fiche' || !score || !zonePartition.current) return;
+    const xml = toMusicXml(score, partieAffichee === 'tout' ? undefined : partieAffichee);
+    void renderScore(zonePartition.current, xml).catch((e) => setErreur(`Affichage de la partition impossible : ${message(e)}`));
+  }, [phase, score, partieAffichee, pret, micro]);
 
   // Au démarrage : les analyses interrompues par une fermeture de page passent en « Erreur ».
   const dansFenetre = !!enFenetre;
@@ -176,9 +278,11 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise, modif
 
   /** Enregistre un fichier sur l'appareil et affiche l'éventuel message d'erreur. */
   async function telecharger(blob: Blob, nom: string) {
-    const message = await saveFile(blob, nom);
-    if (message) setErreur(message);
+    const m = await saveFile(blob, nom);
+    if (m) setErreur(m);
   }
+
+  // ---------------------------------------------------------------- Micro
 
   const DUREE_MAX = 300; // 5 minutes
   const arreterMinuteries = () => { minuteries.current.forEach((t) => window.clearInterval(t)); minuteries.current = []; };
@@ -191,21 +295,19 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise, modif
     arreterMinuteries();
     session.current = null;
     try {
-      const brut = await s.stop();
+      const audio = await s.stop();
       const quand = new Date().toLocaleString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
       const nom = `Enregistrement du ${quand}`.replace(/[:/]/g, 'h').replace(/\s+/g, ' ');
-      const f = edition
-        ? new File([brut], edition.nomOriginal, { type: brut.type })
-        : new File([brut], `${nom}.${brut.name.split('.').pop()}`, { type: brut.type });
-      if (edition) setEdition({ ...edition, remplace: true });
+      const f = new File([audio], `${nom}.${audio.name.split('.').pop()}`, { type: audio.type });
       setFichier(f);
-      if (!edition) setTitre(nom);
-      setEnregistre(true);
-      setReglages((r) => ({ ...r, compte: 'auto' }));
+      if (!chansonCourante.current) setTitre(nom);
+      setPret(true);
+      setDepuisMicro(true);
+      setReglages((r) => ({ ...r, compte: 'auto', decalage: 0, mesure: 'auto' }));
       setUrlApercu(URL.createObjectURL(f));
       setMicro('repos');
     } catch (e) {
-      setErreur(e instanceof Error ? e.message : String(e));
+      setErreur(message(e));
       setMicro('repos');
     }
   }
@@ -217,13 +319,12 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise, modif
     setMicro('repos');
   }
 
-  /** Le micro ne peut pas marcher sur cette page (démo hébergée par Claude, ou navigateur sans micro). */
-  const microImpossible = () => inClaudeArtifact() || micBlockedByPage() || !micSupported();
-
   async function demarrerMicro() {
     setErreur(null);
+    setInfo(null);
     if (microImpossible()) { setMicro('bloque'); return; }
-    setEnregistre(false);
+    if (chanson && plein) { setErreur(`${MAX_VERSIONS} versions au plus : supprimez-en une avant d’en enregistrer une nouvelle.`); return; }
+    setPret(false);
     setFichier(null);
     setUrlApercu(null);
     setMicro('ouverture');
@@ -251,15 +352,25 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise, modif
 
   function choisir(f: File | undefined | null) {
     if (!f) return;
-    if (edition) setEdition({ ...edition, remplace: true, nomOriginal: f.name });
-    setEnregistre(false);
-    setUrlApercu(null);
     setMicro('repos');
-    setReglages((r) => ({ ...r, compte: 'non' }));
-    setFichier(f);
-    setTitre(nettoyer(f.name.replace(/\.[a-z0-9]+$/i, '')));
     setErreur(null);
+    setInfo(null);
+    setFichier(f);
+    setDepuisMicro(false);
+    setReglages((r) => ({ ...r, compte: 'non', decalage: 0, mesure: 'auto' }));
+    if (chanson) {
+      // Sur la fiche : le nouveau fichier deviendra une nouvelle version.
+      if (plein) { setErreur(`${MAX_VERSIONS} versions au plus : supprimez-en une avant d’en ajouter une nouvelle.`); setFichier(null); return; }
+      setPret(true);
+      setUrlApercu(URL.createObjectURL(f));
+    } else {
+      setPret(false);
+      setUrlApercu(null);
+      setTitre(nettoyer(f.name.replace(/\.[a-z0-9]+$/i, '')));
+    }
   }
+
+  // ---------------------------------------------------------------- Analyse et versions
 
   /** Fabrique les fichiers (MusicXML, MIDI, PDF) de chaque instrument et du conducteur. */
   async function fabriquer(s: Score, base: string) {
@@ -275,180 +386,342 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise, modif
     return out;
   }
 
-  async function enregistrer(s: Score, id: string, base = nettoyer(titre)) {
-    setEnregistrement('encours');
-    try {
-      const fichiers = await fabriquer(s, base);
-      for (const f of fichiers) await storage.addFile(id, f);
-      const quarterBpm = s.layout.unitsPerBeat === 6 ? s.layout.bpm * 1.5 : s.layout.bpm;
-      await storage.updateSong(id, {
-        statut: 'termine',
-        etape: undefined,
-        erreur: undefined,
-        tempo: Math.round(quarterBpm),
-        tonalite: s.layout.key.label,
-        mesure: s.layout.meter.label,
-        instruments: s.parts.map((p) => p.name),
-      });
-      setReglagesEnregistres(JSON.stringify(reglages));
-      noterEnCours(id, false);
-      setEnregistrement('fait');
-    } catch (e) {
-      setEnregistrement('erreur');
-      setErreur(`Enregistrement impossible : ${e instanceof Error ? e.message : e}`);
-    }
-    onSongChanged();
+  /** Recharge la fiche depuis le stockage et affiche la version demandée (la dernière par défaut). */
+  async function afficher(id: string, numero?: number) {
+    const c = (await storage.listSongs()).find((x) => x.id === id);
+    if (!c) throw new Error('ce morceau n’est plus dans l’historique');
+    setChanson(c);
+    setTitre(c.titre);
+    setNumeroVu(numero ?? derniereVersion(c).numero);
+    setPhase('fiche');
+    return c;
   }
 
-  async function lancer(existant?: { id: string; fichier: File; titre: string; analyse?: RawAnalysis }) {
-    const source = existant?.fichier ?? fichier;
-    const nom = existant?.titre ?? nettoyer(titre);
-    if (!source) return;
+  async function enregistrer(ctx: Sauvegarde): Promise<boolean> {
+    aReessayer.current = ctx;
+    setEnregistrement('encours');
+    try {
+      for (const f of await fabriquer(ctx.s, ctx.base)) {
+        await storage.addFile(ctx.id, { ...f, name: `${prefixeVersion(ctx.numero)}${f.name}`, version: ctx.numero });
+      }
+      const L = ctx.s.layout;
+      const meta = {
+        tempo: Math.round(L.unitsPerBeat === 6 ? L.bpm * 1.5 : L.bpm),
+        tonalite: L.key.label,
+        mesure: L.meter.label,
+        instruments: ctx.s.parts.map((p) => p.name),
+      };
+      const versionsFinies = ctx.versions.map((v) => (v.numero === ctx.numero ? { ...v, ...meta, reglages: ctx.reglages } : v));
+      const estDerniere = versionsFinies[versionsFinies.length - 1]?.numero === ctx.numero;
+      await storage.updateSong(ctx.id, { statut: 'termine', etape: undefined, erreur: undefined, versions: versionsFinies, ...(estDerniere ? meta : {}) });
+      noterEnCours(ctx.id, false);
+      aReessayer.current = null;
+      setEnregistrement('fait');
+      await afficher(ctx.id, ctx.numero);
+      onSongChanged();
+      return true;
+    } catch (e) {
+      setEnregistrement('erreur');
+      setErreur(`Enregistrement impossible : ${message(e)}`);
+      onSongChanged();
+      return false;
+    }
+  }
+
+  async function lancer(l: Lancement) {
     // Sur iPhone et iPad, la séparation des instruments demande trop de mémoire : le navigateur coupe
     // la page. En « Automatique », on transcrit donc sans séparer (on peut toujours la forcer).
     const modeEffectif: SeparationMode = mode === 'auto' && appareil().ios ? 'solo' : mode;
+    const reg: ReglagesVersion = { ...reglages, mode };
     setPhase('analyse');
     setErreur(null);
-    setBrut(null);
+    setInfo(null);
     setEnregistrement('non');
-    let id: string | null = existant?.id ?? null;
+    setPret(false);
+    let id: string | null = l.chanson?.id ?? null;
     let etape = 'Démarrage';
-    const avancer = (fraction: number, message: string) => {
-      etape = message;
-      setProgression({ fraction, message });
-      if (id) journalEtape(id, message);
+    const avancer = (fraction: number, texte: string) => {
+      etape = texte;
+      setProgression({ fraction, message: texte });
+      if (id) journalEtape(id, texte);
     };
-    avancer(0, 'Lecture du fichier audio');
+    avancer(0, 'Préparation');
     try {
       await storage.prepare?.().catch(() => {});
-      let raw = existant?.analyse;
+      let numero: number;
+      let versions: VersionInfo[];
+      if (!l.chanson) {
+        avancer(0, 'Enregistrement du morceau original');
+        const c = await storage.createSong(l.titre, l.fichier, l.fichier.name);
+        id = c.id;
+        numero = 1;
+        versions = [{ numero, date: c.date, origine: l.origine ?? 'première analyse', reglages: reg }];
+      } else if (l.numero !== undefined) {
+        numero = l.numero;
+        versions = versionsDe(l.chanson).map((v) => (v.numero === numero ? { ...v, reglages: reg } : v));
+      } else {
+        const existantes = versionsDe(l.chanson);
+        if (existantes.length >= MAX_VERSIONS) throw new Error(`${MAX_VERSIONS} versions au plus : supprimez-en une avant d’en créer une nouvelle.`);
+        numero = prochainNumero(l.chanson);
+        avancer(0, `Enregistrement de l’audio de la version ${existantes.length + 1}`);
+        await storage.addFile(l.chanson.id, { name: `${prefixeVersion(numero)}${l.fichier.name}`, kind: 'audio', version: numero, blob: l.fichier });
+        versions = [...existantes, { numero, date: new Date().toISOString(), origine: l.origine ?? 'nouvel enregistrement', reglages: reg, dureeSecondes: l.dureeSecondes }];
+      }
+      const idCourant = id!;
+      noterEnCours(idCourant, true);
+      journalDebut(idCourant, modeEffectif === 'solo' ? 'un seul instrument' : modeEffectif === 'groupe' ? 'plusieurs instruments' : 'automatique');
+      let raw = l.analyse;
       if (!raw) {
-        const audio = await decodeAudio(source);
-        setUrlAudio(URL.createObjectURL(source));
-        if (existant && edition?.remplace) {
-          // Nouvel enregistrement ou autre fichier : il remplace l'audio dans le même dossier (même nom de fichier).
-          avancer(0, 'Mise à jour de l’audio du morceau');
-          await storage.addFile(existant.id, { name: source.name, kind: 'audio', blob: source });
-        }
-        if (!existant) {
-          avancer(0, 'Enregistrement du morceau original');
-          id = (await storage.createSong(nom, source, source.name)).id;
-        }
-        const idCourant = id!;
-        setSongId(idCourant);
-        noterEnCours(idCourant, true);
-        journalDebut(idCourant, modeEffectif === 'solo' ? 'un seul instrument' : modeEffectif === 'groupe' ? 'plusieurs instruments' : 'automatique');
-        journalEtape(idCourant, 'Lecture du fichier audio');
-        await storage.updateSong(idCourant, { statut: 'analyse', etape: 'Démarrage', erreur: undefined, dureeSecondes: Math.round(audio.durationSeconds) });
+        avancer(0, 'Lecture du fichier audio');
+        const audio = await decodeAudio(l.fichier);
+        const duree = Math.round(audio.durationSeconds);
+        versions = versions.map((v) => (v.numero === numero ? { ...v, dureeSecondes: duree } : v));
+        await storage.updateSong(idCourant, { statut: 'analyse', etape: 'Démarrage', erreur: undefined, versions, dureeSecondes: duree });
         onSongChanged();
         let dernier = 0;
-        ({ raw } = await analyze(audio, modeEffectif, (fraction, message) => {
-          avancer(fraction, message);
+        ({ raw } = await analyze(audio, modeEffectif, (fraction, texte) => {
+          avancer(fraction, texte);
           const now = Date.now();
-          if (now - dernier > 1500) { dernier = now; void storage.updateSong(idCourant, { etape: `${message} (${Math.round(fraction * 100)} %)` }).catch(() => {}); }
+          if (now - dernier > 1500) { dernier = now; void storage.updateSong(idCourant, { etape: `${texte} (${Math.round(fraction * 100)} %)` }).catch(() => {}); }
         }));
         if (!raw.tracks.some((t) => t.notes.length)) throw new Error('Aucune note n’a été reconnue dans ce morceau.');
-        // Le résultat de l'écoute est gardé : une relance reprendra d'ici, sans refaire l'analyse.
+        // Le résultat de l'écoute est gardé : une relance ou de nouveaux réglages repartiront d'ici.
         avancer(1, 'Sauvegarde du résultat de l’analyse');
-        await storage.addFile(idCourant, { name: 'analyse.json', kind: 'analyse', blob: new Blob([JSON.stringify(raw)], { type: 'application/json' }) }).catch(() => {});
+        await storage.addFile(idCourant, {
+          name: `${prefixeVersion(numero)}analyse.json`, kind: 'analyse', version: numero, blob: new Blob([JSON.stringify(raw)], { type: 'application/json' }),
+        }).catch(() => {});
       } else {
-        setSongId(id);
-        noterEnCours(id!, true);
-        journalEtape(id!, 'Reprise : analyse déjà faite, écriture des partitions');
-        await storage.updateSong(id!, { statut: 'analyse', etape: 'Écriture des partitions', erreur: undefined });
+        journalEtape(idCourant, 'Analyse déjà faite : écriture des partitions');
+        await storage.updateSong(idCourant, {
+          statut: 'analyse', etape: 'Écriture des partitions', erreur: undefined, versions,
+          ...(l.dureeSecondes !== undefined ? { dureeSecondes: l.dureeSecondes } : {}),
+        });
         onSongChanged();
       }
+      analyses.current.set(`${idCourant}#${numero}`, raw);
       avancer(1, 'Écriture des partitions');
-      const s = buildScore(raw, { title: nom, instrument: reglages.instrument, beatsPerMeasure: reglages.mesure === 'auto' ? undefined : Number(reglages.mesure), downbeatShift: reglages.decalage, tablature: reglages.tablature, countIn: compteDe(reglages.compte) });
-      setBrut(raw);
-      setPartie(s.parts.length > 1 ? 'tout' : s.parts[0].id);
-      setPhase('resultat');
-      await enregistrer(s, id!, nom);
-      journalEfface(id!);
+      const s = buildScore(raw, optionsScore(reg, l.titre));
+      setPartie('tout');
+      // La fiche s'affiche tout de suite (nouvelle version), pendant l'enregistrement des partitions.
+      await afficher(idCourant, numero);
+      setInfo(versions.length > 1 ? `Nouvelle analyse ajoutée : version ${versions.length}. Les versions précédentes restent accessibles avec ‹.` : null);
+      const ok = await enregistrer({ s, id: idCourant, base: nettoyer(l.titre), numero, versions, reglages: reg });
+      if (ok && versions.length === 1) setInfo(enFenetre ? 'Partitions enregistrées.' : 'Partitions enregistrées. Retrouvez-les aussi dans l’onglet Historique.');
+      journalEfface(idCourant);
     } catch (e) {
-      const brutMessage = e instanceof Error ? e.message : String(e);
+      const brutMessage = message(e);
       const technique = e instanceof Error && e.stack ? `Détail technique : ${e.name} — ${e.stack.split('\n').slice(0, 3).join(' | ')}` : '';
-      const message = `${brutMessage}\nÉtape en cours : « ${etape} ».\n${journalDetails(id, technique ? [technique] : [])}`;
+      const detail = `${brutMessage}\nÉtape en cours : « ${etape} ».\n${journalDetails(id, technique ? [technique] : [])}`;
+      if (id) {
+        await storage.updateSong(id, { statut: 'erreur', erreur: detail, etape: undefined }).catch(() => {});
+        noterEnCours(id, false);
+        onSongChanged();
+      }
+      // Sur un morceau existant, on revient sur sa fiche ; sinon, à l'écran de choix.
+      if (id && l.chanson) await afficher(id).catch(() => setPhase('choix'));
+      else setPhase('choix');
       setErreur(brutMessage);
-      setPhase('choix');
-      if (id) { await storage.updateSong(id, { statut: 'erreur', erreur: message, etape: undefined }).catch(() => {}); noterEnCours(id, false); onSongChanged(); }
     }
   }
 
-  // Modifier depuis l'Historique : on ouvre la fiche (audio, titre, réglages) sans relancer l'analyse.
-  const modifFaite = useRef<string | null>(null);
-  useEffect(() => {
-    if (!modifier) return;
-    if (modifFaite.current === modifier.id) return;
-    modifFaite.current = modifier.id;
-    onModifierPrise?.();
-    if (!modifier.fichiers.some((f) => f.kind === 'audio')) return;
-    void (async () => {
-      try {
-        const f = await audioDeLaFiche(storage, modifier);
-        if (!f) return;
-        setFichier(f);
-        setUrlApercu(null);
-        setTitre(modifier.titre);
-        setEnregistre(false);
-        setEdition({ id: modifier.id, nomOriginal: f.name, remplace: false });
-        setPhase('choix');
-        setErreur(null);
-      } catch (e) {
-        setErreur(`Ouverture impossible : ${e instanceof Error ? e.message : e}`);
+  /** Relance l'analyse d'une version restée en erreur : même version, à partir de la dernière étape faite. */
+  async function relancerVersion(c: SongRecord, numero: number) {
+    setPhase('analyse');
+    setErreur(null);
+    try {
+      await storage.prepare?.().catch(() => {});
+      const garde = fichiersDeVersion(c, numero).find((x) => x.kind === 'analyse');
+      let analyse: RawAnalysis | undefined;
+      if (garde) {
+        setProgression({ fraction: 1, message: 'Reprise : lecture du résultat de l’analyse' });
+        try { analyse = JSON.parse(await (await storage.getFile(c.id, garde)).text()) as RawAnalysis; } catch { analyse = undefined; }
       }
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [modifier]);
+      setProgression({ fraction: 0, message: 'Récupération du morceau original (déjà enregistré)' });
+      const f = await audioDeVersion(storage, c, numero);
+      await lancer({ fichier: f, titre: c.titre, chanson: c, numero, analyse });
+    } catch (e) {
+      setErreur(`Relance impossible : ${message(e)}`);
+      setPhase('fiche');
+    }
+  }
 
-  // Relance depuis l'Historique : on récupère l'audio d'origine et on refait l'analyse dans la même fiche.
-  const relanceFaite = useRef<string | null>(null);
+  /** « Relancer avec ces réglages » : une nouvelle version, sans refaire l'écoute si l'analyse est gardée. */
+  async function relancerReglages() {
+    if (!chanson || !versionVue) return;
+    setPhase('analyse');
+    setProgression({ fraction: 0, message: 'Récupération du morceau original (déjà enregistré)' });
+    try {
+      await storage.prepare?.().catch(() => {});
+      const f = await audioDeVersion(storage, chanson, versionVue.numero);
+      const memeEcoute = brut && (versionVue.reglages?.mode ?? 'auto') === mode;
+      await lancer({ fichier: f, titre: chanson.titre, chanson, origine: 'nouveaux réglages', analyse: memeEcoute ? brut : undefined, dureeSecondes: versionVue.dureeSecondes });
+    } catch (e) {
+      setErreur(`Impossible de relancer : ${message(e)}`);
+      setPhase('fiche');
+    }
+  }
+
+  async function supprimerVersion() {
+    if (!chanson || !versionVue || versions.length < 2) return;
+    setAction(true);
+    try {
+      const restantes = versions.filter((v) => v.numero !== versionVue.numero);
+      await storage.deleteFiles(chanson.id, fichiersVus);
+      const nouvelleDerniere = restantes[restantes.length - 1];
+      const etaitDerniere = position === versions.length;
+      await storage.updateSong(chanson.id, {
+        versions: restantes,
+        ...(etaitDerniere ? champsDeVersion(nouvelleDerniere) : {}),
+        // La version en erreur supprimée était la dernière : le morceau redevient « Terminé ».
+        ...(etaitDerniere && chanson.statut === 'erreur' ? { statut: 'termine' as const, erreur: undefined } : {}),
+      });
+      analyses.current.delete(`${chanson.id}#${versionVue.numero}`);
+      await afficher(chanson.id, restantes[Math.min(position, restantes.length) - 1].numero);
+      setInfo(`La version ${position} a été supprimée.`);
+      onSongChanged();
+    } catch (e) {
+      setErreur(`Suppression impossible : ${message(e)}`);
+    }
+    setAction(false);
+    setConfirmation(null);
+  }
+
+  async function finaliser() {
+    if (!chanson || !versionVue) return;
+    setAction(true);
+    try {
+      const autres = chanson.fichiers.filter((f) => numeroDuFichier(f) !== versionVue.numero);
+      if (autres.length) await storage.deleteFiles(chanson.id, autres);
+      await storage.updateSong(chanson.id, { versions: [versionVue], ...champsDeVersion(versionVue), statut: 'termine', erreur: undefined, etape: undefined });
+      await afficher(chanson.id, versionVue.numero);
+      setInfo(versions.length > 1
+        ? `Version finale enregistrée. ${autresVersions(versions.length - 1, !!chanson.dossierUrl)}`
+        : 'Version finale enregistrée.');
+      onSongChanged();
+    } catch (e) {
+      setErreur(`Finalisation impossible : ${message(e)}`);
+    }
+    setAction(false);
+    setConfirmation(null);
+  }
+
+  async function supprimerPiece() {
+    if (!chanson) return;
+    setAction(true);
+    try {
+      await storage.deleteSong(chanson.id);
+      onSongChanged();
+      setAction(false);
+      setConfirmation(null);
+      recommencer();
+    } catch (e) {
+      setErreur(`Suppression impossible : ${message(e)}`);
+      setAction(false);
+      setConfirmation(null);
+    }
+  }
+
+  // Ouverture depuis l'Historique : la fiche du morceau, puis le micro (Réenregistrer) ou la relance.
+  const ouvertureFaite = useRef<SongRecord | null>(null);
   useEffect(() => {
-    if (!relance) return;
-    // Une seule relance par demande (React peut rejouer cet effet au montage).
-    if (relanceFaite.current === relance.id) return;
-    relanceFaite.current = relance.id;
-    onRelancePrise?.();
-    if (phase === 'analyse') { setErreur('Une analyse est déjà en cours : attendez la fin avant de relancer.'); return; }
-    if (!relance.fichiers.some((f) => f.kind === 'audio')) return;
-    void (async () => {
-      try {
-        setPhase('analyse');
-        // Résultat de l'analyse déjà gardé ? On reprend à l'écriture des partitions.
-        const garde = relance.fichiers.find((x) => x.kind === 'analyse');
-        let analyse: RawAnalysis | undefined;
-        if (garde) {
-          setProgression({ fraction: 1, message: 'Reprise : lecture du résultat de l’analyse' });
-          try { analyse = JSON.parse(await (await storage.getFile(relance.id, garde)).text()) as RawAnalysis; } catch { analyse = undefined; }
-        }
-        setProgression({ fraction: 0, message: 'Récupération du morceau original (déjà enregistré)' });
-        const f = await audioDeLaFiche(storage, relance);
-        if (!f) throw new Error('audio d’origine introuvable');
-        setFichier(f);
-        setTitre(relance.titre);
-        setEnregistre(false);
-        setUrlApercu(null);
-        await lancer({ id: relance.id, fichier: f, titre: relance.titre, analyse });
-      } catch (e) {
-        setPhase('choix');
-        setErreur(`Relance impossible : ${e instanceof Error ? e.message : e}`);
-      }
-    })();
+    if (!ouvrir || ouvertureFaite.current === ouvrir.chanson) return;
+    ouvertureFaite.current = ouvrir.chanson;
+    const c = ouvrir.chanson;
+    setChanson(c);
+    setTitre(c.titre);
+    setNumeroVu(derniereVersion(c).numero);
+    setPhase('fiche');
+    if (ouvrir.action === 'reenregistrer') {
+      if (versionsDe(c).length >= MAX_VERSIONS) setErreur(`${MAX_VERSIONS} versions au plus : supprimez-en une avant d’en enregistrer une nouvelle.`);
+      else void demarrerMicro();
+    }
+    if (ouvrir.action === 'relancer') void relancerVersion(c, derniereVersion(c).numero);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [relance]);
+  }, [ouvrir]);
 
   function recommencer() {
     if (enFenetre) { enFenetre.onFermer(); return; }
-    setEdition(null);
-    setPhase('choix'); setFichier(null); setTitre(''); setBrut(null); setSongId(null); setErreur(null);
-    setReglages({ instrument: 'auto', mesure: 'auto', decalage: 0, tablature: true, compte: 'non' }); setEnregistrement('non');
-    setEnregistre(false); setUrlApercu(null); setMicro('repos');
+    setPhase('choix'); setFichier(null); setTitre(''); setBrut(null); setChanson(null); setNumeroVu(null); setErreur(null); setInfo(null);
+    setReglages(REGLAGES_DEFAUT); setMode('auto'); setEnregistrement('non');
+    setPret(false); setUrlApercu(null); setMicro('repos');
   }
 
+  /** Revient sur la fiche sans analyser le nouvel audio. */
+  function annulerNouvelAudio() {
+    setPret(false); setFichier(null); setUrlApercu(null);
+    if (chanson && versionVue) {
+      const { mode: m, ...r } = { ...REGLAGES_DEFAUT, ...(versionVue.reglages ?? {}) } as ReglagesVersion;
+      setReglages(r);
+      setMode(m ?? 'auto');
+    }
+  }
+
+  // ---------------------------------------------------------------- Affichage
+
+  const temps = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  const navette = chanson && versionVue ? (
+    <Navette
+      position={position}
+      total={versions.length}
+      detail={[heureDeVersion(versionVue.date), versionVue.origine].filter(Boolean).join(' · ')}
+      onAller={(p) => { setInfo(null); setErreur(null); setNumeroVu(versions[p - 1].numero); }}
+      desactive={phase !== 'fiche' || occupe || pret}
+    />
+  ) : null;
+
+  const reglagesMorceau = (
+    <>
+      <div className="reglages">
+        {!chanson && (
+          <label>Titre
+            <input type="text" value={titre} onChange={(e) => setTitre(e.target.value)} />
+          </label>
+        )}
+        <label>Type de morceau
+          <select value={mode} onChange={(e) => setMode(e.target.value as SeparationMode)}>
+            <option value="auto">Automatique</option>
+            <option value="solo">Un seul instrument (rapide)</option>
+            <option value="groupe">Plusieurs instruments (séparation)</option>
+          </select>
+        </label>
+        <label>Instrument principal
+          <select value={reglages.instrument} onChange={(e) => setReglages({ ...reglages, instrument: e.target.value as Reglages['instrument'] })}>
+            <option value="auto">Automatique</option>
+            <option value="piano">Piano</option>
+            <option value="guitare">Guitare</option>
+            <option value="voix">Voix</option>
+          </select>
+        </label>
+        <label>Pulsation comptée au début
+          <select value={reglages.compte} onChange={(e) => setReglages({ ...reglages, compte: e.target.value as Reglages['compte'] })}>
+            <option value="non">Non</option>
+            <option value="auto">Oui, à retrouver automatiquement</option>
+            {['2', '3', '4', '5', '6', '7', '8'].map((n) => <option key={n} value={n}>Oui, {n} temps comptés</option>)}
+          </select>
+        </label>
+      </div>
+      {appareil().ios && (
+        <p className="discret petit">
+          Sur iPhone et iPad, « Automatique » transcrit sans séparer les instruments : la séparation demande trop de mémoire au
+          téléphone, qui risque de couper la page. « Plusieurs instruments » reste possible, à vos risques.
+        </p>
+      )}
+      <button
+        className="bouton"
+        onClick={() => fichier && void lancer({ fichier, titre: chanson?.titre ?? nettoyer(titre), chanson: chanson ?? undefined, origine: chanson ? (depuisMicro ? 'réenregistrement' : 'nouveau fichier') : undefined })}
+        disabled={!fichier || (!chanson && !titre.trim()) || (!!chanson && plein)}
+      >
+        {chanson ? `Analyser : créer la version ${versions.length + 1}` : 'Analyser et écrire les partitions'}
+      </button>
+    </>
+  );
+
+  let contenu: ReactNode;
+
   if (phase === 'analyse') {
-    return (
+    contenu = (
       <section className="carte nouveau">
-        <h2 className="titre-section">Analyse de « {titre} »</h2>
+        <h2 className="titre-section">Analyse de « {chanson?.titre ?? titre} »</h2>
         <div className="barre" role="progressbar" aria-valuenow={Math.round(progression.fraction * 100)} aria-valuemin={0} aria-valuemax={100}>
           <div className="barre-plein" style={{ width: `${Math.max(2, progression.fraction * 100)}%` }} />
         </div>
@@ -456,48 +729,157 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise, modif
         <p className="discret petit">L’analyse se fait sur cet appareil : gardez cette page ouverte. Un morceau complet avec plusieurs instruments peut prendre plusieurs minutes.</p>
       </section>
     );
+  } else if (micro === 'enregistrement') {
+    contenu = (
+      <section className="carte nouveau micro-carte" aria-live="polite">
+        <span className="micro-badge"><span className="micro-point" aria-hidden="true" />{chanson ? `Enregistrement de la version ${versions.length + 1}` : 'Enregistrement en cours'}</span>
+        <span className="micro-chrono">{temps(secondes)}</span>
+        <div className="micro-niveau" role="img" aria-label="Niveau du son">
+          {Array.from({ length: 48 }, (_, i) => {
+            const v = niveaux[niveaux.length - 48 + i] ?? 0;
+            return <span key={i} className={v > 0.85 ? 'fort' : undefined} style={{ height: `${Math.max(6, v * 100)}%` }} />;
+          })}
+        </div>
+        <p className="micro-consigne">
+          <strong>Donnez d’abord la pulsation à voix haute</strong> : « 1, 2, 3, 4 » (ou plus, en montant ou en descendant, dans la langue que vous voulez), puis enchaînez sans vous arrêter.
+        </p>
+        <button type="button" className="micro-stop" onClick={() => void arreterMicro()} aria-label="Arrêter l’enregistrement">
+          <svg aria-hidden="true" width="36" height="36" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2" /></svg>
+          <span>Arrêter</span>
+        </button>
+        <button type="button" className="lien" onClick={annulerMicro}>Annuler</button>
+        <p className="discret petit">Gardez cette page ouverte · 5 min au plus</p>
+      </section>
+    );
+  } else if (fichier && pret) {
+    // Nouvel audio prêt : réécouter, recommencer ou analyser
+    contenu = (
+      <section className="carte nouveau">
+        <div className="resultat-entete">
+          <h2 className="titre-section">{depuisMicro ? 'Enregistrement prêt' : 'Nouveau fichier prêt'}</h2>
+          {depuisMicro && <button type="button" className="bouton bouton-secondaire" onClick={() => void demarrerMicro()}>↺ Recommencer</button>}
+        </div>
+        {chanson && <p className="message message-info">Il deviendra la version {versions.length + 1} de « {chanson.titre} ». Les versions précédentes sont gardées.</p>}
+        {!depuisMicro && <p className="discret petit">{fichier.name}</p>}
+        {urlApercu && <audio className="lecteur" controls src={urlApercu} />}
+        {reglagesMorceau}
+        {chanson
+          ? <button type="button" className="lien" onClick={annulerNouvelAudio}>Annuler et revenir à la fiche</button>
+          : <button type="button" className="lien" onClick={recommencer}>Importer un fichier à la place</button>}
+        {erreur && <p className="message message-erreur">{erreur}</p>}
+      </section>
+    );
+  } else if (phase === 'fiche' && chanson && versionVue) {
+    contenu = fiche();
+  } else {
+    contenu = choix();
   }
 
-  if (phase === 'resultat' && score && brut) {
-    const L = score.layout;
-    const quarterBpm = Math.round(L.unitsPerBeat === 6 ? L.bpm * 1.5 : L.bpm);
-    const modifie = enregistrement === 'fait' && reglagesEnregistres !== JSON.stringify(reglages);
-    const aPianoGuitare = score.parts.some((p) => p.family === 'piano' || p.family === 'guitare' || (p.family === 'voix' && !brut.tracks.some((t) => t.source === 'vocals')));
+  if (!enFenetre) return contenu;
+  return (
+    <>
+      <div className="fenetre-entete">
+        <span className="fenetre-titre">Modifier le morceau</span>
+        {navette}
+        <button type="button" className="visio-bouton-carre fenetre-fermer" aria-label="Fermer" onClick={enFenetre.onFermer}>
+          <IconeFermer />
+        </button>
+      </div>
+      {enFenetre.avis && <p className="message message-info fenetre-avis" role="alert">{enFenetre.avis}</p>}
+      <div className="fenetre-corps">{contenu}</div>
+    </>
+  );
+
+  // ---------------------------------------------------------------- Fiche du morceau (une version)
+
+  function fiche() {
+    if (!chanson || !versionVue) return null;
+    const derniere = position === versions.length;
+    const enErreur = chanson.statut === 'erreur' && derniere;
+    const modifie = reglagesVersion !== cleReglages(reglages, mode);
+    const probleme = problemeMicro(micro);
+    const L = score?.layout;
+    const quarterBpm = L ? Math.round(L.unitsPerBeat === 6 ? L.bpm * 1.5 : L.bpm) : versionVue.tempo;
+    const aPianoGuitare = !score || score.parts.some((p) => p.family === 'piano' || p.family === 'guitare' || (p.family === 'voix' && !brut?.tracks.some((t) => t.source === 'vocals')));
     const courant = partieAffichee === 'tout' ? undefined : partieAffichee;
-    const nomCourant = courant ? `${nettoyer(titre)} - ${score.parts.find((p) => p.id === courant)?.name}` : `${nettoyer(titre)}${score.parts.length > 1 ? ' - Conducteur' : ''}`;
+    const base = `${prefixeVersion(versionVue.numero)}${nettoyer(chanson.titre)}`;
+    const nomCourant = score ? (courant ? `${base} - ${score.parts.find((p) => p.id === courant)?.name}` : `${base}${score.parts.length > 1 ? ' - Conducteur' : ''}`) : base;
+    const bloque = occupe;
+
     return (
-      <section className="nouveau">
+      <section className="nouveau fiche">
+        {!enFenetre && navette && <div className="carte fiche-navette">{navette}</div>}
         <div className="carte">
           <div className="resultat-entete">
-            <h2 className="titre-section">{titre}</h2>
-            <button className="bouton bouton-secondaire" onClick={recommencer}>{enFenetre ? 'Fermer' : 'Nouveau morceau'}</button>
+            <h2 className="titre-section">{chanson.titre}</h2>
+            {!enFenetre && <button className="bouton bouton-secondaire" onClick={recommencer} disabled={bloque}>Nouveau morceau</button>}
           </div>
+          {info && <p className="message message-succes" role="status">{info}</p>}
+          {!derniere && !info && (
+            <p className="message message-info" role="status">
+              <strong>Vous regardez la version {position} sur {versions.length}.</strong> Rien n’est perdu : utilisez ‹ › pour comparer.
+            </p>
+          )}
           <div className="puces">
-            <span className="puce">{L.unitsPerBeat === 6 ? `♩. = ${Math.round(L.bpm)}` : `♩ = ${quarterBpm}`}</span>
-            <span className="puce">Mesure {L.meter.label}</span>
-            <span className="puce">{L.key.label}</span>
-            {score.parts.map((p) => <span key={p.id} className="puce puce-instrument">{p.name}</span>)}
-            {score.countIn && <span className="puce">Pulsation comptée : {score.countIn.count} temps</span>}
+            {L ? (
+              <>
+                <span className="puce">{L.unitsPerBeat === 6 ? `♩. = ${Math.round(L.bpm)}` : `♩ = ${quarterBpm}`}</span>
+                <span className="puce">Mesure {L.meter.label}</span>
+                <span className="puce">{L.key.label}</span>
+                {score!.parts.map((p) => <span key={p.id} className="puce puce-instrument">{p.name}</span>)}
+                {score!.countIn && <span className="puce">Pulsation comptée : {score!.countIn.count} temps</span>}
+              </>
+            ) : (
+              <>
+                {versionVue.tempo !== undefined && <span className="puce">♩ = {versionVue.tempo}</span>}
+                {versionVue.mesure && <span className="puce">Mesure {versionVue.mesure}</span>}
+                {versionVue.tonalite && <span className="puce">{versionVue.tonalite}</span>}
+                {(versionVue.instruments ?? []).map((n) => <span key={n} className="puce puce-instrument">{n}</span>)}
+              </>
+            )}
           </div>
-          {reglages.compte !== 'non' && !score.countIn && (
+          {score && reglages.compte !== 'non' && !score.countIn && (
             <p className="discret petit">La pulsation comptée au début n’a pas été reconnue : le tempo est estimé d’après la musique. Vous pouvez indiquer le nombre de temps comptés dans « Corriger si besoin ».</p>
           )}
-          {urlAudio && <audio className="lecteur" controls src={urlAudio} />}
-          {enregistrement === 'encours' && <p className="etape"><span className="roue" aria-hidden="true" /> Enregistrement des partitions…</p>}
-          {enregistrement === 'fait' && !modifie && <p className="message message-info">Partitions enregistrées. Retrouvez-les dans l’onglet Historique.</p>}
+          <div className="fiche-sources">
+            {audioVu && <BoutonMorceauOriginal storage={storage} songId={chanson.id} titre={chanson.titre} audio={audioVu} onErreur={setErreur} />}
+            <div className="fiche-sources-boutons">
+              <button type="button" className="bouton bouton-secondaire" onClick={() => void demarrerMicro()} disabled={bloque || micro === 'ouverture'}>
+                <IconeMicro /> Réenregistrer
+              </button>
+              <label className={bloque ? 'bouton bouton-secondaire desactive' : 'bouton bouton-secondaire'}>
+                <input type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac" hidden disabled={bloque} onChange={(e) => { choisir(e.target.files?.[0]); e.target.value = ''; }} />
+                <IconeFichier /> Changer de fichier
+              </label>
+            </div>
+          </div>
+          {micro === 'ouverture' && <p className="discret petit">Autorisez l’accès au micro dans la fenêtre du navigateur. Si rien ne s’affiche, le micro est bloqué sur cette page.</p>}
+          {probleme && <p className="message message-erreur" role="alert"><strong>{probleme.titre}.</strong> {probleme.texte}</p>}
+          {plein && <p className="discret petit">{MAX_VERSIONS} versions au plus : supprimez-en une pour en créer une nouvelle.</p>}
+          {enregistrement === 'encours' && <p className="etape"><span className="roue" aria-hidden="true" /> Enregistrement des partitions de la version {position}…</p>}
           {erreur && <p className="message message-erreur">{erreur}</p>}
-          {enregistrement === 'erreur' && songId && (
-            <button className="bouton" onClick={() => { setErreur(null); void (async () => { await storage.prepare?.().catch(() => {}); await enregistrer(score, songId); })(); }}>Réessayer l’enregistrement</button>
+          {enregistrement === 'erreur' && aReessayer.current && (
+            <button className="bouton" onClick={() => { setErreur(null); void (async () => { await storage.prepare?.().catch(() => {}); await enregistrer(aReessayer.current!); })(); }}>Réessayer l’enregistrement</button>
+          )}
+          {enErreur && enregistrement !== 'erreur' && (
+            <div className="erreur-bloc">
+              {!erreur && <p className="message message-erreur">Cette version n’a pas abouti. {(chanson.erreur ?? '').split('\n')[0]}</p>}
+              {audioVu && <button type="button" className="bouton" onClick={() => void relancerVersion(chanson, versionVue.numero)} disabled={bloque}><IconeRelancer /> Relancer l’analyse</button>}
+            </div>
           )}
         </div>
 
         <div className="carte">
           <h3 className="sous-titre">Corriger si besoin</h3>
-          <p className="discret petit">Ces réglages refont la mise en partition instantanément, sans relancer l’analyse.</p>
+          <p className="discret petit">
+            {brut
+              ? 'L’aperçu change tout de suite. « Relancer avec ces réglages » crée une nouvelle version, sans effacer celle-ci.'
+              : 'Choisissez les réglages, puis « Relancer avec ces réglages » : le morceau est réanalysé et donne une nouvelle version.'}
+          </p>
           <div className="reglages">
             {aPianoGuitare && (
               <label>Instrument
-                <select value={reglages.instrument} onChange={(e) => setReglages({ ...reglages, instrument: e.target.value as InstrumentChoice })}>
+                <select value={reglages.instrument} onChange={(e) => setReglages({ ...reglages, instrument: e.target.value as Reglages['instrument'] })}>
                   <option value="auto">Automatique</option>
                   <option value="piano">Piano (deux portées)</option>
                   <option value="guitare">Guitare (une portée)</option>
@@ -505,7 +887,7 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise, modif
                 </select>
               </label>
             )}
-            {score.parts.some((p) => p.family === 'guitare') && (
+            {score?.parts.some((p) => p.family === 'guitare') && (
               <label>Tablature
                 <select value={reglages.tablature ? 'oui' : 'non'} onChange={(e) => setReglages({ ...reglages, tablature: e.target.value === 'oui' })}>
                   <option value="oui">Portée + tablature</option>
@@ -528,211 +910,194 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise, modif
                 <option value="4">4 temps</option>
               </select>
             </label>
-            <label>Premier temps
-              <span className="pas">
-                <button className="bouton bouton-secondaire" aria-label="Décaler le premier temps d’un temps plus tôt" onClick={() => setReglages({ ...reglages, decalage: reglages.decalage - 1 })}>◀</button>
-                <span className="petit">{reglages.decalage === 0 ? 'détecté' : `${reglages.decalage > 0 ? '+' : ''}${reglages.decalage} temps`}</span>
-                <button className="bouton bouton-secondaire" aria-label="Décaler le premier temps d’un temps plus tard" onClick={() => setReglages({ ...reglages, decalage: reglages.decalage + 1 })}>▶</button>
-              </span>
+            {score && (
+              <label>Premier temps
+                <span className="pas">
+                  <button className="bouton bouton-secondaire" aria-label="Décaler le premier temps d’un temps plus tôt" onClick={() => setReglages({ ...reglages, decalage: reglages.decalage - 1 })}>◀</button>
+                  <span className="petit">{reglages.decalage === 0 ? 'détecté' : `${reglages.decalage > 0 ? '+' : ''}${reglages.decalage} temps`}</span>
+                  <button className="bouton bouton-secondaire" aria-label="Décaler le premier temps d’un temps plus tard" onClick={() => setReglages({ ...reglages, decalage: reglages.decalage + 1 })}>▶</button>
+                </span>
+              </label>
+            )}
+            <label>Type de morceau
+              <select value={mode} onChange={(e) => setMode(e.target.value as SeparationMode)}>
+                <option value="auto">Automatique</option>
+                <option value="solo">Un seul instrument (rapide)</option>
+                <option value="groupe">Plusieurs instruments (séparation)</option>
+              </select>
             </label>
           </div>
-          {modifie && songId && (
-            <button className="bouton" onClick={() => void enregistrer(score, songId)}>Enregistrer cette version</button>
-          )}
+          <div className="fiche-relancer">
+            <button type="button" className="bouton" onClick={() => void relancerReglages()} disabled={!modifie || bloque || plein || !audioVu}>
+              <IconeRelancer /> Relancer avec ces réglages
+            </button>
+          </div>
         </div>
 
         <div className="carte">
-          {score.parts.length > 1 && (
-            <div className="parties" role="tablist">
-              <button role="tab" aria-selected={partieAffichee === 'tout'} className={partieAffichee === 'tout' ? 'partie active' : 'partie'} onClick={() => setPartie('tout')}>Conducteur</button>
-              {score.parts.map((p) => (
-                <button key={p.id} role="tab" aria-selected={partieAffichee === p.id} className={partieAffichee === p.id ? 'partie active' : 'partie'} onClick={() => setPartie(p.id)}>{p.name}</button>
-              ))}
-            </div>
+          {score ? (
+            <>
+              <div className="fiche-partitions-entete">
+                {score.parts.length > 1 && (
+                  <div className="parties" role="tablist">
+                    <button role="tab" aria-selected={partieAffichee === 'tout'} className={partieAffichee === 'tout' ? 'partie active' : 'partie'} onClick={() => setPartie('tout')}>Conducteur</button>
+                    {score.parts.map((p) => (
+                      <button key={p.id} role="tab" aria-selected={partieAffichee === p.id} className={partieAffichee === p.id ? 'partie active' : 'partie'} onClick={() => setPartie(p.id)}>{p.name}</button>
+                    ))}
+                  </div>
+                )}
+                <div className="fichiers-boutons">
+                  {(['pdf', 'musicxml', 'midi'] as const).map((kind) => {
+                    const libelle = kind === 'pdf' ? 'PDF' : kind === 'musicxml' ? 'MusicXML' : 'MIDI';
+                    const ext = kind === 'pdf' ? 'pdf' : kind === 'musicxml' ? 'musicxml' : 'mid';
+                    const pour = courant ? score.parts.find((p) => p.id === courant)?.name ?? '' : score.parts.length > 1 ? 'Conducteur' : score.parts[0]?.name ?? '';
+                    const contenuFichier = async (): Promise<Blob> =>
+                      kind === 'pdf' ? scoreToPdf(toMusicXml(score, courant)) : kind === 'musicxml' ? new Blob([toMusicXml(score, courant)]) : new Blob([toMidi(score, courant) as BlobPart]);
+                    return (
+                      <BoutonDouble
+                        key={kind}
+                        libelle={libelle}
+                        action={kind === 'midi' ? 'ecouter' : 'voir'}
+                        pour={pour}
+                        onOuvrir={() =>
+                          setVisio({
+                            titre: chanson!.titre,
+                            sousTitre: pour,
+                            mode: kind,
+                            charger: async () => ({ xml: toMusicXml(score, courant), midi: kind === 'midi' ? toMidi(score, courant) : undefined }),
+                            telecharger: async () => telecharger(await contenuFichier(), `${nomCourant}.${ext}`),
+                          })
+                        }
+                        onTelecharger={() => void (async () => telecharger(await contenuFichier(), `${nomCourant}.${ext}`))()}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="partition" ref={zonePartition} />
+              {visio && <Visionneuse ouverture={visio} onFermer={fermerVisio} />}
+            </>
+          ) : chargementVersion ? (
+            <p className="etape"><span className="roue" aria-hidden="true" /> Chargement de la version {position}…</p>
+          ) : aDesPartitions ? (
+            <ListeFichiers storage={storage} songId={chanson.id} titre={chanson.titre} fichiers={fichiersVus} instruments={versionVue.instruments ?? chanson.instruments} onErreur={setErreur} />
+          ) : (
+            <p className="discret">Aucune partition pour cette version.</p>
           )}
-          <div className="fichiers-boutons">
-            {(['pdf', 'musicxml', 'midi'] as const).map((kind) => {
-              const libelle = kind === 'pdf' ? 'PDF' : kind === 'musicxml' ? 'MusicXML' : 'MIDI';
-              const ext = kind === 'pdf' ? 'pdf' : kind === 'musicxml' ? 'musicxml' : 'mid';
-              const pour = courant ? score.parts.find((p) => p.id === courant)?.name ?? '' : score.parts.length > 1 ? 'Conducteur' : score.parts[0]?.name ?? '';
-              const fichier = async (): Promise<Blob> =>
-                kind === 'pdf' ? scoreToPdf(toMusicXml(score, courant)) : kind === 'musicxml' ? new Blob([toMusicXml(score, courant)]) : new Blob([toMidi(score, courant) as BlobPart]);
-              return (
-                <BoutonDouble
-                  key={kind}
-                  libelle={libelle}
-                  action={kind === 'midi' ? 'ecouter' : 'voir'}
-                  pour={pour}
-                  onOuvrir={() =>
-                    setVisio({
-                      titre: titre,
-                      sousTitre: pour,
-                      mode: kind,
-                      charger: async () => ({ xml: toMusicXml(score, courant), midi: kind === 'midi' ? toMidi(score, courant) : undefined }),
-                      telecharger: async () => telecharger(await fichier(), `${nomCourant}.${ext}`),
-                    })
-                  }
-                  onTelecharger={() => void (async () => telecharger(await fichier(), `${nomCourant}.${ext}`))()}
-                />
-              );
-            })}
-          </div>
-          <div className="partition" ref={zonePartition} />
-          {visio && <Visionneuse ouverture={visio} onFermer={fermerVisio} />}
         </div>
+
+        <div className="fiche-actions">
+          {versions.length > 1 ? (
+            <button type="button" className="bouton bouton-secondaire bouton-danger-texte" onClick={() => setConfirmation('version')} disabled={bloque}>
+              <IconeCorbeille /> Supprimer cette version
+            </button>
+          ) : (
+            <button type="button" className="bouton bouton-secondaire bouton-danger-texte" onClick={() => setConfirmation('piece')} disabled={bloque}>
+              <IconeCorbeille /> Supprimer la pièce
+            </button>
+          )}
+          <button type="button" className="bouton bouton-valider" onClick={() => setConfirmation('finaliser')} disabled={bloque || !aDesPartitions || modifie}>
+            <IconeDrapeau /> Finaliser avec cette version
+          </button>
+        </div>
+        {modifie && <p className="discret petit fiche-note">Réglages changés : relancez-les pour en faire une version, ou revenez aux réglages de la version pour la finaliser.</p>}
+
+        {confirmation === 'version' && (
+          <Confirmation
+            titre={`Supprimer la version ${position} ?`}
+            texte={`${chanson.dossierUrl ? 'Ses fichiers partent dans la corbeille du Drive (récupérables 30 jours).' : 'Ses fichiers sont supprimés.'} La navette passera à ${versions.length - 1} version${versions.length - 1 > 1 ? 's' : ''}.`}
+            bouton="Supprimer cette version"
+            genre="danger"
+            occupe={action}
+            onConfirmer={() => void supprimerVersion()}
+            onAnnuler={() => setConfirmation(null)}
+          />
+        )}
+        {confirmation === 'finaliser' && (
+          <Confirmation
+            titre={`Finaliser avec la version ${position} ?`}
+            texte={versions.length > 1
+              ? `Ses partitions deviennent les partitions définitives du morceau. ${autresVersions(versions.length - 1, !!chanson.dossierUrl, true)}`
+              : 'Ses partitions deviennent les partitions définitives du morceau.'}
+            bouton="Finaliser avec cette version"
+            genre="valider"
+            occupe={action}
+            onConfirmer={() => void finaliser()}
+            onAnnuler={() => setConfirmation(null)}
+          />
+        )}
+        {confirmation === 'piece' && (
+          <Confirmation
+            titre="Supprimer cette pièce ?"
+            texte={`« ${chanson.titre} » sera retiré de l’historique${chanson.dossierUrl ? ' (ligne du Sheet) et son dossier ira dans la corbeille du Drive, où il reste récupérable 30 jours' : ''}.`}
+            bouton="Supprimer la pièce"
+            genre="danger"
+            occupe={action}
+            onConfirmer={() => void supprimerPiece()}
+            onAnnuler={() => setConfirmation(null)}
+          />
+        )}
       </section>
     );
   }
 
-  const temps = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
-  const microPossible = !microImpossible();
-  const reglagesMorceau = (
-    <>
-      <div className="reglages">
-        <label>Titre
-          <input type="text" value={titre} onChange={(e) => setTitre(e.target.value)} />
-        </label>
-        <label>Type de morceau
-          <select value={mode} onChange={(e) => setMode(e.target.value as SeparationMode)}>
-            <option value="auto">Automatique</option>
-            <option value="solo">Un seul instrument (rapide)</option>
-            <option value="groupe">Plusieurs instruments (séparation)</option>
-          </select>
-        </label>
-        <label>Instrument principal
-          <select value={reglages.instrument} onChange={(e) => setReglages({ ...reglages, instrument: e.target.value as InstrumentChoice })}>
-            <option value="auto">Automatique</option>
-            <option value="piano">Piano</option>
-            <option value="guitare">Guitare</option>
-            <option value="voix">Voix</option>
-          </select>
-        </label>
-        <label>Pulsation comptée au début
-          <select value={reglages.compte} onChange={(e) => setReglages({ ...reglages, compte: e.target.value as Reglages['compte'] })}>
-            <option value="non">Non</option>
-            <option value="auto">Oui, à retrouver automatiquement</option>
-            {['2', '3', '4', '5', '6', '7', '8'].map((n) => <option key={n} value={n}>Oui, {n} temps comptés</option>)}
-          </select>
-        </label>
-      </div>
-      {appareil().ios && (
-        <p className="discret petit">
-          Sur iPhone et iPad, « Automatique » transcrit sans séparer les instruments : la séparation demande trop de mémoire au
-          téléphone, qui risque de couper la page. « Plusieurs instruments » reste possible, à vos risques.
-        </p>
-      )}
-      <button className="bouton" onClick={() => void lancer(edition ? { id: edition.id, fichier: fichier!, titre } : undefined)} disabled={!titre.trim() || !fichier}>{edition ? 'Analyser et mettre à jour la fiche' : 'Analyser et écrire les partitions'}</button>
-    </>
-  );
+  // ---------------------------------------------------------------- Choix du morceau (fichier ou micro)
 
-  // Enregistrement en cours
-  if (micro === 'enregistrement') {
-    return (
-      <section className="carte nouveau micro-carte" aria-live="polite">
-        <span className="micro-badge"><span className="micro-point" aria-hidden="true" />Enregistrement en cours</span>
-        <span className="micro-chrono">{temps(secondes)}</span>
-        <div className="micro-niveau" role="img" aria-label="Niveau du son">
-          {Array.from({ length: 48 }, (_, i) => {
-            const v = niveaux[niveaux.length - 48 + i] ?? 0;
-            return <span key={i} className={v > 0.85 ? 'fort' : undefined} style={{ height: `${Math.max(6, v * 100)}%` }} />;
-          })}
-        </div>
-        <p className="micro-consigne">
-          <strong>Donnez d’abord la pulsation à voix haute</strong> : « 1, 2, 3, 4 » (ou plus, en montant ou en descendant, dans la langue que vous voulez), puis enchaînez sans vous arrêter.
-        </p>
-        <button type="button" className="micro-stop" onClick={() => void arreterMicro()} aria-label="Arrêter l’enregistrement">
-          <svg aria-hidden="true" width="36" height="36" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2" /></svg>
-          <span>Arrêter</span>
-        </button>
-        <button type="button" className="lien" onClick={annulerMicro}>Annuler</button>
-        <p className="discret petit">Gardez cette page ouverte · 5 min au plus</p>
-      </section>
-    );
-  }
-
-  // Enregistrement terminé : réécouter, recommencer ou analyser
-  if (fichier && enregistre) {
+  function choix() {
+    const microPossible = !microImpossible();
+    const probleme = problemeMicro(micro);
     return (
       <section className="carte nouveau">
-        <div className="resultat-entete">
-          <h2 className="titre-section">Enregistrement prêt</h2>
-          <button type="button" className="bouton bouton-secondaire" onClick={() => void demarrerMicro()}>↺ Recommencer</button>
-        </div>
-        {edition && !enFenetre && <p className="message message-info">Modification de « {titre} » : l’analyse mettra à jour la même fiche.</p>}
-        {urlApercu && <audio className="lecteur" controls src={urlApercu} />}
-        {reglagesMorceau}
-        {!enFenetre && <button type="button" className="lien" onClick={recommencer}>Importer un fichier à la place</button>}
-        {erreur && <p className="message message-erreur">{erreur}</p>}
-      </section>
-    );
-  }
-
-  return (
-    <section className="carte nouveau">
-      {enFenetre ? null : edition ? (
-        <div className="resultat-entete">
-          <h2 className="titre-section">Modifier « {titre} »</h2>
-          {!enFenetre && <button type="button" className="bouton bouton-secondaire" onClick={recommencer}>← Retour</button>}
-        </div>
-      ) : (
         <div className="resultat-entete">
           <h2 className="titre-section">Nouveau morceau</h2>
           {onVoirHistorique && <button type="button" className="lien" onClick={onVoirHistorique}>Voir l’historique</button>}
         </div>
-      )}
-      <div className="sources">
-        <label
-          className={survol ? 'depot depot-survol' : 'depot'}
-          onDragOver={(e) => { e.preventDefault(); setSurvol(true); }}
-          onDragLeave={() => setSurvol(false)}
-          onDrop={(e) => { e.preventDefault(); setSurvol(false); choisir(e.dataTransfer.files[0]); }}
-        >
-          <input type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac" hidden onChange={(e) => choisir(e.target.files?.[0])} />
-          <span className="depot-icone" aria-hidden="true">♪</span>
-          {fichier ? <strong>{fichier.name}</strong> : <strong>Importer un fichier</strong>}
-          <span className="discret petit">{fichier ? `${(fichier.size / 1e6).toFixed(1)} Mo — touchez pour changer` : 'MP3, WAV, M4A, OGG, FLAC — ou glissez le fichier ici'}</span>
-        </label>
-        <span className="sources-ou" aria-hidden="true">ou</span>
-        <div className="source-micro">
-          {micro === 'refuse' || micro === 'aucun' || micro === 'bloque' ? (
-            <>
-              <span className="micro-rond micro-rond-bloque" aria-hidden="true">
-                <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="3" y1="3" x2="21" y2="21" /><path d="M9 9v2a3 3 0 0 0 5.1 2.1" /><path d="M15 9.3V5a3 3 0 0 0-5.9-.6" /><path d="M5 11a7 7 0 0 0 11 5.7" /><line x1="12" y1="18" x2="12" y2="22" /></svg>
-              </span>
-              <strong>{micro === 'bloque' ? 'Le micro ne fonctionne pas ici' : micro === 'refuse' ? 'Le micro est bloqué' : 'Aucun micro trouvé'}</strong>
-              <span className="message message-erreur" role="alert">
-                {micro === 'bloque'
-                  ? inClaudeArtifact() || micBlockedByPage()
-                    ? 'Cette page de démonstration est hébergée par Claude, qui interdit l’accès au micro. L’enregistrement fonctionnera dans la version installée de l’application. En attendant, importez un fichier audio.'
-                    : 'Ce navigateur ne permet pas d’enregistrer avec le micro. Essayez Chrome ou Safari à jour, ou importez un fichier audio.'
-                  : micro === 'refuse'
-                    ? 'L’accès au micro a été refusé. Pour l’autoriser : touchez « aA » dans la barre d’adresse (iPhone) ou le cadenas (Android, ordinateur), puis Micro → Autoriser, et rechargez la page.'
-                    : 'Aucun micro n’a été trouvé. Branchez un micro ou vérifiez les réglages de l’appareil.'}
-              </span>
-              {micro !== 'bloque' && <button type="button" className="bouton bouton-secondaire" onClick={() => void demarrerMicro()}>Réessayer</button>}
-            </>
-          ) : (
-            <>
-              <button type="button" className={microPossible ? 'micro-rond' : 'micro-rond micro-rond-indisponible'} onClick={() => void demarrerMicro()} disabled={micro === 'ouverture'} aria-label={edition ? 'Réenregistrer avec le micro' : 'Enregistrer avec le micro'}>
-                <svg aria-hidden="true" width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 11a7 7 0 0 0 14 0" /><line x1="12" y1="18" x2="12" y2="22" /><line x1="8" y1="22" x2="16" y2="22" /></svg>
-              </button>
-              <strong>{edition ? 'Réenregistrer avec le micro' : 'Enregistrer avec le micro'}</strong>
-              {microPossible ? (
-                <span className="discret petit">
-                  {micro === 'ouverture'
-                    ? 'Autorisez l’accès au micro dans la fenêtre du navigateur. Si rien ne s’affiche, le micro est bloqué sur cette page.'
-                    : 'Comptez la pulsation à voix haute (1, 2, 3, 4…), puis chantez, jouez ou tapez dans les mains · 5 min au plus'}
+        <div className="sources">
+          <label
+            className={survol ? 'depot depot-survol' : 'depot'}
+            onDragOver={(e) => { e.preventDefault(); setSurvol(true); }}
+            onDragLeave={() => setSurvol(false)}
+            onDrop={(e) => { e.preventDefault(); setSurvol(false); choisir(e.dataTransfer.files[0]); }}
+          >
+            <input type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac" hidden onChange={(e) => choisir(e.target.files?.[0])} />
+            <span className="depot-icone" aria-hidden="true">♪</span>
+            {fichier ? <strong>{fichier.name}</strong> : <strong>Importer un fichier</strong>}
+            <span className="discret petit">{fichier ? `${(fichier.size / 1e6).toFixed(1)} Mo — touchez pour changer` : 'MP3, WAV, M4A, OGG, FLAC — ou glissez le fichier ici'}</span>
+          </label>
+          <span className="sources-ou" aria-hidden="true">ou</span>
+          <div className="source-micro">
+            {probleme ? (
+              <>
+                <span className="micro-rond micro-rond-bloque" aria-hidden="true">
+                  <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="3" y1="3" x2="21" y2="21" /><path d="M9 9v2a3 3 0 0 0 5.1 2.1" /><path d="M15 9.3V5a3 3 0 0 0-5.9-.6" /><path d="M5 11a7 7 0 0 0 11 5.7" /><line x1="12" y1="18" x2="12" y2="22" /></svg>
                 </span>
-              ) : (
-                <span className="message message-info">{micSupported() ? 'Le micro ne fonctionne pas dans cette démo : Claude, qui héberge la page, l’interdit. Il fonctionnera dans la version installée.' : 'Ce navigateur ne permet pas d’enregistrer avec le micro.'}</span>
-              )}
-            </>
-          )}
+                <strong>{probleme.titre}</strong>
+                <span className="message message-erreur" role="alert">{probleme.texte}</span>
+                {micro !== 'bloque' && <button type="button" className="bouton bouton-secondaire" onClick={() => void demarrerMicro()}>Réessayer</button>}
+              </>
+            ) : (
+              <>
+                <button type="button" className={microPossible ? 'micro-rond' : 'micro-rond micro-rond-indisponible'} onClick={() => void demarrerMicro()} disabled={micro === 'ouverture'} aria-label="Enregistrer avec le micro">
+                  <IconeMicro taille={38} />
+                </button>
+                <strong>Enregistrer avec le micro</strong>
+                {microPossible ? (
+                  <span className="discret petit">
+                    {micro === 'ouverture'
+                      ? 'Autorisez l’accès au micro dans la fenêtre du navigateur. Si rien ne s’affiche, le micro est bloqué sur cette page.'
+                      : 'Comptez la pulsation à voix haute (1, 2, 3, 4…), puis chantez, jouez ou tapez dans les mains · 5 min au plus'}
+                  </span>
+                ) : (
+                  <span className="message message-info">{micSupported() ? 'Le micro ne fonctionne pas dans cette démo : Claude, qui héberge la page, l’interdit. Il fonctionnera dans la version installée.' : 'Ce navigateur ne permet pas d’enregistrer avec le micro.'}</span>
+                )}
+              </>
+            )}
+          </div>
         </div>
-      </div>
-      {fichier && reglagesMorceau}
-      {erreur && <p className="message message-erreur">{erreur}</p>}
-      <p className="discret petit">Le morceau est analysé sur votre appareil. Pour un enregistrement : pièce calme, téléphone posé près de l’instrument ou de la bouche. Lors de la première analyse d’un morceau à plusieurs instruments, un modèle d’environ 170 Mo est téléchargé une seule fois.</p>
-    </section>
-  );
+        {fichier && reglagesMorceau}
+        {erreur && <p className="message message-erreur">{erreur}</p>}
+        <p className="discret petit">Le morceau est analysé sur votre appareil. Pour un enregistrement : pièce calme, téléphone posé près de l’instrument ou de la bouche. Lors de la première analyse d’un morceau à plusieurs instruments, un modèle d’environ 170 Mo est téléchargé une seule fois.</p>
+      </section>
+    );
+  }
 }

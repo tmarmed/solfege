@@ -1,7 +1,7 @@
 // Stockage Google : l'historique dans un Google Sheet, les fichiers dans Google Drive.
 // Appels REST directs (Drive v3, Sheets v4) avec `fetch`, sans bibliothèque.
 
-import type { FileKind, SongFile, SongRecord, SongStatus, SongStorage } from '../types';
+import type { FileKind, NouveauFichier, SongFile, SongRecord, SongStatus, SongStorage, VersionInfo } from '../types';
 
 const DRIVE = 'https://www.googleapis.com/drive/v3';
 const DRIVE_ENVOI = 'https://www.googleapis.com/upload/drive/v3';
@@ -15,10 +15,10 @@ export const NOM_TABLEUR = 'Solfège – Historique';
 export const ONGLET = 'Chansons';
 export const ENTETES = [
   'id', 'titre', 'date', 'statut', 'etape', 'erreur', 'duree_s', 'tempo',
-  'tonalite', 'mesure', 'instruments', 'dossier_url', 'dossier_id', 'fichiers',
+  'tonalite', 'mesure', 'instruments', 'dossier_url', 'dossier_id', 'fichiers', 'versions',
 ] as const;
-/** Dernière colonne de l'onglet (14 colonnes : A à N). */
-const DERNIERE_COL = 'N';
+/** Dernière colonne de l'onglet (15 colonnes : A à O). */
+const DERNIERE_COL = 'O';
 
 const CLE_RACINE = 'solfege.drive.racine';
 const CLE_TABLEUR = 'solfege.drive.tableur';
@@ -110,7 +110,9 @@ export function versLigne(c: SongRecord): Cellule[] {
     c.instruments.join(', '),
     c.dossierUrl ?? '',
     c.dossierId ?? '',
-    JSON.stringify(c.fichiers),
+    // Sans les liens (inutiles, et une cellule est limitée à 50 000 caractères : 10 versions doivent tenir).
+    JSON.stringify(c.fichiers.map(({ url: _url, ...f }) => f)),
+    c.versions?.length ? JSON.stringify(c.versions) : '',
   ];
 }
 
@@ -131,6 +133,13 @@ export function depuisLigne(ligne: unknown[]): SongRecord | null {
   } catch {
     // Cellule modifiée à la main : on ignore la liste des fichiers.
   }
+  let versions: VersionInfo[] | undefined;
+  try {
+    const brut: unknown = JSON.parse(texte(14) || 'null');
+    if (Array.isArray(brut) && brut.length) versions = brut as VersionInfo[];
+  } catch {
+    // Cellule modifiée à la main : le morceau est vu comme n'ayant qu'une version.
+  }
   const statut = texte(3) as SongStatus;
   return {
     id,
@@ -147,6 +156,7 @@ export function depuisLigne(ligne: unknown[]): SongRecord | null {
     dossierUrl: option(11),
     dossierId: option(12),
     fichiers,
+    ...(versions ? { versions } : {}),
   };
 }
 
@@ -263,7 +273,7 @@ export class GoogleStorage implements SongStorage {
     return this.chansons.get(id) ?? fusion;
   }
 
-  async addFile(id: string, file: { name: string; kind: FileKind; instrument?: string; blob: Blob }): Promise<SongFile> {
+  async addFile(id: string, file: NouveauFichier): Promise<SongFile> {
     const chanson = await this.trouver(id);
     if (!chanson.dossierId) throw new Error('Cette chanson n’a pas de dossier Drive.');
     const type = file.blob.type || MIME_PAR_TYPE[file.kind];
@@ -282,6 +292,7 @@ export class GoogleStorage implements SongStorage {
 
     const fichier: SongFile = { name: file.name, kind: file.kind, fileId: envoye.id, url: envoye.webViewLink };
     if (file.instrument) fichier.instrument = file.instrument;
+    if (file.version && file.version !== 1) fichier.version = file.version;
 
     // On repart de la version la plus récente (d'autres fichiers ont pu être ajoutés pendant l'envoi).
     const recente = this.chansons.get(id) ?? chanson;
@@ -300,6 +311,30 @@ export class GoogleStorage implements SongStorage {
     const reponse = await this.appel(`${DRIVE}/files/${encodeURIComponent(file.fileId)}?alt=media`);
     if (!reponse.ok) throw await this.erreur(reponse);
     return reponse.blob();
+  }
+
+  async deleteFiles(id: string, fichiers: SongFile[]): Promise<SongRecord> {
+    const chanson = await this.trouver(id);
+    for (const f of fichiers) {
+      if (!f.fileId) continue;
+      try {
+        await this.json(`${DRIVE}/files/${encodeURIComponent(f.fileId)}?fields=id`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ trashed: true }),
+        });
+      } catch (e) {
+        // Fichier déjà supprimé à la main : rien à faire.
+        if (!(e instanceof ErreurGoogle && e.status === 404)) throw e;
+      }
+    }
+    const noms = new Set(fichiers.map((f) => f.name));
+    const recente = this.chansons.get(id) ?? chanson;
+    const suite = { ...recente, fichiers: recente.fichiers.filter((f) => !noms.has(f.name)) };
+    this.chansons.set(id, suite);
+    this.aEcrire.add(id);
+    await this.ecrire(id);
+    return suite;
   }
 
   async deleteSong(id: string): Promise<void> {
@@ -458,6 +493,8 @@ export class GoogleStorage implements SongStorage {
     const existant = onglets.find((o) => o.title === ONGLET);
     if (existant) {
       this.ongletId = existant.sheetId;
+      const premiere = await this.json<{ values?: unknown[][] }>(`${SHEETS}/${this.tableurId}/values/${plage(`A1:${DERNIERE_COL}1`)}?valueRenderOption=UNFORMATTED_VALUE`);
+      if ((premiere.values?.[0]?.length ?? 0) < ENTETES.length) await this.ecrireEntetes(ONGLET);
       return;
     }
     const entetes = { 'Content-Type': 'application/json' };

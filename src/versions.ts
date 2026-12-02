@@ -1,0 +1,75 @@
+// Versions d'un morceau : règles communes à l'Historique, à l'écran de modification et aux stockages.
+// Chaque analyse crée une version ; ses fichiers portent son numéro (« V2 - … » dans le nom à partir de la 2e).
+
+import type { SongFile, SongRecord, VersionInfo } from './types';
+
+/** Nombre maximal de versions gardées pour un morceau. */
+export const MAX_VERSIONS = 10;
+
+export const numeroDuFichier = (f: SongFile): number => f.version ?? 1;
+
+/** Versions du morceau, de la plus ancienne à la plus récente (un ancien morceau a une seule version). */
+export function versionsDe(c: SongRecord): VersionInfo[] {
+  if (c.versions?.length) return [...c.versions].sort((a, b) => a.numero - b.numero);
+  return [{
+    numero: 1,
+    date: c.date,
+    origine: 'première analyse',
+    dureeSecondes: c.dureeSecondes,
+    tempo: c.tempo,
+    tonalite: c.tonalite,
+    mesure: c.mesure,
+    instruments: c.instruments,
+  }];
+}
+
+export function derniereVersion(c: SongRecord): VersionInfo {
+  const v = versionsDe(c);
+  return v[v.length - 1];
+}
+
+export function fichiersDeVersion(c: SongRecord, numero: number): SongFile[] {
+  return c.fichiers.filter((f) => numeroDuFichier(f) === numero);
+}
+
+/** Numéro de la prochaine version (jamais un numéro déjà porté par un fichier, même orphelin). */
+export function prochainNumero(c: SongRecord): number {
+  return Math.max(0, ...versionsDe(c).map((v) => v.numero), ...c.fichiers.map(numeroDuFichier)) + 1;
+}
+
+/** Préfixe des noms de fichiers d'une version (rien pour la version 1, pour garder les anciens noms). */
+export const prefixeVersion = (numero: number): string => (numero === 1 ? '' : `V${numero} - `);
+
+/** Champs de la fiche (ceux affichés dans l'Historique) repris d'une version. */
+export function champsDeVersion(v: VersionInfo): Pick<SongRecord, 'dureeSecondes' | 'tempo' | 'tonalite' | 'mesure' | 'instruments'> {
+  return { dureeSecondes: v.dureeSecondes, tempo: v.tempo, tonalite: v.tonalite, mesure: v.mesure, instruments: v.instruments ?? [] };
+}
+
+const CONDUCTEUR = 'Conducteur';
+const ORDRE_TYPE = ['pdf', 'musicxml', 'midi', 'audio', 'analyse'];
+
+/** Partitions regroupées par instrument (le conducteur en premier), dans l'ordre de `instruments`. */
+export function grouperParInstrument(fichiers: SongFile[], instruments: string[]): { nom: string; fichiers: SongFile[] }[] {
+  const groupes = new Map<string, SongFile[]>();
+  for (const f of fichiers) {
+    if (f.kind === 'audio' || f.kind === 'analyse') continue;
+    const nom = f.instrument ?? CONDUCTEUR;
+    groupes.set(nom, [...(groupes.get(nom) ?? []), f]);
+  }
+  const rang = (nom: string) => {
+    if (nom === CONDUCTEUR) return -1;
+    const i = instruments.indexOf(nom);
+    return i === -1 ? instruments.length : i;
+  };
+  return [...groupes.entries()]
+    .map(([nom, liste]) => ({ nom, fichiers: liste.sort((a, b) => ORDRE_TYPE.indexOf(a.kind) - ORDRE_TYPE.indexOf(b.kind)) }))
+    .sort((a, b) => rang(a.nom) - rang(b.nom));
+}
+
+/** Date courte d'une version, pour la navette (« 13:02 »  ou « 2 déc. 13:02 » si ce n'est pas aujourd'hui). */
+export function heureDeVersion(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const heure = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString() ? heure : `${d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} ${heure}`;
+}

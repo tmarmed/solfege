@@ -21,6 +21,34 @@ export interface SongFile {
   fileId?: string;
   /** Lien pour ouvrir le fichier (Drive) ; absent en mode démo. */
   url?: string;
+  /** Version du morceau à laquelle appartient le fichier (absent = version 1). */
+  version?: number;
+}
+
+/** Réglages de mise en partition gardés avec chaque version (pour la rouvrir telle quelle). */
+export interface ReglagesVersion {
+  instrument: 'auto' | 'piano' | 'guitare' | 'voix';
+  mesure: 'auto' | '2' | '3' | '4';
+  decalage: number;
+  tablature: boolean;
+  compte: 'non' | 'auto' | '2' | '3' | '4' | '5' | '6' | '7' | '8';
+  mode?: 'auto' | 'solo' | 'groupe';
+}
+
+/** Une version du morceau : chaque analyse (premier enregistrement, réenregistrement, nouveaux réglages) en crée une. */
+export interface VersionInfo {
+  /** Identifiant stable de la version (sert à nommer ses fichiers) ; l'affichage utilise la position. */
+  numero: number;
+  /** Date de création, ISO 8601. */
+  date: string;
+  /** D'où vient la version : « première analyse », « réenregistrement », « nouveaux réglages »… */
+  origine: string;
+  reglages?: ReglagesVersion;
+  dureeSecondes?: number;
+  tempo?: number;
+  tonalite?: string;
+  mesure?: string;
+  instruments?: string[];
 }
 
 export interface SongRecord {
@@ -39,18 +67,28 @@ export interface SongRecord {
   instruments: string[];
   dossierId?: string;
   dossierUrl?: string;
+  /** Fichiers de toutes les versions (chacun porte son numéro de version). */
   fichiers: SongFile[];
+  /** Versions du morceau, de la plus ancienne à la plus récente. Absent = une seule version. */
+  versions?: VersionInfo[];
 }
+
+export interface NouveauFichier { name: string; kind: FileKind; instrument?: string; version?: number; blob: Blob }
 
 /** Stockage de l'historique et des fichiers : Google (Sheet + Drive) ou démo (dans le navigateur). */
 export interface SongStorage {
   listSongs(): Promise<SongRecord[]>;
-  /** Crée le dossier de la chanson, y enregistre l'audio d'origine et ajoute la ligne d'historique. */
-  createSong(titre: string, audio: Blob, audioName: string): Promise<SongRecord>;
+  /**
+   * Crée le dossier de la chanson, y enregistre l'audio d'origine et ajoute la ligne d'historique.
+   * `id` : identifiant imposé (mode démo seulement, pour copier un exemple et le rendre modifiable).
+   */
+  createSong(titre: string, audio: Blob, audioName: string, id?: string): Promise<SongRecord>;
   updateSong(id: string, patch: Partial<Omit<SongRecord, 'id'>>): Promise<SongRecord>;
   /** Enregistre un fichier produit (PDF, MusicXML, MIDI) dans le dossier de la chanson. */
-  addFile(id: string, file: { name: string; kind: FileKind; instrument?: string; blob: Blob }): Promise<SongFile>;
+  addFile(id: string, file: NouveauFichier): Promise<SongFile>;
   getFile(id: string, file: SongFile): Promise<Blob>;
+  /** Supprime des fichiers du morceau (corbeille du Drive en mode Google) et les retire de sa fiche. */
+  deleteFiles(id: string, fichiers: SongFile[]): Promise<SongRecord>;
   deleteSong(id: string): Promise<void>;
   /** Facultatif : prépare un long travail (renouvelle la session Google pendant le clic de l'utilisateur). */
   prepare?(): Promise<void>;

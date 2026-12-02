@@ -53,5 +53,5 @@ export function analyze(
       mode,
     };
     w.postMessage(req, req.channels.map((c) => c.buffer));
-  });
+  }).finally(() => { occupe = false; });
 }

@@ -1,6 +1,6 @@
 // Stockage du mode démo : tout reste dans le navigateur (IndexedDB), rien n'est envoyé.
 
-import type { FileKind, SongFile, SongRecord, SongStorage } from '../types';
+import type { NouveauFichier, SongFile, SongRecord, SongStorage } from '../types';
 
 const BASE = 'solfege-demo';
 const CHANSONS = 'chansons';
@@ -54,9 +54,9 @@ export class DemoStorage implements SongStorage {
     return chansons.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   }
 
-  async createSong(titre: string, audio: Blob, audioName: string): Promise<SongRecord> {
+  async createSong(titre: string, audio: Blob, audioName: string, idImpose?: string): Promise<SongRecord> {
     const db = await this.ouvrir();
-    const id = nouvelId();
+    const id = idImpose ?? nouvelId();
     const cle = `${id}/${audioName}`;
     const chanson: SongRecord = {
       id,
@@ -97,10 +97,11 @@ export class DemoStorage implements SongStorage {
     return this.modifier(id, (chanson) => ({ ...chanson, ...patch, id }));
   }
 
-  async addFile(id: string, file: { name: string; kind: FileKind; instrument?: string; blob: Blob }): Promise<SongFile> {
+  async addFile(id: string, file: NouveauFichier): Promise<SongFile> {
     const cle = `${id}/${file.name}`;
     const fichier: SongFile = { name: file.name, kind: file.kind, fileId: cle };
     if (file.instrument) fichier.instrument = file.instrument;
+    if (file.version && file.version !== 1) fichier.version = file.version;
     await this.modifier(
       id,
       (chanson) => ({
@@ -121,6 +122,15 @@ export class DemoStorage implements SongStorage {
     const blob = await demande<Blob | undefined>(db.transaction(FICHIERS).objectStore(FICHIERS).get(cle));
     if (!blob) throw new Error(`Fichier « ${file.name} » introuvable.`);
     return blob;
+  }
+
+  deleteFiles(id: string, fichiers: SongFile[]): Promise<SongRecord> {
+    const noms = new Set(fichiers.map((f) => f.name));
+    return this.modifier(
+      id,
+      (chanson) => ({ ...chanson, fichiers: chanson.fichiers.filter((f) => !noms.has(f.name)) }),
+      (tx) => { for (const f of fichiers) tx.objectStore(FICHIERS).delete(`${id}/${f.name}`); },
+    );
   }
 
   async deleteSong(id: string): Promise<void> {

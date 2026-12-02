@@ -516,24 +516,6 @@ button {
   gap: 6px;
 }
 
-.chanson-pied {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-height: 40px;
-}
-
-.confirmation {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-left: auto;
-}
-
 /* ---------- Grand écran ---------- */
 
 @media (min-width: 720px) {
@@ -693,3 +675,50 @@ button {
 .fenetre-avis { margin: 10px 16px 0; }
 .fenetre-corps { flex: 1; overflow: auto; padding: 16px; }
 .fenetre-corps > .nouveau, .fenetre-corps > .carte { max-width: 880px; margin: 0 auto; }
+
+/* ---------- Fiche du morceau : versions, navette, actions ---------- */
+.message-succes { background: var(--succes-fond); color: #0d5223; }
+.message-info strong, .message-succes strong { font-weight: 700; }
+.bouton-valider { background: var(--succes); }
+.bouton-danger-texte { color: var(--danger); border-color: #f3c2be; }
+.bouton.desactive { opacity: 0.6; pointer-events: none; }
+label.bouton { cursor: pointer; }
+
+.navette { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; max-width: 460px; }
+.navette-fleche { width: 44px; height: 44px; flex: none; border-radius: 10px; border: 1px solid #c6d7f6; background: #fff; color: var(--primaire); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.navette-fleche:hover:not(:disabled) { background: var(--primaire-fond); }
+.navette-fleche:disabled { border-color: var(--bordure); background: var(--fond); color: #a9b2be; cursor: default; }
+.navette-texte { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; text-align: center; line-height: 1.25; }
+.navette-texte strong { font-size: 1rem; }
+.navette-texte span { font-size: 0.78rem; color: var(--discret); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fenetre-entete .navette { margin: 0 auto; }
+.fiche-navette { display: flex; justify-content: center; padding: 8px 12px; }
+.fiche-navette .navette { max-width: 520px; }
+
+.fiche { display: flex; flex-direction: column; gap: 14px; }
+.fiche-sources { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.fiche-sources-boutons { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; }
+.fiche-relancer { display: flex; justify-content: flex-end; margin-top: 12px; }
+.fiche-partitions-entete { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.fiche-partitions-entete .parties { margin: 0; }
+.fiche-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.fiche-note { margin: -6px 0 0; text-align: right; }
+
+.chanson-actions { display: flex; gap: 8px; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--bordure); }
+.chanson-actions .bouton { flex: 1; min-width: 0; padding: 8px 10px; }
+
+.confirmation-fond { position: fixed; inset: 0; z-index: 1100; background: rgb(27 35 48 / 45%); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.confirmation-boite { width: 100%; max-width: 480px; background: #fff; border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 20px 50px rgb(27 35 48 / 25%); }
+.confirmation-boite h2 { margin: 0; font-size: 1.15rem; }
+.confirmation-boite p { margin: 0; color: #3c4655; }
+.confirmation-boutons { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+
+@media (max-width: 640px) {
+  .fenetre-entete { flex-wrap: wrap; }
+  .fenetre-entete .navette { order: 3; flex-basis: 100%; max-width: none; }
+  .fiche-sources-boutons { margin-left: 0; width: 100%; }
+  .fiche-sources-boutons .bouton { flex: 1; white-space: nowrap; padding: 8px 10px; font-size: 0.9rem; }
+  .fiche-actions { flex-direction: column-reverse; align-items: stretch; }
+  .fiche-relancer .bouton { width: 100%; }
+  .chanson-actions .bouton { font-size: 0.85rem; gap: 4px; }
+}

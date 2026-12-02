@@ -387,6 +387,27 @@ await stockage.updateSong(a.id, { titre: 'x' }).catch(() => (refuse = true));
 verifier(refuse, 'updateSong sur une chanson supprimée doit échouer');
 console.log('ok 5 — relecture, deleteSong');
 
+// --- 6 bis. Versions : fichiers numérotés, colonne « versions », suppression de fichiers
+const v2audio = await stockage.addFile(b.id, { name: 'V2 - ete.mp3', kind: 'audio', version: 2, blob: new Blob(['audio v2']) });
+const v2pdf = await stockage.addFile(b.id, { name: 'V2 - Piano.pdf', kind: 'pdf', instrument: 'Piano', version: 2, blob: new Blob(['pdf v2']) });
+egal(v2pdf.version, 2, 'numéro de version du fichier');
+const versionsB = [
+  { numero: 1, date: '2026-12-02T10:00:00.000Z', origine: 'première analyse', tempo: 96 },
+  { numero: 2, date: '2026-12-02T11:00:00.000Z', origine: 'réenregistrement', tempo: 100, reglages: { instrument: 'voix' as const, mesure: '3' as const, decalage: 0, tablature: true, compte: 'auto' as const } },
+];
+await stockage.updateSong(b.id, { versions: versionsB, tempo: 100 });
+egal(google.lignes()[1].length, 15, '15 colonnes (A à O)');
+const releVersions = (await new GoogleStorage({ fetch: google.fetch, cache, throttleMs: 60 }).listSongs())[0];
+egal(releVersions.versions, versionsB, 'versions relues');
+egal(releVersions.fichiers.find((f) => f.name === 'V2 - Piano.pdf')!.version, 2, 'version du fichier relue');
+verifier(!String(google.lignes()[1][13]).includes('"url"'), 'pas de liens dans la colonne « fichiers »');
+const apres = await stockage.deleteFiles(b.id, [v2audio, v2pdf]);
+egal(google.fichiers.get(v2pdf.fileId!)!.trashed, true, 'fichier de la version 2 à la corbeille');
+egal(google.fichiers.get(pdf2.fileId!)!.trashed, false, 'fichier de la version 1 intact');
+egal(apres.fichiers.some((f) => f.version === 2), false, 'fichiers de la version 2 retirés de la fiche');
+egal((JSON.parse(String(google.lignes()[1][13])) as { name: string }[]).some((f) => f.name.startsWith('V2 - ')), false, 'colonne « fichiers » à jour');
+console.log('ok 6 bis — versions');
+
 // --- 7. Tableur mis à la corbeille : recréé à la prochaine session
 tableurs[0].trashed = true;
 const session3 = new GoogleStorage({ fetch: google.fetch, cache, throttleMs: 60 });

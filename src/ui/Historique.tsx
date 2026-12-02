@@ -1,13 +1,14 @@
 // Onglet « Historique » : liste des chansons analysées, avec leurs partitions.
 
-import { saveFile } from '../browser/save';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { STATUS_LABEL } from '../types';
-import type { FileKind, SongFile, SongRecord, SongStorage } from '../types';
-import { BoutonDouble } from './BoutonDouble';
+import type { SongRecord, SongStorage } from '../types';
+import { derniereVersion, fichiersDeVersion, versionsDe } from '../versions';
+import { Confirmation } from './Confirmation';
 import { FenetreModification } from './FenetreModification';
-import { Visionneuse } from './Visionneuse';
-import type { OuvertureVisionneuse } from './Visionneuse';
+import type { ActionFiche } from './FenetreModification';
+import { BoutonMorceauOriginal, ListeFichiers } from './Fichiers';
+import { IconeCorbeille, IconeCrayon, IconeMicro } from './Icones';
 
 interface Props {
   storage: SongStorage;
@@ -15,18 +16,8 @@ interface Props {
   refreshKey: number;
   /** Vrai quand l'onglet est affiché (pas de rafraîchissement automatique sinon). */
   actif?: boolean;
-  /** Relancer l'analyse d'un morceau en erreur (ouvre l'onglet Nouveau). */
 }
 
-const LIBELLE_TYPE: Record<FileKind, string> = {
-  audio: 'Audio',
-  pdf: 'PDF',
-  musicxml: 'MusicXML',
-  midi: 'MIDI',
-  analyse: 'Analyse',
-};
-const ORDRE_TYPE: FileKind[] = ['pdf', 'musicxml', 'midi', 'audio', 'analyse'];
-const CONDUCTEUR = 'Conducteur';
 const RAFRAICHISSEMENT_MS = 3000;
 
 function formatDate(iso: string): string {
@@ -46,31 +37,6 @@ function messageDe(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-/** Regroupe les partitions par instrument (le conducteur en premier), dans l'ordre de `instruments`. */
-function grouper(chanson: SongRecord): { nom: string; fichiers: SongFile[] }[] {
-  const groupes = new Map<string, SongFile[]>();
-  for (const f of chanson.fichiers) {
-    if (f.kind === 'audio' || f.kind === 'analyse') continue;
-    const nom = f.instrument ?? CONDUCTEUR;
-    groupes.set(nom, [...(groupes.get(nom) ?? []), f]);
-  }
-  const rang = (nom: string) => {
-    if (nom === CONDUCTEUR) return -1;
-    const i = chanson.instruments.indexOf(nom);
-    return i === -1 ? chanson.instruments.length : i;
-  };
-  return [...groupes.entries()]
-    .map(([nom, fichiers]) => ({
-      nom,
-      fichiers: fichiers.sort((a, b) => ORDRE_TYPE.indexOf(a.kind) - ORDRE_TYPE.indexOf(b.kind)),
-    }))
-    .sort((a, b) => rang(a.nom) - rang(b.nom));
-}
-
-function telecharger(blob: Blob, nom: string) {
-  void saveFile(blob, nom);
-}
-
 /** Texte à copier pour signaler une erreur : le message et le contexte utile. */
 function rapportErreur(chanson: SongRecord): string {
   return [
@@ -85,9 +51,8 @@ function rapportErreur(chanson: SongRecord): string {
 }
 
 export function Historique({ storage, refreshKey, actif = true }: Props) {
-  const [fenetre, setFenetre] = useState<{ chanson: SongRecord; action: 'modifier' | 'relancer' } | null>(null);
-  const onRelancer = (c: SongRecord) => setFenetre({ chanson: c, action: 'relancer' });
-  const onModifier = (c: SongRecord) => setFenetre({ chanson: c, action: 'modifier' });
+  const [fenetre, setFenetre] = useState<{ chanson: SongRecord; action: ActionFiche } | null>(null);
+  const ouvrir = (chanson: SongRecord, action: ActionFiche) => setFenetre({ chanson, action });
   const [chansons, setChansons] = useState<SongRecord[] | null>(null);
   const [chargement, setChargement] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -159,7 +124,7 @@ export function Historique({ storage, refreshKey, actif = true }: Props) {
         </div>
       )}
 
-      {chansons?.map((chanson) => <Carte key={chanson.id} chanson={chanson} storage={storage} onSupprimer={supprimer} onRelancer={onRelancer} onModifier={onModifier} />)}
+      {chansons?.map((chanson) => <Carte key={chanson.id} chanson={chanson} storage={storage} onSupprimer={supprimer} onOuvrir={ouvrir} />)}
       {fenetre && (
         <FenetreModification
           storage={storage}
@@ -177,62 +142,27 @@ interface PropsCarte {
   chanson: SongRecord;
   storage: SongStorage;
   onSupprimer: (id: string) => Promise<void>;
-  onRelancer?: (chanson: SongRecord) => void;
-  onModifier?: (chanson: SongRecord) => void;
+  /** Ouvre l'écran de modification (modifier, réenregistrer, ou relancer une analyse en erreur). */
+  onOuvrir: (chanson: SongRecord, action: ActionFiche) => void;
 }
 
-function Carte({ chanson, storage, onSupprimer, onRelancer, onModifier }: PropsCarte) {
+function Carte({ chanson, storage, onSupprimer, onOuvrir }: PropsCarte) {
   const [copie, setCopie] = useState<'non' | 'ok' | 'manuel'>('non');
   const [confirmation, setConfirmation] = useState(false);
   const [suppression, setSuppression] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
-  const [telechargement, setTelechargement] = useState<string | null>(null);
+
+  // L'Historique montre la dernière version du morceau.
+  const versions = versionsDe(chanson);
+  const derniere = derniereVersion(chanson);
+  const fichiers = fichiersDeVersion(chanson, derniere.numero);
+  const audio = fichiers.find((f) => f.kind === 'audio');
 
   const infos: string[] = [];
   if (chanson.dureeSecondes !== undefined) infos.push(formatDuree(chanson.dureeSecondes));
   if (chanson.tempo !== undefined) infos.push(`${Math.round(chanson.tempo)} bpm`);
   if (chanson.tonalite) infos.push(chanson.tonalite);
   if (chanson.mesure) infos.push(chanson.mesure);
-
-  const groupes = grouper(chanson);
-  const audio = chanson.fichiers.find((f) => f.kind === 'audio');
-
-  // Voir / écouter : tout s'ouvre dans la fenêtre plein écran.
-  const [visio, setVisio] = useState<OuvertureVisionneuse | null>(null);
-  const fermerVisio = useCallback(() => setVisio(null), []);
-  const lire = async (f: SongFile) => storage.getFile(chanson.id, f);
-
-  const ouvrirFichier = (nom: string, fichiers: SongFile[], fichier: SongFile) => {
-    const xmlFile = fichiers.find((f) => f.kind === 'musicxml');
-    const mode = fichier.kind === 'pdf' ? 'pdf' : fichier.kind === 'midi' ? 'midi' : 'musicxml';
-    setVisio({
-      titre: chanson.titre,
-      sousTitre: nom,
-      mode,
-      charger: async () => ({
-        xml: xmlFile ? await (await lire(xmlFile)).text() : undefined,
-        midi: fichier.kind === 'midi' ? new Uint8Array(await (await lire(fichier)).arrayBuffer()) : undefined,
-      }),
-      telecharger: () => ouvrir(fichier),
-    });
-  };
-
-  const ecouterMorceau = () => {
-    if (!audio) return;
-    setVisio({ titre: chanson.titre, sousTitre: 'Morceau d’origine', mode: 'audio', charger: async () => ({ audio: await lire(audio) }), telecharger: () => ouvrir(audio) });
-  };
-
-  const ouvrir = async (fichier: SongFile) => {
-    setErreur(null);
-    setTelechargement(fichier.name);
-    try {
-      telecharger(await storage.getFile(chanson.id, fichier), fichier.name);
-    } catch (e) {
-      setErreur(messageDe(e));
-    } finally {
-      setTelechargement(null);
-    }
-  };
 
   const confirmer = async () => {
     setSuppression(true);
@@ -245,14 +175,18 @@ function Carte({ chanson, storage, onSupprimer, onRelancer, onModifier }: PropsC
       setConfirmation(false);
     }
   };
-
+  const fermerConfirmation = useCallback(() => setConfirmation(false), []);
+  const occupee = chanson.statut === 'analyse';
 
   return (
     <article className="carte chanson">
       <header className="chanson-entete">
         <div className="chanson-titres">
           <h3>{chanson.titre}</h3>
-          <p className="discret petit">{formatDate(chanson.date)}</p>
+          <p className="discret petit">
+            {formatDate(chanson.date)}
+            {versions.length > 1 && ` · ${versions.length} versions (affichée : la dernière)`}
+          </p>
         </div>
         <span className={`statut statut-${chanson.statut}`}>
           {chanson.statut === 'analyse' && <span className="roue" aria-hidden="true" />}
@@ -277,8 +211,8 @@ function Carte({ chanson, storage, onSupprimer, onRelancer, onModifier }: PropsC
             >
               {copie === 'ok' ? '✓ Erreur copiée' : 'Copier l’erreur'}
             </button>
-            {onRelancer && chanson.fichiers.some((f) => f.kind === 'audio') && (
-              <button type="button" className="bouton" onClick={() => onRelancer(chanson)}>
+            {audio && (
+              <button type="button" className="bouton" onClick={() => onOuvrir(chanson, 'relancer')}>
                 ↻ Relancer l’analyse
               </button>
             )}
@@ -310,27 +244,17 @@ function Carte({ chanson, storage, onSupprimer, onRelancer, onModifier }: PropsC
         </ul>
       )}
 
-      {groupes.length > 0 && (
-        <ul className="fichiers">
-          {groupes.map((groupe) => (
-            <li key={groupe.nom} className="fichiers-ligne">
-              <span className="fichiers-nom">{groupe.nom}</span>
-              <span className="fichiers-boutons">
-                {groupe.fichiers.map((f) => (
-                  <BoutonDouble
-                    key={f.name}
-                    libelle={LIBELLE_TYPE[f.kind]}
-                    action={f.kind === 'midi' ? 'ecouter' : 'voir'}
-                    pour={groupe.nom}
-                    onOuvrir={() => ouvrirFichier(groupe.nom, groupe.fichiers, f)}
-                    onTelecharger={() => void ouvrir(f)}
-                    occupe={telechargement === f.name}
-                  />
-                ))}
-              </span>
-            </li>
-          ))}
-        </ul>
+      <ListeFichiers storage={storage} songId={chanson.id} titre={chanson.titre} fichiers={fichiers} instruments={chanson.instruments} onErreur={setErreur} />
+
+      {(audio || chanson.dossierUrl) && (
+        <div className="chanson-liens">
+          {audio && <BoutonMorceauOriginal storage={storage} songId={chanson.id} titre={chanson.titre} audio={audio} onErreur={setErreur} />}
+          {chanson.dossierUrl && (
+            <a className="lien" href={chanson.dossierUrl} target="_blank" rel="noopener noreferrer">
+              Ouvrir le dossier Drive
+            </a>
+          )}
+        </div>
       )}
 
       {erreur && (
@@ -339,47 +263,28 @@ function Carte({ chanson, storage, onSupprimer, onRelancer, onModifier }: PropsC
         </p>
       )}
 
-      {visio && <Visionneuse ouverture={visio} onFermer={fermerVisio} />}
-
-      <footer className="chanson-pied">
-        <div className="chanson-liens">
-          {onModifier && audio && (
-            <button type="button" className="lien" onClick={() => onModifier(chanson)}>
-              ✎ Modifier / réenregistrer
-            </button>
-          )}
-          {chanson.dossierUrl && (
-            <a className="lien" href={chanson.dossierUrl} target="_blank" rel="noopener noreferrer">
-              Ouvrir le dossier Drive
-            </a>
-          )}
-          {audio && (
-            <BoutonDouble
-              libelle="Morceau original"
-              action="ecouter"
-              pour={chanson.titre}
-              onOuvrir={ecouterMorceau}
-              onTelecharger={() => void ouvrir(audio)}
-              occupe={telechargement === audio.name}
-            />
-          )}
-        </div>
-        {confirmation ? (
-          <div className="confirmation" role="group" aria-label="Confirmer la suppression">
-            <span className="petit">Supprimer cette chanson et ses fichiers ?</span>
-            <button type="button" className="bouton bouton-secondaire" onClick={() => setConfirmation(false)} disabled={suppression}>
-              Annuler
-            </button>
-            <button type="button" className="bouton bouton-danger" onClick={() => void confirmer()} disabled={suppression}>
-              {suppression ? 'Suppression…' : 'Supprimer'}
-            </button>
-          </div>
-        ) : (
-          <button type="button" className="lien lien-danger" onClick={() => setConfirmation(true)}>
-            Supprimer
-          </button>
-        )}
+      <footer className="chanson-actions">
+        <button type="button" className="bouton bouton-secondaire" onClick={() => onOuvrir(chanson, 'modifier')} disabled={occupee}>
+          <IconeCrayon /> Modifier
+        </button>
+        <button type="button" className="bouton bouton-secondaire" onClick={() => onOuvrir(chanson, 'reenregistrer')} disabled={occupee}>
+          <IconeMicro /> Réenregistrer
+        </button>
+        <button type="button" className="bouton bouton-secondaire bouton-danger-texte" onClick={() => setConfirmation(true)}>
+          <IconeCorbeille /> Supprimer
+        </button>
       </footer>
+      {confirmation && (
+        <Confirmation
+          titre="Supprimer cette pièce ?"
+          texte={`« ${chanson.titre} » sera retiré de l’historique${chanson.dossierUrl ? ' (ligne du Sheet) et son dossier ira dans la corbeille du Drive, où il reste récupérable 30 jours' : ''}.${versions.length > 1 ? ` Ses ${versions.length} versions sont supprimées.` : ''}`}
+          bouton="Supprimer la pièce"
+          genre="danger"
+          occupe={suppression}
+          onConfirmer={() => void confirmer()}
+          onAnnuler={fermerConfirmation}
+        />
+      )}
     </article>
   );
 }
