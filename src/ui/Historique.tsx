@@ -7,8 +7,8 @@ import { derniereVersion, fichiersDeVersion, versionAffichee, versionsDe } from 
 import { Confirmation } from './Confirmation';
 import { FenetreModification } from './FenetreModification';
 import type { ActionFiche } from './FenetreModification';
-import { BoutonMorceauOriginal, ListeFichiers } from './Fichiers';
-import { IconeCorbeille, IconeCrayon, IconeDossier, IconeMicro } from './Icones';
+import { InfosMorceau, Libelle, LigneEcoute, ListeFichiers, elementsInfos } from './Fichiers';
+import { IconeCorbeille, IconeCrayon, IconeMicro } from './Icones';
 
 interface Props {
   storage: SongStorage;
@@ -26,13 +26,6 @@ function formatDate(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-}
-
-function formatDuree(secondes: number): string {
-  const total = Math.round(secondes);
-  const m = Math.floor(total / 60);
-  const s = total % 60;
-  return `${m} min ${String(s).padStart(2, '0')} s`;
 }
 
 function messageDe(e: unknown): string {
@@ -167,11 +160,6 @@ function Carte({ chanson, storage, onSupprimer, onOuvrir }: PropsCarte) {
   const aFinaliser = chanson.statut === 'termine' && versions.length > 1;
 
   const vue = derniereRatee ? affichee : chanson;
-  const infos: string[] = [];
-  if (vue.dureeSecondes !== undefined) infos.push(formatDuree(vue.dureeSecondes));
-  if (vue.tempo !== undefined) infos.push(`${Math.round(vue.tempo)} bpm`);
-  if (vue.tonalite) infos.push(vue.tonalite);
-  if (vue.mesure) infos.push(vue.mesure);
 
   const confirmer = async () => {
     setSuppression(true);
@@ -238,36 +226,11 @@ function Carte({ chanson, storage, onSupprimer, onOuvrir }: PropsCarte) {
         </div>
       )}
 
-      {infos.length > 0 && (
-        <p className="infos">
-          {infos.map((info) => (
-            <span key={info}>{info}</span>
-          ))}
-        </p>
-      )}
-
-      {instruments.length > 0 && (
-        <ul className="puces" aria-label="Instruments détectés">
-          {instruments.map((instrument) => (
-            <li key={instrument} className="puce">
-              {instrument}
-            </li>
-          ))}
-        </ul>
-      )}
+      <InfosMorceau elements={elementsInfos(vue)} instruments={instruments} />
 
       <ListeFichiers storage={storage} songId={chanson.id} titre={chanson.titre} fichiers={fichiers} instruments={instruments} onErreur={setErreur} />
 
-      {(audio || chanson.dossierUrl) && (
-        <div className="chanson-liens">
-          {audio && <BoutonMorceauOriginal storage={storage} songId={chanson.id} titre={chanson.titre} audio={audio} onErreur={setErreur} />}
-          {chanson.dossierUrl && (
-            <a className="bouton bouton-secondaire chanson-drive" href={chanson.dossierUrl} target="_blank" rel="noopener noreferrer">
-              <IconeDossier /> Dossier Drive
-            </a>
-          )}
-        </div>
-      )}
+      <LigneEcoute storage={storage} songId={chanson.id} titre={chanson.titre} audio={audio} dossierUrl={chanson.dossierUrl} onErreur={setErreur} />
 
       {erreur && (
         <p className="message message-erreur" role="alert">
@@ -277,13 +240,13 @@ function Carte({ chanson, storage, onSupprimer, onOuvrir }: PropsCarte) {
 
       <footer className="chanson-actions">
         <button type="button" className="bouton bouton-secondaire" onClick={() => onOuvrir(chanson, 'modifier')} disabled={occupee}>
-          <IconeCrayon /> Modifier
+          <IconeCrayon /><Libelle long="Modifier" court="Modifier" />
         </button>
         <button type="button" className="bouton bouton-secondaire" onClick={() => onOuvrir(chanson, 'reenregistrer')} disabled={occupee}>
-          <IconeMicro /> Réenregistrer
+          <IconeMicro /><Libelle long="Réenregistrer" court="Réenregistrer" />
         </button>
-        <button type="button" className="bouton bouton-secondaire bouton-danger-texte" onClick={() => setConfirmation(true)}>
-          <IconeCorbeille /> Supprimer la pièce
+        <button type="button" className="bouton bouton-secondaire bouton-danger-texte" onClick={() => setConfirmation(true)} aria-label="Supprimer la pièce">
+          <IconeCorbeille /><Libelle long="Supprimer la pièce" court="Supprimer" />
         </button>
       </footer>
       {confirmation && (

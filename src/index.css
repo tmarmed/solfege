@@ -729,6 +729,26 @@ label.bouton { cursor: pointer; }
 .chanson-drive { margin-left: auto; text-decoration: none; }
 .erreur-bloc .message strong { display: block; margin-bottom: 4px; }
 @media (max-width: 640px) {
-  .chanson-actions .bouton { flex-direction: column; gap: 2px; padding: 6px 4px; font-size: 0.78rem; line-height: 1.15; text-align: center; }
   .confirmation-boutons .bouton { flex: 1 1 100%; }
+}
+
+/* ---------- Infos en texte, écoute + Drive sur une ligne, trois boutons sur une ligne ---------- */
+.infos-texte { margin: 0; color: #3c4655; font-size: 0.95rem; line-height: 1.6; }
+.ligne-ecoute { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.ligne-ecoute .bouton-double, .ligne-ecoute .bouton-drive { white-space: nowrap; flex: none; }
+.bouton-drive { text-decoration: none; min-height: 40px; }
+.trois-boutons, .chanson-actions { display: flex; gap: 8px; }
+.trois-boutons .bouton, .chanson-actions .bouton { flex: 1 1 0; min-width: 0; white-space: nowrap; padding: 8px 10px; gap: 6px; }
+.trois-boutons .bouton svg, .chanson-actions .bouton svg { flex: none; }
+.libelle-court { display: none; }
+.fenetre-reglages { max-width: 560px; }
+.fenetre-reglages .reglages { grid-template-columns: 1fr 1fr; }
+@media (max-width: 640px) {
+  .libelle-long { display: none; }
+  .libelle-court { display: inline; }
+  .trois-boutons, .chanson-actions { gap: 6px; }
+  .trois-boutons .bouton, .chanson-actions .bouton { padding: 8px 4px; gap: 4px; font-size: 0.8rem; }
+  .ligne-ecoute .bouton-drive { padding: 8px 10px; font-size: 0.9rem; }
+  .fenetre-reglages .reglages { grid-template-columns: 1fr; }
+  .fenetre-reglages { max-height: calc(100dvh - 32px); overflow: auto; }
 }

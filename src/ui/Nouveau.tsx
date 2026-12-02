@@ -22,9 +22,11 @@ import {
 import { BoutonDouble } from './BoutonDouble';
 import { Confirmation } from './Confirmation';
 import type { ActionFiche } from './FenetreModification';
-import { BoutonMorceauOriginal, ListeFichiers } from './Fichiers';
-import { IconeCorbeille, IconeDrapeau, IconeFermer, IconeFichier, IconeMicro, IconeRelancer } from './Icones';
+import { InfosMorceau, Libelle, LigneEcoute, ListeFichiers, elementsInfos } from './Fichiers';
+import { IconeCorbeille, IconeDrapeau, IconeFermer, IconeFichier, IconeMicro, IconeReglages, IconeRelancer } from './Icones';
 import { Navette } from './Navette';
+import { ChampsReglages, FenetreReglages } from './Reglages';
+import type { Reglages } from './Reglages';
 import { Visionneuse } from './Visionneuse';
 import type { OuvertureVisionneuse } from './Visionneuse';
 
@@ -41,7 +43,6 @@ interface Props {
 }
 
 type Phase = 'choix' | 'analyse' | 'fiche';
-type Reglages = Omit<ReglagesVersion, 'mode'>;
 type EtatMicro = 'repos' | 'ouverture' | 'enregistrement' | 'refuse' | 'aucun' | 'bloque';
 
 const REGLAGES_DEFAUT: Reglages = { instrument: 'auto', mesure: 'auto', decalage: 0, tablature: true, compte: 'non' };
@@ -56,9 +57,6 @@ const optionsScore = (r: Reglages, titre: string) => ({
   tablature: r.tablature,
   countIn: compteDe(r.compte),
 });
-/** Réglages comparables (pour savoir s'ils ont changé depuis ceux de la version affichée). */
-const cleReglages = (r: Reglages, mode: SeparationMode) => JSON.stringify({ ...REGLAGES_DEFAUT, ...r, mode });
-
 const nettoyer = (nom: string) => nom.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || 'Morceau';
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -122,6 +120,8 @@ interface Lancement {
   origine?: string;
   /** Analyse déjà faite : on ne refait que les partitions. */
   analyse?: RawAnalysis;
+  /** Réglages à utiliser (« Appliquer » de « Corriger si besoin ») ; sinon ceux de l'écran. */
+  reglages?: ReglagesVersion;
   dureeSecondes?: number;
 }
 
@@ -163,7 +163,7 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
   const [numeroVu, setNumeroVu] = useState<number | null>(null);
   const [brut, setBrut] = useState<RawAnalysis | null>(null);
   const [chargementVersion, setChargementVersion] = useState(false);
-  const [reglagesVersion, setReglagesVersion] = useState('');
+  const [corriger, setCorriger] = useState(false);
   const [partie, setPartie] = useState<string>('tout');
   const [enregistrement, setEnregistrement] = useState<'non' | 'encours' | 'fait' | 'erreur'>('non');
   const [confirmation, setConfirmation] = useState<null | 'version' | 'piece' | 'finaliser'>(null);
@@ -186,11 +186,6 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
   const audioVu = fichiersVus.find((f) => f.kind === 'audio');
   const aDesPartitions = fichiersVus.some((f) => f.kind === 'pdf' || f.kind === 'musicxml');
   const plein = versions.length >= MAX_VERSIONS;
-  /** Les réglages affichés ne sont plus ceux de la version : l'aperçu n'appartient à aucune version. */
-  const modifie = phase === 'fiche' && !!versionVue && reglagesVersion !== cleReglages(reglages, mode);
-  /** Version demandée avec la navette alors que des réglages ne sont pas enregistrés. */
-  const [allerVers, setAllerVers] = useState<number | null>(null);
-  const aller = (p: number) => { setAllerVers(null); setInfo(null); setErreur(null); setNumeroVu(versions[p - 1].numero); };
 
   const score: Score | null = useMemo(() => {
     if (!brut) return null;
@@ -212,7 +207,6 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
     const { mode: m, ...r } = { ...REGLAGES_DEFAUT, ...(v.reglages ?? {}) } as ReglagesVersion;
     setReglages(r);
     setMode(m ?? 'auto');
-    setReglagesVersion(cleReglages(r, m ?? 'auto'));
     const cle = `${chanson.id}#${v.numero}`;
     const connue = analyses.current.get(cle);
     if (connue) { setBrut(connue); setChargementVersion(false); return; }
@@ -444,8 +438,9 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
   async function lancer(l: Lancement) {
     // Sur iPhone et iPad, la séparation des instruments demande trop de mémoire : le navigateur coupe
     // la page. En « Automatique », on transcrit donc sans séparer (on peut toujours la forcer).
-    const modeEffectif: SeparationMode = mode === 'auto' && appareil().ios ? 'solo' : mode;
-    const reg: ReglagesVersion = { ...reglages, mode };
+    const reg: ReglagesVersion = l.reglages ?? { ...reglages, mode };
+    const modeChoisi: SeparationMode = reg.mode ?? 'auto';
+    const modeEffectif: SeparationMode = modeChoisi === 'auto' && appareil().ios ? 'solo' : modeChoisi;
     setPhase('analyse');
     setErreur(null);
     setInfo(null);
@@ -564,16 +559,17 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
     }
   }
 
-  /** « Relancer avec ces réglages » : une nouvelle version, sans refaire l'écoute si l'analyse est gardée. */
-  async function relancerReglages() {
+  /** « Appliquer » de « Corriger si besoin » : une nouvelle version, sans refaire l'écoute si l'analyse est gardée. */
+  async function relancerReglages(r: Reglages, m: SeparationMode) {
     if (!chanson || !versionVue) return;
+    setCorriger(false);
     setPhase('analyse');
     setProgression({ fraction: 0, message: 'Récupération du morceau original (déjà enregistré)' });
     try {
       await storage.prepare?.().catch(() => {});
       const f = await audioDeVersion(storage, chanson, versionVue.numero);
-      const memeEcoute = brut && (versionVue.reglages?.mode ?? 'auto') === mode;
-      await lancer({ fichier: f, titre: chanson.titre, chanson, origine: 'nouveaux réglages', analyse: memeEcoute ? brut : undefined, dureeSecondes: versionVue.dureeSecondes });
+      const memeEcoute = brut && (versionVue.reglages?.mode ?? 'auto') === m;
+      await lancer({ fichier: f, titre: chanson.titre, chanson, origine: 'nouveaux réglages', analyse: memeEcoute ? brut : undefined, dureeSecondes: versionVue.dureeSecondes, reglages: { ...r, mode: m } });
     } catch (e) {
       setErreur(`Impossible de relancer : ${message(e)}`);
       setPhase('fiche');
@@ -703,42 +699,20 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
       position={position}
       total={versions.length}
       detail={[heureDeVersion(versionVue.date), versionVue.origine].filter(Boolean).join(' · ')}
-      onAller={(p) => (modifie ? setAllerVers(p) : aller(p))}
+      onAller={(p) => { setInfo(null); setErreur(null); setNumeroVu(versions[p - 1].numero); }}
       desactive={phase !== 'fiche' || occupe || pret}
     />
   ) : null;
 
   const reglagesMorceau = (
     <>
-      <div className="reglages">
-        {!chanson && (
-          <label>Titre
-            <input type="text" value={titre} onChange={(e) => setTitre(e.target.value)} />
-          </label>
-        )}
-        <label>Type de morceau
-          <select value={mode} onChange={(e) => setMode(e.target.value as SeparationMode)}>
-            <option value="auto">Automatique</option>
-            <option value="solo">Un seul instrument (rapide)</option>
-            <option value="groupe">Plusieurs instruments (séparation)</option>
-          </select>
-        </label>
-        <label>Instrument principal
-          <select value={reglages.instrument} onChange={(e) => setReglages({ ...reglages, instrument: e.target.value as Reglages['instrument'] })}>
-            <option value="auto">Automatique</option>
-            <option value="piano">Piano</option>
-            <option value="guitare">Guitare</option>
-            <option value="voix">Voix</option>
-          </select>
-        </label>
-        <label>Pulsation comptée au début
-          <select value={reglages.compte} onChange={(e) => setReglages({ ...reglages, compte: e.target.value as Reglages['compte'] })}>
-            <option value="non">Non</option>
-            <option value="auto">Oui, à retrouver automatiquement</option>
-            {['2', '3', '4', '5', '6', '7', '8'].map((n) => <option key={n} value={n}>Oui, {n} temps comptés</option>)}
-          </select>
-        </label>
-      </div>
+      <ChampsReglages
+        reglages={reglages}
+        mode={mode}
+        onReglages={setReglages}
+        onMode={setMode}
+        champs={{ titre: chanson ? undefined : { valeur: titre, onChange: setTitre }, instrument: 'simple' }}
+      />
       {appareil().ios && (
         <p className="discret petit">
           Sur iPhone et iPad, « Automatique » transcrit sans séparer les instruments : la séparation demande trop de mémoire au
@@ -853,48 +827,33 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
             {!enFenetre && <button className="bouton bouton-secondaire" onClick={recommencer} disabled={bloque}>Nouveau morceau</button>}
           </div>
           {info && <p className="message message-succes" role="status">{info}</p>}
-          {modifie && (
-            <p className="message message-info" role="status">
-              <strong>Aperçu non enregistré.</strong> Ces réglages ne font partie d’aucune version : « Relancer avec ces réglages » en crée une.
-            </p>
-          )}
-          {!derniere && !info && !modifie && (
+          {!derniere && !info && (
             <p className="message message-info" role="status">
               <strong>Vous regardez la version {position} sur {versions.length}.</strong> Rien n’est perdu : utilisez ‹ › pour comparer.
             </p>
           )}
-          <div className="puces">
-            {L ? (
-              <>
-                <span className="puce">{L.unitsPerBeat === 6 ? `♩. = ${Math.round(L.bpm)}` : `♩ = ${quarterBpm}`}</span>
-                <span className="puce">Mesure {L.meter.label}</span>
-                <span className="puce">{L.key.label}</span>
-                {score!.parts.map((p) => <span key={p.id} className="puce puce-instrument">{p.name}</span>)}
-                {score!.countIn && <span className="puce">Pulsation comptée : {score!.countIn.count} temps</span>}
-              </>
-            ) : (
-              <>
-                {versionVue.tempo !== undefined && <span className="puce">♩ = {versionVue.tempo}</span>}
-                {versionVue.mesure && <span className="puce">Mesure {versionVue.mesure}</span>}
-                {versionVue.tonalite && <span className="puce">{versionVue.tonalite}</span>}
-                {(versionVue.instruments ?? []).map((n) => <span key={n} className="puce puce-instrument">{n}</span>)}
-              </>
-            )}
-          </div>
+          <InfosMorceau
+            elements={[
+              ...elementsInfos({ ...versionVue, tempo: quarterBpm, mesure: L?.meter.label ?? versionVue.mesure, tonalite: L?.key.label ?? versionVue.tonalite }),
+              score?.countIn ? `pulsation comptée : ${score.countIn.count} temps` : false,
+            ]}
+            instruments={score ? score.parts.map((p) => p.name) : versionVue.instruments ?? []}
+          />
           {score && reglages.compte !== 'non' && reglages.compte !== 'auto' && !score.countIn && (
             <p className="discret petit">La pulsation comptée au début n’a pas été reconnue : le tempo est estimé d’après la musique. Vous pouvez indiquer le nombre de temps comptés dans « Corriger si besoin ».</p>
           )}
-          <div className="fiche-sources">
-            {audioVu && <BoutonMorceauOriginal storage={storage} songId={chanson.id} titre={chanson.titre} audio={audioVu} onErreur={setErreur} />}
-            <div className="fiche-sources-boutons">
-              <button type="button" className="bouton bouton-secondaire" onClick={() => void demarrerMicro()} disabled={bloque || micro === 'ouverture'}>
-                <IconeMicro /> Réenregistrer
-              </button>
-              <label className={bloque ? 'bouton bouton-secondaire desactive' : 'bouton bouton-secondaire'}>
-                <input type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac" hidden disabled={bloque} onChange={(e) => { choisir(e.target.files?.[0]); e.target.value = ''; }} />
-                <IconeFichier /> Changer de fichier
-              </label>
-            </div>
+          <LigneEcoute storage={storage} songId={chanson.id} titre={chanson.titre} audio={audioVu} dossierUrl={chanson.dossierUrl} onErreur={setErreur} />
+          <div className="trois-boutons">
+            <button type="button" className="bouton bouton-secondaire" onClick={() => void demarrerMicro()} disabled={bloque || micro === 'ouverture'}>
+              <IconeMicro /><Libelle long="Réenregistrer" court="Réenregistrer" />
+            </button>
+            <label className={bloque ? 'bouton bouton-secondaire desactive' : 'bouton bouton-secondaire'} aria-label="Changer de fichier">
+              <input type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac" hidden disabled={bloque} onChange={(e) => { choisir(e.target.files?.[0]); e.target.value = ''; }} />
+              <IconeFichier /><Libelle long="Changer de fichier" court="Autre fichier" />
+            </label>
+            <button type="button" className="bouton bouton-secondaire" onClick={() => setCorriger(true)} disabled={bloque || !audioVu} aria-label="Corriger si besoin">
+              <IconeReglages /><Libelle long="Corriger si besoin" court="Corriger" />
+            </button>
           </div>
           {micro === 'ouverture' && <p className="discret petit">Autorisez l’accès au micro dans la fenêtre du navigateur. Si rien ne s’affiche, le micro est bloqué sur cette page.</p>}
           {probleme && <p className="message message-erreur" role="alert"><strong>{probleme.titre}.</strong> {probleme.texte}</p>}
@@ -910,71 +869,6 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
               {audioVu && <button type="button" className="bouton" onClick={() => void relancerVersion(chanson, versionVue.numero)} disabled={bloque}><IconeRelancer /> Relancer l’analyse</button>}
             </div>
           )}
-        </div>
-
-        <div className="carte">
-          <h3 className="sous-titre">Corriger si besoin</h3>
-          <p className="discret petit">
-            {brut
-              ? 'L’aperçu change tout de suite. « Relancer avec ces réglages » crée une nouvelle version, sans effacer celle-ci.'
-              : 'Choisissez les réglages, puis « Relancer avec ces réglages » : le morceau est réanalysé et donne une nouvelle version.'}
-          </p>
-          <div className="reglages">
-            {aPianoGuitare && (
-              <label>Instrument
-                <select value={reglages.instrument} onChange={(e) => setReglages({ ...reglages, instrument: e.target.value as Reglages['instrument'] })}>
-                  <option value="auto">Automatique</option>
-                  <option value="piano">Piano (deux portées)</option>
-                  <option value="guitare">Guitare (une portée)</option>
-                  <option value="voix">Voix (mélodie chantée)</option>
-                </select>
-              </label>
-            )}
-            {score?.parts.some((p) => p.family === 'guitare') && (
-              <label>Tablature
-                <select value={reglages.tablature ? 'oui' : 'non'} onChange={(e) => setReglages({ ...reglages, tablature: e.target.value === 'oui' })}>
-                  <option value="oui">Portée + tablature</option>
-                  <option value="non">Portée seule</option>
-                </select>
-              </label>
-            )}
-            <label>Pulsation comptée au début
-              <select value={reglages.compte} onChange={(e) => setReglages({ ...reglages, compte: e.target.value as Reglages['compte'], decalage: 0 })}>
-                <option value="non">Non</option>
-                <option value="auto">Oui, à retrouver automatiquement</option>
-                {['2', '3', '4', '5', '6', '7', '8'].map((n) => <option key={n} value={n}>Oui, {n} temps comptés</option>)}
-              </select>
-            </label>
-            <label>Mesure
-              <select value={reglages.mesure} onChange={(e) => setReglages({ ...reglages, mesure: e.target.value as Reglages['mesure'], decalage: 0 })}>
-                <option value="auto">Automatique</option>
-                <option value="2">2 temps</option>
-                <option value="3">3 temps</option>
-                <option value="4">4 temps</option>
-              </select>
-            </label>
-            {score && (
-              <label>Premier temps
-                <span className="pas">
-                  <button className="bouton bouton-secondaire" aria-label="Décaler le premier temps d’un temps plus tôt" onClick={() => setReglages({ ...reglages, decalage: reglages.decalage - 1 })}>◀</button>
-                  <span className="petit">{reglages.decalage === 0 ? 'détecté' : `${reglages.decalage > 0 ? '+' : ''}${reglages.decalage} temps`}</span>
-                  <button className="bouton bouton-secondaire" aria-label="Décaler le premier temps d’un temps plus tard" onClick={() => setReglages({ ...reglages, decalage: reglages.decalage + 1 })}>▶</button>
-                </span>
-              </label>
-            )}
-            <label>Type de morceau
-              <select value={mode} onChange={(e) => setMode(e.target.value as SeparationMode)}>
-                <option value="auto">Automatique</option>
-                <option value="solo">Un seul instrument (rapide)</option>
-                <option value="groupe">Plusieurs instruments (séparation)</option>
-              </select>
-            </label>
-          </div>
-          <div className="fiche-relancer">
-            <button type="button" className="bouton" onClick={() => void relancerReglages()} disabled={!modifie || bloque || plein || !audioVu}>
-              <IconeRelancer /> Relancer avec ces réglages
-            </button>
-          </div>
         </div>
 
         <div className="carte">
@@ -1039,23 +933,21 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
               <IconeCorbeille /> Supprimer la pièce
             </button>
           )}
-          <button type="button" className="bouton bouton-valider" onClick={() => setConfirmation('finaliser')} disabled={bloque || !aDesPartitions || modifie}>
+          <button type="button" className="bouton bouton-valider" onClick={() => setConfirmation('finaliser')} disabled={bloque || !aDesPartitions}>
             <IconeDrapeau /> Finaliser avec cette version
           </button>
         </div>
-        {modifie && <p className="discret petit fiche-note">« Finaliser » attend que l’aperçu soit enregistré (« Relancer avec ces réglages ») ou abandonné.</p>}
-        {allerVers !== null && (
-          <Confirmation
-            titre="Réglages non enregistrés"
-            texte={`Vous avez changé des réglages sans les relancer : ils ne font partie d’aucune version et seront perdus si vous changez de version.${plein ? ` Il y a déjà ${MAX_VERSIONS} versions : supprimez-en une pour pouvoir les enregistrer.` : ''}`}
-            bouton={plein ? 'Abandonner les changements' : 'Relancer avec ces réglages'}
-            genre={plein ? 'danger' : 'principal'}
-            autre={plein ? undefined : { libelle: 'Abandonner les changements', onClick: () => aller(allerVers) }}
-            onConfirmer={() => { if (plein) aller(allerVers); else { setAllerVers(null); void relancerReglages(); } }}
-            onAnnuler={() => setAllerVers(null)}
+        {corriger && (
+          <FenetreReglages
+            reglages={reglages}
+            mode={mode}
+            champs={{ instrument: aPianoGuitare ? 'detaille' : undefined, tablature: !!score?.parts.some((p) => p.family === 'guitare'), mesure: true, premierTemps: !!score }}
+            texte={`Réglages de la version ${position}. « Appliquer » refait les partitions automatiquement : elles deviennent la version ${versions.length + 1}, et la version ${position} reste telle quelle.${brut ? '' : ' Cette version n’a pas gardé le résultat de l’analyse : le morceau sera réanalysé.'}`}
+            bloque={plein ? `${MAX_VERSIONS} versions au plus : supprimez-en une pour pouvoir appliquer de nouveaux réglages.` : null}
+            onAppliquer={(r, m) => void relancerReglages(r, m)}
+            onAnnuler={() => setCorriger(false)}
           />
         )}
-
         {confirmation === 'version' && (
           <Confirmation
             titre={`Supprimer la version ${position} ?`}

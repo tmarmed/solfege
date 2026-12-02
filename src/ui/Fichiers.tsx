@@ -6,6 +6,7 @@ import { saveFile } from '../browser/save';
 import type { FileKind, SongFile, SongStorage } from '../types';
 import { grouperParInstrument } from '../versions';
 import { BoutonDouble } from './BoutonDouble';
+import { IconeDossier } from './Icones';
 import { Visionneuse } from './Visionneuse';
 import type { OuvertureVisionneuse } from './Visionneuse';
 
@@ -109,6 +110,60 @@ export function BoutonMorceauOriginal({ storage, songId, titre, audio, onErreur 
         occupe={occupe === audio.name}
       />
       {fenetre}
+    </>
+  );
+}
+
+/** Informations d'un morceau, écrites en texte (pas de pastilles) : « 0 min 42 s, 100 bpm, mesure 4/4, Sol majeur ». */
+export function InfosMorceau({ elements, instruments }: { elements: (string | undefined | false)[]; instruments: string[] }) {
+  const ligne = elements.filter(Boolean).join(', ');
+  if (!ligne && !instruments.length) return null;
+  return (
+    <p className="infos-texte">
+      {ligne}
+      {ligne && instruments.length > 0 && <br />}
+      {instruments.length > 0 && <>Instruments : {instruments.join(', ')}</>}
+    </p>
+  );
+}
+
+/** Éléments affichés pour un morceau ou une version, dans le même ordre partout. */
+export function elementsInfos(v: { dureeSecondes?: number; tempo?: number; mesure?: string; tonalite?: string }): string[] {
+  return [
+    v.dureeSecondes !== undefined ? formatDuree(v.dureeSecondes) : '',
+    v.tempo !== undefined ? `${Math.round(v.tempo)} bpm` : '',
+    v.mesure ? `mesure ${v.mesure}` : '',
+    v.tonalite ?? '',
+  ].filter(Boolean);
+}
+
+/** « 0 min 42 s » */
+export function formatDuree(secondes: number): string {
+  const total = Math.round(secondes);
+  return `${Math.floor(total / 60)} min ${String(total % 60).padStart(2, '0')} s`;
+}
+
+/** Écoute du morceau original à gauche, dossier Drive à droite, sur la même ligne. */
+export function LigneEcoute({ storage, songId, titre, audio, dossierUrl, onErreur }: { storage: SongStorage; songId: string; titre: string; audio?: SongFile; dossierUrl?: string; onErreur: (m: string | null) => void }) {
+  if (!audio && !dossierUrl) return null;
+  return (
+    <div className="ligne-ecoute">
+      {audio ? <BoutonMorceauOriginal storage={storage} songId={songId} titre={titre} audio={audio} onErreur={onErreur} /> : <span />}
+      {dossierUrl && (
+        <a className="bouton bouton-secondaire bouton-drive" href={dossierUrl} target="_blank" rel="noopener noreferrer">
+          <IconeDossier /> Dossier Drive
+        </a>
+      )}
+    </div>
+  );
+}
+
+/** Libellé complet sur grand écran, court sur téléphone (pour garder les boutons sur une ligne). */
+export function Libelle({ long, court }: { long: string; court: string }) {
+  return (
+    <>
+      <span className="libelle-long">{long}</span>
+      <span className="libelle-court">{court}</span>
     </>
   );
 }
