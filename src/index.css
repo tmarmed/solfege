@@ -682,3 +682,14 @@ button {
 .erreur-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .erreur-texte { width: 100%; min-height: 120px; box-sizing: border-box; font: 0.8rem/1.4 ui-monospace, monospace; padding: 8px; border: 1px solid var(--bordure); border-radius: 8px; }
 .resultat-entete .lien { min-height: 40px; }
+
+/* ——— Fenêtre de modification (Historique) ——— */
+.fenetre { position: fixed; inset: 0; z-index: 900; background: var(--fond, #f4f6fa); display: flex; flex-direction: column; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.fenetre-entete { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; background: #fff; border-bottom: 1px solid var(--bordure); }
+.fenetre-titres { display: flex; flex-direction: column; min-width: 0; }
+.fenetre-titre { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fenetre-fermer { background: #eef1f5; color: #1b2330; flex-shrink: 0; }
+.fenetre-fermer:hover { background: #e1e6ee; }
+.fenetre-avis { margin: 10px 16px 0; }
+.fenetre-corps { flex: 1; overflow: auto; padding: 16px; }
+.fenetre-corps > .nouveau, .fenetre-corps > .carte { max-width: 880px; margin: 0 auto; }

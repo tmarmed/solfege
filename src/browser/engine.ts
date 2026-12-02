@@ -22,15 +22,18 @@ export async function decodeAudio(file: Blob): Promise<DecodedAudio> {
 }
 
 let worker: Worker | null = null;
+let occupe = false;
 
 export function analyze(
   audio: DecodedAudio,
   mode: SeparationMode,
   onProgress: (fraction: number, message: string) => void,
 ): Promise<{ raw: RawAnalysis; backend: string }> {
+  if (occupe) return Promise.reject(new Error('Une autre analyse est déjà en cours sur cet appareil : attendez qu’elle se termine.'));
+  occupe = true;
   worker ??= new Worker(new URL('../core/worker.ts', import.meta.url), { type: 'module' });
   const w = worker;
-  return new Promise((resolve, reject) => {
+  return new Promise<{ raw: RawAnalysis; backend: string }>((resolve, reject) => {
     w.onmessage = (ev: MessageEvent<WorkerReply>) => {
       const m = ev.data;
       if (m.type === 'progress') onProgress(m.fraction, m.message);

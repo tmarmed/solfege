@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { STATUS_LABEL } from '../types';
 import type { FileKind, SongFile, SongRecord, SongStorage } from '../types';
 import { BoutonDouble } from './BoutonDouble';
+import { FenetreModification } from './FenetreModification';
 import { Visionneuse } from './Visionneuse';
 import type { OuvertureVisionneuse } from './Visionneuse';
 
@@ -15,9 +16,6 @@ interface Props {
   /** Vrai quand l'onglet est affiché (pas de rafraîchissement automatique sinon). */
   actif?: boolean;
   /** Relancer l'analyse d'un morceau en erreur (ouvre l'onglet Nouveau). */
-  onRelancer?: (chanson: SongRecord) => void;
-  /** Ouvre le morceau dans l'écran Nouveau pour le modifier (réglages, nouvel enregistrement). */
-  onModifier?: (chanson: SongRecord) => void;
 }
 
 const LIBELLE_TYPE: Record<FileKind, string> = {
@@ -86,7 +84,10 @@ function rapportErreur(chanson: SongRecord): string {
   ].filter(Boolean).join('\n');
 }
 
-export function Historique({ storage, refreshKey, actif = true, onRelancer, onModifier }: Props) {
+export function Historique({ storage, refreshKey, actif = true }: Props) {
+  const [fenetre, setFenetre] = useState<{ chanson: SongRecord; action: 'modifier' | 'relancer' } | null>(null);
+  const onRelancer = (c: SongRecord) => setFenetre({ chanson: c, action: 'relancer' });
+  const onModifier = (c: SongRecord) => setFenetre({ chanson: c, action: 'modifier' });
   const [chansons, setChansons] = useState<SongRecord[] | null>(null);
   const [chargement, setChargement] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -159,6 +160,15 @@ export function Historique({ storage, refreshKey, actif = true, onRelancer, onMo
       )}
 
       {chansons?.map((chanson) => <Carte key={chanson.id} chanson={chanson} storage={storage} onSupprimer={supprimer} onRelancer={onRelancer} onModifier={onModifier} />)}
+      {fenetre && (
+        <FenetreModification
+          storage={storage}
+          chanson={fenetre.chanson}
+          action={fenetre.action}
+          onFermer={() => { setFenetre(null); void charger(true); }}
+          onChange={() => void charger(true)}
+        />
+      )}
     </section>
   );
 }

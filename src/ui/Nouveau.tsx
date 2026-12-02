@@ -28,6 +28,8 @@ interface Props {
   modifier?: SongRecord | null;
   onModifierPrise?: () => void;
   onVoirHistorique?: () => void;
+  /** Affiché dans la fenêtre de modification de l'Historique (et non dans l'onglet Nouveau). */
+  enFenetre?: { onFermer: () => void; onOccupe?: (occupe: boolean) => void };
 }
 
 /** Morceau ouvert pour modification : son audio est remplacé dans le même dossier si on réenregistre ou change de fichier. */
@@ -60,9 +62,11 @@ function noterEnCours(id: string, actif: boolean) {
 }
 
 
-export function Nouveau({ storage, onSongChanged, relance, onRelancePrise, modifier, onModifierPrise, onVoirHistorique }: Props) {
+export function Nouveau({ storage, onSongChanged, relance, onRelancePrise, modifier, onModifierPrise, onVoirHistorique, enFenetre }: Props) {
   const [edition, setEdition] = useState<Edition | null>(null);
   const [phase, setPhase] = useState<Phase>('choix');
+  const signalerOccupe = enFenetre?.onOccupe;
+  useEffect(() => { signalerOccupe?.(phase === 'analyse'); }, [phase, signalerOccupe]);
   const [fichier, setFichier] = useState<File | null>(null);
   // Enregistrement au micro
   const [micro, setMicro] = useState<'repos' | 'ouverture' | 'enregistrement' | 'refuse' | 'aucun' | 'bloque'>('repos');
@@ -117,6 +121,7 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise, modif
 
   // Au démarrage : les analyses interrompues par une fermeture de page passent en « Erreur ».
   useEffect(() => {
+    if (enFenetre) return;
     const ids = enCours();
     if (!ids.length) return;
     void (async () => {
@@ -362,8 +367,11 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise, modif
   }
 
   // Modifier depuis l'Historique : on ouvre la fiche (audio, titre, réglages) sans relancer l'analyse.
+  const modifFaite = useRef<string | null>(null);
   useEffect(() => {
     if (!modifier) return;
+    if (modifFaite.current === modifier.id) return;
+    modifFaite.current = modifier.id;
     onModifierPrise?.();
     const audioFichier = modifier.fichiers.find((f) => f.kind === 'audio');
     if (!audioFichier) return;
@@ -385,8 +393,12 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise, modif
   }, [modifier]);
 
   // Relance depuis l'Historique : on récupère l'audio d'origine et on refait l'analyse dans la même fiche.
+  const relanceFaite = useRef<string | null>(null);
   useEffect(() => {
     if (!relance) return;
+    // Une seule relance par demande (React peut rejouer cet effet au montage).
+    if (relanceFaite.current === relance.id) return;
+    relanceFaite.current = relance.id;
     onRelancePrise?.();
     if (phase === 'analyse') { setErreur('Une analyse est déjà en cours : attendez la fin avant de relancer.'); return; }
     const audioFichier = relance.fichiers.find((f) => f.kind === 'audio');
@@ -418,6 +430,7 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise, modif
   }, [relance]);
 
   function recommencer() {
+    if (enFenetre) { enFenetre.onFermer(); return; }
     setEdition(null);
     setPhase('choix'); setFichier(null); setTitre(''); setBrut(null); setSongId(null); setErreur(null);
     setReglages({ instrument: 'auto', mesure: 'auto', decalage: 0, tablature: true, compte: 'non' }); setEnregistrement('non');
@@ -449,7 +462,7 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise, modif
         <div className="carte">
           <div className="resultat-entete">
             <h2 className="titre-section">{titre}</h2>
-            <button className="bouton bouton-secondaire" onClick={recommencer}>Nouveau morceau</button>
+            <button className="bouton bouton-secondaire" onClick={recommencer}>{enFenetre ? 'Fermer' : 'Nouveau morceau'}</button>
           </div>
           <div className="puces">
             <span className="puce">{L.unitsPerBeat === 6 ? `♩. = ${Math.round(L.bpm)}` : `♩ = ${quarterBpm}`}</span>
@@ -637,10 +650,10 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise, modif
           <h2 className="titre-section">Enregistrement prêt</h2>
           <button type="button" className="bouton bouton-secondaire" onClick={() => void demarrerMicro()}>↺ Recommencer</button>
         </div>
-        {edition && <p className="message message-info">Modification de « {titre} » : l’analyse mettra à jour la même fiche.</p>}
+        {edition && !enFenetre && <p className="message message-info">Modification de « {titre} » : l’analyse mettra à jour la même fiche.</p>}
         {urlApercu && <audio className="lecteur" controls src={urlApercu} />}
         {reglagesMorceau}
-        <button type="button" className="lien" onClick={recommencer}>Importer un fichier à la place</button>
+        {!enFenetre && <button type="button" className="lien" onClick={recommencer}>Importer un fichier à la place</button>}
         {erreur && <p className="message message-erreur">{erreur}</p>}
       </section>
     );
@@ -648,10 +661,10 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise, modif
 
   return (
     <section className="carte nouveau">
-      {edition ? (
+      {enFenetre ? null : edition ? (
         <div className="resultat-entete">
           <h2 className="titre-section">Modifier « {titre} »</h2>
-          <button type="button" className="bouton bouton-secondaire" onClick={recommencer}>← Retour</button>
+          {!enFenetre && <button type="button" className="bouton bouton-secondaire" onClick={recommencer}>← Retour</button>}
         </div>
       ) : (
         <div className="resultat-entete">
@@ -692,10 +705,10 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise, modif
             </>
           ) : (
             <>
-              <button type="button" className={microPossible ? 'micro-rond' : 'micro-rond micro-rond-indisponible'} onClick={() => void demarrerMicro()} disabled={micro === 'ouverture'} aria-label="Enregistrer avec le micro">
+              <button type="button" className={microPossible ? 'micro-rond' : 'micro-rond micro-rond-indisponible'} onClick={() => void demarrerMicro()} disabled={micro === 'ouverture'} aria-label={edition ? 'Réenregistrer avec le micro' : 'Enregistrer avec le micro'}>
                 <svg aria-hidden="true" width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 11a7 7 0 0 0 14 0" /><line x1="12" y1="18" x2="12" y2="22" /><line x1="8" y1="22" x2="16" y2="22" /></svg>
               </button>
-              <strong>Enregistrer avec le micro</strong>
+              <strong>{edition ? 'Réenregistrer avec le micro' : 'Enregistrer avec le micro'}</strong>
               {microPossible ? (
                 <span className="discret petit">
                   {micro === 'ouverture'
