@@ -1,5 +1,5 @@
 # Publication de Solfège sur Netlify.
-# Sur Netlify : « Base directory » = solfege ; ce fichier fournit le reste.
+# Sur Netlify : dépôt tmarmed/solfege, branche main, « Base directory » vide ; ce fichier fournit le reste.
 [build]
   command = "npm run build && CHUNK_MB=9 node scripts/artefact.mjs"
   publish = "dist-artefact"

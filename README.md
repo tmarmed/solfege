@@ -41,7 +41,6 @@ ne quitte pas l'appareil (sauf pour être rangé dans *votre* Google Drive).
 ## Lancer en local
 
 ```bash
-cd solfege
 npm install
 npm run dev        # http://localhost:5173  (ajoutez ?demo pour le mode démo)
 npm run build      # version à publier, dans dist/
@@ -50,7 +49,7 @@ npm run build      # version à publier, dans dist/
 `npm run dev` et `npm run build` copient d'abord dans `public/` les fichiers lourds fournis par npm
 (moteur ONNX Runtime et modèle Demucs, 170 Mo) : ils ne sont pas dans git.
 
-Pour la connexion Google : créez `solfege/.env.local` avec `VITE_GOOGLE_CLIENT_ID=…`
+Pour la connexion Google : créez `.env.local` avec `VITE_GOOGLE_CLIENT_ID=…`
 (voir [`docs/connexion-google.md`](docs/connexion-google.md)).
 
 ## Mesure de la qualité
