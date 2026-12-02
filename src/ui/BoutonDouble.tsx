@@ -1,5 +1,7 @@
 // Bouton double d'un fichier : à gauche « voir » ou « écouter », à droite « télécharger ».
 
+import { unlockAudio } from '../browser/playback';
+
 const Oeil = () => (
   <svg className="icone-oeil" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
 );
@@ -26,7 +28,11 @@ export function BoutonDouble({ libelle, action, pour, onOuvrir, onTelecharger, o
       <button
         type="button"
         className="bouton-double-principal"
-        onClick={onOuvrir}
+        onClick={() => {
+          // Le son doit être autorisé pendant le clic, avant tout chargement (Safari, iPhone).
+          if (action === 'ecouter') unlockAudio();
+          onOuvrir();
+        }}
         aria-label={`${action === 'voir' ? 'Voir' : 'Écouter'} ${libelle} — ${pour}`}
         title={action === 'voir' ? 'Voir en plein écran' : 'Écouter'}
       >

@@ -2,7 +2,7 @@
 // (MIDI, audio d'origine) s'ouvre ici, avec « Télécharger » et « Fermer ».
 
 import { useEffect, useRef, useState } from 'react';
-import { MidiPlayer } from '../browser/playback';
+import { MidiPlayer, unlockAudio } from '../browser/playback';
 import { renderPages, renderScore } from '../browser/render';
 
 export type ModeVisionneuse = 'pdf' | 'musicxml' | 'midi' | 'audio';
@@ -155,7 +155,7 @@ export function Visionneuse({ ouverture, onFermer }: { ouverture: OuvertureVisio
         {urlAudio && (
           <div className="visio-audio">
             <span className="visio-audio-icone" aria-hidden="true">♪</span>
-            <audio controls autoPlay src={urlAudio} />
+            <audio controls autoPlay playsInline src={urlAudio} />
           </div>
         )}
       </div>
@@ -166,7 +166,7 @@ export function Visionneuse({ ouverture, onFermer }: { ouverture: OuvertureVisio
             type="button"
             className="visio-lecture"
             aria-label={p.playing ? 'Pause' : 'Lecture'}
-            onClick={() => (p.playing ? p.pause() : p.play())}
+            onClick={() => { if (p.playing) p.pause(); else { unlockAudio(); p.play(); } }}
           >
             {p.playing ? <IconePause /> : <IconeLecture />}
           </button>
@@ -179,7 +179,7 @@ export function Visionneuse({ ouverture, onFermer }: { ouverture: OuvertureVisio
             max={Math.max(0.1, duree)}
             step={0.1}
             value={Math.min(position, duree)}
-            onChange={(e) => p.seek(Number(e.target.value))}
+            onChange={(e) => { unlockAudio(); p.seek(Number(e.target.value)); }}
           />
           <span className="visio-petit">{temps(duree)}</span>
         </div>

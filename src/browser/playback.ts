@@ -8,6 +8,50 @@ let master: GainNode | null = null;
 let finTimer: number | undefined;
 let debut = 0;
 
+let deverrouille = false;
+
+/** Un court silence au format WAV, joué par un vrai élément audio. */
+function silenceWav(): string {
+  const sr = 8000, n = 400;
+  const buf = new ArrayBuffer(44 + n * 2);
+  const v = new DataView(buf);
+  const txt = (o: number, t: string) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  txt(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); txt(8, 'WAVE'); txt(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true);
+  v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); txt(36, 'data'); v.setUint32(40, n * 2, true);
+  return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+}
+
+/**
+ * À appeler DANS le clic de l'utilisateur, avant tout chargement : certains navigateurs (Safari sur iPhone,
+ * iPad et Mac) n'autorisent le son que s'il est démarré pendant le geste. Sur iPhone, le son produit par la
+ * page est aussi coupé par le bouton « silencieux » tant qu'un vrai fichier audio n'a pas été joué : on joue
+ * donc un court silence, ce qui fait passer la page en mode « lecture ».
+ */
+export function unlockAudio(): void {
+  const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  try {
+    ctx ??= new Ctx();
+    if (ctx.state !== 'running') void ctx.resume().catch(() => {});
+    // un échantillon silencieux joué tout de suite : débloque le contexte sur les anciens Safari
+    const b = ctx.createBuffer(1, 1, ctx.sampleRate);
+    const src = ctx.createBufferSource();
+    src.buffer = b;
+    src.connect(ctx.destination);
+    src.start(0);
+  } catch { /* pas de son dans ce navigateur */ }
+  const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+  try { if (session) session.type = 'playback'; } catch { /* ignoré */ }
+  if (deverrouille) return;
+  deverrouille = true;
+  try {
+    const url = silenceWav();
+    const a = new Audio(url);
+    a.setAttribute('playsinline', '');
+    void a.play().catch(() => { deverrouille = false; }).finally(() => setTimeout(() => URL.revokeObjectURL(url), 2000));
+  } catch { deverrouille = false; }
+}
+
 export function stopPlayback(): void {
   window.clearTimeout(finTimer);
   if (master) { try { master.disconnect(); } catch { /* déjà coupé */ } master = null; }
@@ -101,7 +145,7 @@ function playNotes(notes: NoteJouee[], onEnd: () => void, from = 0): number {
   stopPlayback();
   const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   ctx ??= new Ctx();
-  void ctx.resume();
+  if (ctx.state !== 'running') void ctx.resume().catch(() => {});
   const ac = ctx;
   const out = ac.createGain();
   out.gain.value = 0.5;
