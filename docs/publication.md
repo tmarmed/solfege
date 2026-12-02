@@ -9,7 +9,7 @@ Le code est dans le dépôt privé `tmarmed/solfege` ; Netlify le compile et pub
 - Fichier de réglages : `netlify.toml` (commande, dossier publié, identifiant client Google).
 - Sur Netlify : dépôt `tmarmed/solfege`, branche `main`, **Base directory** vide.
 - Les modèles d'IA sont découpés en morceaux de 9 Mo (le CDN de Netlify préfère les petits fichiers).
-- Dans Google Cloud, ajouter l'adresse du site (ex. `https://solfege.netlify.app`) aux « Origines JavaScript autorisées » de l'identifiant client Web.
+- Dans Google Cloud, ajouter l'adresse du site (ex. `https://solfeges.netlify.app`) aux « Origines JavaScript autorisées » de l'identifiant client Web.
 
 ## Ailleurs (Netlify, Cloudflare Pages, serveur personnel)
 
