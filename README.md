@@ -22,7 +22,7 @@ ne quitte pas l'appareil (sauf pour être rangé dans *votre* Google Drive).
 - **Connexion Google** : l'historique est un Google Sheet (« Solfège – Historique ») et les fichiers
   sont rangés dans un dossier Google Drive « Solfège » (un sous-dossier par morceau). L'application
   n'a accès qu'aux fichiers qu'elle a créés. Voir [`docs/connexion-google.md`](docs/connexion-google.md).
-- **Mode démo** (sans compte Google, ou avec `?demo` dans l'adresse) : tout reste dans le navigateur.
+- **Mode démo** (sans compte Google) : tout reste dans le navigateur. Il n’existe que sur le lien Claude de démonstration et sur l’ordinateur de développement ; le site livré (Netlify, `VITE_DEMO=non`) ne le propose pas.
 
 ## Comment ça marche
 

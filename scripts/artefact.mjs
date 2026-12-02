@@ -35,6 +35,15 @@ for (const f of ['htdemucs.onnx', 'basic-pitch.onnx']) {
   fs.writeFileSync(model + '.parts.json', JSON.stringify({ parts, sizes, size: data.length, encoding: 'wasm' }));
   fs.rmSync(model);
 }
+// Site livré (VITE_DEMO=non) : pas de démo, donc pas d'exemples de démo. On ne garde que l'exemple
+// déposé dans l'historique Google à la première connexion (Amazing Grace).
+if ((process.env.VITE_DEMO ?? '').trim().toLowerCase() === 'non') {
+  const garder = '09_groupe_complet';
+  const dir = path.join(out, 'exemples');
+  for (const f of fs.readdirSync(dir)) if (!f.startsWith(garder)) fs.rmSync(path.join(dir, f));
+  const index = JSON.parse(fs.readFileSync(path.join(src, 'exemples/index.json'), 'utf8')).filter((e) => e.id === `exemple-${garder}`);
+  fs.writeFileSync(path.join(dir, 'index.json'), JSON.stringify(index));
+}
 const list = [];
 const walk = (d) => { for (const f of fs.readdirSync(d)) { const p = path.join(d, f); if (fs.statSync(p).isDirectory()) walk(p); else list.push([path.relative(out, p), fs.statSync(p).size]); } };
 walk(out);

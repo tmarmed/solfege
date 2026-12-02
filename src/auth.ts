@@ -47,7 +47,14 @@ export function googleConfigure(): boolean {
 }
 
 /** Mode démo : pas d'identifiant client, ou « ?demo » dans l'adresse. */
+/**
+ * La démo est-elle proposée par ce site ? Non sur le site livré (Netlify : VITE_DEMO=non) ;
+ * oui ailleurs (lien Claude, ordinateur de développement).
+ */
+export const DEMO_DISPONIBLE: boolean = (import.meta.env.VITE_DEMO ?? '').trim().toLowerCase() !== 'non';
+
 export function isDemoMode(): boolean {
+  if (!DEMO_DISPONIBLE) return false;
   return !googleConfigure() || new URLSearchParams(window.location.search).has('demo');
 }
 

@@ -4,7 +4,8 @@ interface Props {
   enCours: boolean;
   erreur: string | null;
   onConnexion: () => void;
-  onDemo: () => void;
+  /** Absent : la démo n'est pas proposée sur ce site. */
+  onDemo?: () => void;
 }
 
 export function Connexion({ enCours, erreur, onConnexion, onDemo }: Props) {
@@ -41,9 +42,11 @@ export function Connexion({ enCours, erreur, onConnexion, onDemo }: Props) {
           Vos partitions sont rangées dans votre Google Drive (dossier « Solfège ») et l’historique dans un Google
           Sheet. Solfège n’accède qu’aux fichiers qu’il crée lui-même.
         </p>
-        <button type="button" className="lien" onClick={onDemo}>
-          Essayer en mode démo
-        </button>
+        {onDemo && (
+          <button type="button" className="lien" onClick={onDemo}>
+            Essayer en mode démo
+          </button>
+        )}
       </div>
     </div>
   );

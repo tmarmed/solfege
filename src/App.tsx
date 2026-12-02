@@ -1,7 +1,7 @@
 // Coque de l'application : connexion, en-tête et les deux onglets.
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { googleConfigure, isDemoMode, restoreSession, signIn, signOut, wasSignedIn } from './auth';
+import { DEMO_DISPONIBLE, googleConfigure, isDemoMode, restoreSession, signIn, signOut, wasSignedIn } from './auth';
 import { createStorage } from './storage';
 import { ajouterExempleParDefaut } from './storage/exempleParDefaut';
 import type { UserInfo } from './types';
@@ -109,7 +109,7 @@ export default function App() {
   }
 
   if (phase === 'connexion' || !storage) {
-    return <Connexion enCours={connexionEnCours} erreur={erreur} onConnexion={() => void connecter()} onDemo={allerEnDemo} />;
+    return <Connexion enCours={connexionEnCours} erreur={erreur} onConnexion={() => void connecter()} onDemo={DEMO_DISPONIBLE ? allerEnDemo : undefined} />;
   }
 
   return (

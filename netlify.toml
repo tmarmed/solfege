@@ -7,6 +7,8 @@
 [build.environment]
   NODE_VERSION = "22"
   # Identifiant client Google (public, ce n'est pas un secret).
+  # Site livré : pas de mode démo (la démo reste sur le lien Claude, pour nous).
+  VITE_DEMO = "non"
   VITE_GOOGLE_CLIENT_ID = "305808183602-p8oo91ht0ea2spnup9t0ncp7bmabbbe4.apps.googleusercontent.com"
 
 # Les modèles d'IA ne changent pas d'une version à l'autre : le navigateur peut les garder.
