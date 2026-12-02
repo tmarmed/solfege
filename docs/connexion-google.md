@@ -48,7 +48,7 @@ affiché à côté n'est pas utilisé par Solfège : ne le copiez nulle part.)
 
 ## 5. Donner l'identifiant à Solfège
 
-**Sur votre ordinateur** — créez le fichier `solfege/.env.local` contenant une seule ligne :
+**Sur votre ordinateur** — créez le fichier `.env.local` (à la racine du dépôt) contenant une seule ligne :
 
 ```
 VITE_GOOGLE_CLIENT_ID=123456789-abcdef.apps.googleusercontent.com

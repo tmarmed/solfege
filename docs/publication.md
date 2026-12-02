@@ -1,6 +1,6 @@
 # Mettre Solfège en ligne
 
-L'application est un site statique : après `npm run build`, le dossier `solfege/dist/` (≈ 230 Mo,
+L'application est un site statique : après `npm run build`, le dossier `dist/` (≈ 230 Mo,
 à cause des modèles d'IA) peut être déposé sur n'importe quel hébergeur de fichiers.
 
 ## Sur Netlify (choisi pour la livraison)
