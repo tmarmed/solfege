@@ -1,12 +1,7 @@
-// Écoute de la partition : un petit synthétiseur (Web Audio) rejoue les notes transcrites,
-// pour comparer à l'oreille avec le morceau d'origine.
-
-import type { Score } from '../core/score';
+// Écoute du MIDI : un petit synthétiseur rejoue les notes transcrites et en fait un vrai fichier audio
+// (WAV), lu par le même lecteur que le morceau original, pour comparer à l'oreille.
 
 let ctx: AudioContext | null = null;
-let master: GainNode | null = null;
-let finTimer: number | undefined;
-let debut = 0;
 
 let deverrouille = false;
 
@@ -52,26 +47,10 @@ export function unlockAudio(): void {
   } catch { deverrouille = false; }
 }
 
-export function stopPlayback(): void {
-  window.clearTimeout(finTimer);
-  if (master) { try { master.disconnect(); } catch { /* déjà coupé */ } master = null; }
-}
 
 type Timbre = 'clavier' | 'basse' | 'voix' | 'batterie';
 interface NoteJouee { start: number; dur: number; pitch: number; vel: number; timbre: Timbre }
 
-/** Joue la partition (ou une seule partie). Renvoie la durée en secondes. */
-export function playScore(score: Score, only: string | undefined, onEnd: () => void): number {
-  const { layout } = score;
-  const secPerUnit = 60 / layout.bpm / layout.unitsPerBeat;
-  const notes: NoteJouee[] = [];
-  for (const part of score.parts) {
-    if (only && part.id !== only) continue;
-    const timbre: Timbre = part.family === 'batterie' ? 'batterie' : part.family === 'basse' ? 'basse' : part.family === 'voix' ? 'voix' : 'clavier';
-    for (const n of part.notes) notes.push({ start: n.start * secPerUnit, dur: n.dur * secPerUnit, pitch: n.pitch, vel: Math.min(1, n.amplitude), timbre });
-  }
-  return playNotes(notes, onEnd);
-}
 
 /** Lit un fichier MIDI standard (format 0 ou 1) : notes, tempo, instruments. */
 export function parseMidi(data: Uint8Array): NoteJouee[] {
@@ -136,23 +115,9 @@ export function parseMidi(data: Uint8Array): NoteJouee[] {
   });
 }
 
-/** Joue un fichier MIDI avec le synthétiseur intégré. Renvoie la durée en secondes. */
-export function playMidi(data: Uint8Array, onEnd: () => void): number {
-  return playNotes(parseMidi(data), onEnd);
-}
 
-function playNotes(notes: NoteJouee[], onEnd: () => void, from = 0): number {
-  stopPlayback();
-  const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-  ctx ??= new Ctx();
-  if (ctx.state !== 'running') void ctx.resume().catch(() => {});
-  const ac = ctx;
-  const out = ac.createGain();
-  out.gain.value = 0.5;
-  out.connect(ac.destination);
-  master = out;
-  const t0 = ac.currentTime + 0.15 - from;
-  debut = t0;
+/** Programme les notes dans un contexte audio (direct ou hors ligne). Renvoie la fin (s). */
+function scheduleNotes(ac: BaseAudioContext, out: AudioNode, notes: NoteJouee[], t0: number, from = 0): number {
   let end = 0;
   // bruit blanc partagé pour la batterie
   const noise = ac.createBuffer(1, Math.round(ac.sampleRate * 0.2), ac.sampleRate);
@@ -164,7 +129,6 @@ function playNotes(notes: NoteJouee[], onEnd: () => void, from = 0): number {
     const start = t0 + n.start;
     const dur = Math.max(0.08, n.dur);
     const vel = 0.12 + 0.2 * Math.min(1, n.vel);
-    end = Math.max(end, n.start + dur);
     const g = ac.createGain();
     g.connect(out);
     if (n.timbre === 'batterie') {
@@ -201,52 +165,42 @@ function playNotes(notes: NoteJouee[], onEnd: () => void, from = 0): number {
     g.gain.exponentialRampToValueAtTime(0.0001, start + dur + 0.06);
     o.connect(g); o.start(start); o.stop(start + dur + 0.08);
   }
-  finTimer = window.setTimeout(() => { stopPlayback(); onEnd(); }, (end - from + 0.4) * 1000);
   return end;
 }
 
-/** Durée (s) d'une suite de notes MIDI. */
-export function midiDuration(data: Uint8Array): number {
-  return parseMidi(data).reduce((m, n) => Math.max(m, n.start + n.dur), 0);
+
+/** Encode un son en WAV 16 bits mono. */
+function encodeWav(samples: Float32Array, sampleRate: number): Blob {
+  const buf = new ArrayBuffer(44 + samples.length * 2);
+  const v = new DataView(buf);
+  const txt = (o: number, t: string) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  txt(0, 'RIFF'); v.setUint32(4, 36 + samples.length * 2, true); txt(8, 'WAVE'); txt(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sampleRate, true);
+  v.setUint32(28, sampleRate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  txt(36, 'data'); v.setUint32(40, samples.length * 2, true);
+  let peak = 0;
+  for (let i = 0; i < samples.length; i++) peak = Math.max(peak, Math.abs(samples[i]));
+  const k = peak > 0.95 ? 0.95 / peak : 1;
+  for (let i = 0; i < samples.length; i++) v.setInt16(44 + i * 2, Math.max(-32767, Math.min(32767, Math.round(samples[i] * k * 32767))), true);
+  return new Blob([buf], { type: 'audio/wav' });
 }
 
 /**
- * Lecteur MIDI pilotable (fenêtre plein écran) : lecture depuis une position, pause, position courante.
- * Un seul lecteur joue à la fois.
+ * Transforme un fichier MIDI en un vrai fichier audio (WAV), lu ensuite par le même lecteur que le morceau
+ * original. Le calcul se fait hors ligne : il ne dépend ni d'un clic ni du bouton « silencieux » de l'iPhone.
  */
-export class MidiPlayer {
-  private notes: NoteJouee[];
-  readonly duration: number;
-  private pos = 0;
-  playing = false;
-  private onChange: () => void;
-  constructor(data: Uint8Array, onChange: () => void) {
-    this.onChange = onChange;
-    this.notes = parseMidi(data);
-    this.duration = this.notes.reduce((m, n) => Math.max(m, n.start + n.dur), 0);
-  }
-  play(from = this.pos) {
-    this.pos = from >= this.duration - 0.05 ? 0 : from;
-    playNotes(this.notes, () => { this.playing = false; this.pos = 0; this.onChange(); }, this.pos);
-    this.playing = true;
-    this.onChange();
-  }
-  pause() {
-    if (!this.playing) return;
-    this.pos = this.position();
-    stopPlayback();
-    this.playing = false;
-    this.onChange();
-  }
-  seek(t: number) {
-    const was = this.playing;
-    if (was) stopPlayback();
-    this.pos = Math.max(0, Math.min(this.duration, t));
-    if (was) this.play(this.pos); else this.onChange();
-  }
-  position(): number {
-    if (!this.playing || !ctx) return this.pos;
-    return Math.max(0, Math.min(this.duration, ctx.currentTime - debut));
-  }
-  stop() { if (this.playing) stopPlayback(); this.playing = false; }
+export async function midiToWav(data: Uint8Array): Promise<Blob> {
+  const notes = parseMidi(data);
+  const sr = 22050;
+  const duree = notes.reduce((m, n) => Math.max(m, n.start + Math.max(0.08, n.dur)), 0) + 0.6;
+  const Off = window.OfflineAudioContext ?? (window as unknown as { webkitOfflineAudioContext: typeof OfflineAudioContext }).webkitOfflineAudioContext;
+  const off = new Off(1, Math.max(1, Math.ceil(duree * sr)), sr);
+  const out = off.createGain();
+  out.gain.value = 0.5;
+  out.connect(off.destination);
+  scheduleNotes(off, out, notes, 0.05);
+  const rendu = await off.startRendering();
+  return encodeWav(rendu.getChannelData(0), sr);
 }
+
+

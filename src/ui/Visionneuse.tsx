@@ -2,7 +2,7 @@
 // (MIDI, audio d'origine) s'ouvre ici, avec « Télécharger » et « Fermer ».
 
 import { useEffect, useRef, useState } from 'react';
-import { MidiPlayer, unlockAudio } from '../browser/playback';
+import { midiToWav } from '../browser/playback';
 import { renderPages, renderScore } from '../browser/render';
 
 export type ModeVisionneuse = 'pdf' | 'musicxml' | 'midi' | 'audio';
@@ -31,11 +31,6 @@ const LIBELLE: Record<ModeVisionneuse, string> = {
   audio: 'Audio d’origine',
 };
 
-function temps(s: number): string {
-  if (!isFinite(s) || s < 0) s = 0;
-  const m = Math.floor(s / 60), r = Math.floor(s % 60);
-  return `${m}:${String(r).padStart(2, '0')}`;
-}
 
 const IconeFermer = () => (
   <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" /></svg>
@@ -43,22 +38,14 @@ const IconeFermer = () => (
 const IconeTelecharger = () => (
   <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12" /><polyline points="7 10 12 15 17 10" /><path d="M4 19h16" /></svg>
 );
-const IconeLecture = () => (
-  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 20 12 7 20 7 4" /></svg>
-);
-const IconePause = () => (
-  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
-);
 
 export function Visionneuse({ ouverture, onFermer }: { ouverture: OuvertureVisionneuse; onFermer: () => void }) {
   const [contenu, setContenu] = useState<Contenu | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
-  const [, setTic] = useState(0);
   const [telechargement, setTelechargement] = useState(false);
   const zone = useRef<HTMLDivElement>(null);
   const fermer = useRef<HTMLButtonElement>(null);
-  const [lecteur, setLecteur] = useState<MidiPlayer | null>(null);
   const [urlAudio, setUrlAudio] = useState<string | null>(null);
 
   // Chargement du contenu
@@ -90,15 +77,17 @@ export function Visionneuse({ ouverture, onFermer }: { ouverture: OuvertureVisio
     void rendu.catch((e) => { z.textContent = `Affichage impossible : ${e instanceof Error ? e.message : e}`; });
   }, [contenu, ouverture.mode]);
 
-  // Lecteur MIDI : démarre tout seul, s'arrête à la fermeture
+  // MIDI : transformé en fichier audio, lu par le même lecteur que le morceau original
+  const [urlMidi, setUrlMidi] = useState<string | null>(null);
   useEffect(() => {
     if (!contenu?.midi) return;
-    const p = new MidiPlayer(contenu.midi, () => setTic((t) => t + 1));
-    p.play(0);
-    const timer = window.setInterval(() => setTic((t) => t + 1), 250);
-    // le lecteur est créé ici parce qu'il dépend du contenu chargé (asynchrone)
-    queueMicrotask(() => setLecteur(p));
-    return () => { window.clearInterval(timer); p.stop(); setLecteur(null); };
+    let annule = false;
+    let url: string | null = null;
+    void midiToWav(contenu.midi).then(
+      (wav) => { if (annule) return; url = URL.createObjectURL(wav); setUrlMidi(url); },
+      (e) => { if (!annule) setErreur(`Lecture du MIDI impossible : ${e instanceof Error ? e.message : e}`); },
+    );
+    return () => { annule = true; if (url) URL.revokeObjectURL(url); };
   }, [contenu]);
 
   // Audio d'origine
@@ -108,10 +97,6 @@ export function Visionneuse({ ouverture, onFermer }: { ouverture: OuvertureVisio
     setUrlAudio(url);
     return () => URL.revokeObjectURL(url);
   }, [contenu]);
-
-  const p = lecteur;
-  const position = p ? p.position() : 0;
-  const duree = p ? p.duration : 0;
 
   return (
     <div className="visio" role="dialog" aria-modal="true" aria-label={`${ouverture.titre} — ${ouverture.sousTitre} — ${LIBELLE[ouverture.mode]}`}>
@@ -160,28 +145,13 @@ export function Visionneuse({ ouverture, onFermer }: { ouverture: OuvertureVisio
         )}
       </div>
 
-      {p && (
+      {ouverture.mode === 'midi' && (
         <div className="visio-lecteur">
-          <button
-            type="button"
-            className="visio-lecture"
-            aria-label={p.playing ? 'Pause' : 'Lecture'}
-            onClick={() => { if (p.playing) p.pause(); else { unlockAudio(); p.play(); } }}
-          >
-            {p.playing ? <IconePause /> : <IconeLecture />}
-          </button>
-          <span className="visio-petit">{temps(position)}</span>
-          <input
-            type="range"
-            className="visio-avancement"
-            aria-label="Position dans le morceau"
-            min={0}
-            max={Math.max(0.1, duree)}
-            step={0.1}
-            value={Math.min(position, duree)}
-            onChange={(e) => { unlockAudio(); p.seek(Number(e.target.value)); }}
-          />
-          <span className="visio-petit">{temps(duree)}</span>
+          {urlMidi ? (
+            <audio className="visio-audio-midi" controls autoPlay playsInline src={urlMidi} />
+          ) : (
+            !erreur && <span className="visio-petit"><span className="roue" aria-hidden="true" /> Préparation du son…</span>
+          )}
         </div>
       )}
     </div>

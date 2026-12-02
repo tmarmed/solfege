@@ -674,3 +674,4 @@ button {
 .micro-consigne { max-width: 460px; margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--primaire-fond); color: #1b2330; font-size: 0.92rem; }
 .micro-rond-indisponible { background: #9aa5b4; box-shadow: 0 0 0 8px #eef1f5; }
 .source-micro .message { text-align: left; font-size: 0.88rem; }
+.visio-audio-midi { width: 100%; }
