@@ -1,5 +1,6 @@
 // Côté page : décodage du fichier audio et dialogue avec le Web Worker d'analyse.
 
+import { creerContexteAudio } from './audio';
 import type { RawAnalysis, SeparationMode } from '../core/pipeline';
 import type { AnalyzeRequest, WorkerReply } from '../core/worker';
 
@@ -7,8 +8,7 @@ export interface DecodedAudio { channels: Float32Array[]; sampleRate: number; du
 
 /** Décode n'importe quel format lu par le navigateur (MP3, WAV, M4A, OGG, FLAC…) en 44,1 kHz. */
 export async function decodeAudio(file: Blob): Promise<DecodedAudio> {
-  const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-  const ctx = new Ctx({ sampleRate: 44100 });
+  const ctx = creerContexteAudio(44100);
   try {
     const buf = await ctx.decodeAudioData(await file.arrayBuffer());
     const channels: Float32Array[] = [];

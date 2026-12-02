@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { midiToWav } from '../browser/playback';
+import { IconeFermer, IconeTelecharger } from './Icones';
 import { renderPages, renderScore } from '../browser/render';
 
 export type ModeVisionneuse = 'pdf' | 'musicxml' | 'midi' | 'audio';
@@ -32,12 +33,6 @@ const LIBELLE: Record<ModeVisionneuse, string> = {
 };
 
 
-const IconeFermer = () => (
-  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" /></svg>
-);
-const IconeTelecharger = () => (
-  <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12" /><polyline points="7 10 12 15 17 10" /><path d="M4 19h16" /></svg>
-);
 
 export function Visionneuse({ ouverture, onFermer }: { ouverture: OuvertureVisionneuse; onFermer: () => void }) {
   const [contenu, setContenu] = useState<Contenu | null>(null);
@@ -119,7 +114,7 @@ export function Visionneuse({ ouverture, onFermer }: { ouverture: OuvertureVisio
             disabled={telechargement}
             onClick={() => { setTelechargement(true); void ouverture.telecharger().finally(() => setTelechargement(false)); }}
           >
-            <IconeTelecharger />
+            <IconeTelecharger taille={18} />
             <span className="visio-masque-mobile">{telechargement ? 'Préparation…' : 'Télécharger'}</span>
           </button>
           <button type="button" className="visio-bouton-carre visio-fermer" aria-label="Fermer" ref={fermer} onClick={onFermer}>

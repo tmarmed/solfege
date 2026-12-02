@@ -2,6 +2,7 @@
 // l'historique, avec leur audio et leurs partitions (fichiers statiques du dossier « exemples/ »).
 // Les PDF sont fabriqués à la demande à partir du MusicXML.
 
+import { base64VersOctets } from '../browser/audio';
 import type { SongFile, SongRecord, SongStorage } from '../types';
 
 const BASE = new URL('exemples/', new URL(import.meta.env.BASE_URL, window.location.href)).href;
@@ -50,9 +51,7 @@ export function withExamples(inner: SongStorage): SongStorage {
       if (!c?.xml || !c.midi) throw new Error('Fichier de l’exemple introuvable.');
       if (kind === 'musicxml') return new Blob([c.xml], { type: 'application/vnd.recordare.musicxml+xml' });
       if (kind === 'midi') {
-        const bin = atob(c.midi);
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const bytes = base64VersOctets(c.midi);
         return new Blob([bytes], { type: 'audio/midi' });
       }
       const { scoreToPdf } = await import('../browser/render');

@@ -1,20 +1,15 @@
 // Écoute du MIDI : un petit synthétiseur rejoue les notes transcrites et en fait un vrai fichier audio
 // (WAV), lu par le même lecteur que le morceau original, pour comparer à l'oreille.
 
+import { creerContexteAudio, encodeWav } from './audio';
+
 let ctx: AudioContext | null = null;
 
 let deverrouille = false;
 
 /** Un court silence au format WAV, joué par un vrai élément audio. */
 function silenceWav(): string {
-  const sr = 8000, n = 400;
-  const buf = new ArrayBuffer(44 + n * 2);
-  const v = new DataView(buf);
-  const txt = (o: number, t: string) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
-  txt(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); txt(8, 'WAVE'); txt(12, 'fmt ');
-  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true);
-  v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); txt(36, 'data'); v.setUint32(40, n * 2, true);
-  return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+  return URL.createObjectURL(encodeWav(new Float32Array(400), 8000));
 }
 
 /**
@@ -24,9 +19,8 @@ function silenceWav(): string {
  * donc un court silence, ce qui fait passer la page en mode « lecture ».
  */
 export function unlockAudio(): void {
-  const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   try {
-    ctx ??= new Ctx();
+    ctx ??= creerContexteAudio();
     if (ctx.state !== 'running') void ctx.resume().catch(() => {});
     // un échantillon silencieux joué tout de suite : débloque le contexte sur les anciens Safari
     const b = ctx.createBuffer(1, 1, ctx.sampleRate);
@@ -168,22 +162,6 @@ function scheduleNotes(ac: BaseAudioContext, out: AudioNode, notes: NoteJouee[],
   return end;
 }
 
-
-/** Encode un son en WAV 16 bits mono. */
-function encodeWav(samples: Float32Array, sampleRate: number): Blob {
-  const buf = new ArrayBuffer(44 + samples.length * 2);
-  const v = new DataView(buf);
-  const txt = (o: number, t: string) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
-  txt(0, 'RIFF'); v.setUint32(4, 36 + samples.length * 2, true); txt(8, 'WAVE'); txt(12, 'fmt ');
-  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sampleRate, true);
-  v.setUint32(28, sampleRate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
-  txt(36, 'data'); v.setUint32(40, samples.length * 2, true);
-  let peak = 0;
-  for (let i = 0; i < samples.length; i++) peak = Math.max(peak, Math.abs(samples[i]));
-  const k = peak > 0.95 ? 0.95 / peak : 1;
-  for (let i = 0; i < samples.length; i++) v.setInt16(44 + i * 2, Math.max(-32767, Math.min(32767, Math.round(samples[i] * k * 32767))), true);
-  return new Blob([buf], { type: 'audio/wav' });
-}
 
 /**
  * Transforme un fichier MIDI en un vrai fichier audio (WAV), lu ensuite par le même lecteur que le morceau

@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { SongRecord, SongStorage } from '../types';
+import { IconeFermer } from './Icones';
 import { Nouveau } from './Nouveau';
 
 interface Props {
@@ -40,7 +41,7 @@ export function FenetreModification({ storage, chanson, action, onFermer, onChan
           <span className="discret petit">La même fiche est mise à jour : même ligne du Sheet, même dossier Drive.</span>
         </div>
         <button type="button" className="visio-bouton-carre fenetre-fermer" aria-label="Fermer" ref={fermer} onClick={demanderFermeture}>
-          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" /></svg>
+          <IconeFermer />
         </button>
       </div>
       {avertir && occupe && (

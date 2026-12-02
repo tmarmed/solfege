@@ -62,6 +62,14 @@ function noterEnCours(id: string, actif: boolean) {
 }
 
 
+/** Audio d'origine d'une fiche, en fichier (utilisé par « Modifier » et « Relancer »). */
+async function audioDeLaFiche(storage: SongStorage, chanson: SongRecord): Promise<File | null> {
+  const audio = chanson.fichiers.find((f) => f.kind === 'audio');
+  if (!audio) return null;
+  const blob = await storage.getFile(chanson.id, audio);
+  return new File([blob], audio.name, { type: blob.type });
+}
+
 export function Nouveau({ storage, onSongChanged, relance, onRelancePrise, modifier, onModifierPrise, onVoirHistorique, enFenetre }: Props) {
   const [edition, setEdition] = useState<Edition | null>(null);
   const [phase, setPhase] = useState<Phase>('choix');
@@ -120,8 +128,9 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise, modif
   useEffect(() => () => { if (urlAudio) URL.revokeObjectURL(urlAudio); }, [urlAudio]);
 
   // Au démarrage : les analyses interrompues par une fermeture de page passent en « Erreur ».
+  const dansFenetre = !!enFenetre;
   useEffect(() => {
-    if (enFenetre) return;
+    if (dansFenetre) return;
     const ids = enCours();
     if (!ids.length) return;
     void (async () => {
@@ -144,7 +153,7 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise, modif
         onSongChanged();
       } catch { /* on réessaiera au prochain démarrage */ }
     })();
-  }, [storage, onSongChanged]);
+  }, [storage, onSongChanged, dansFenetre]);
 
   // Pendant l'analyse : on empêche l'écran de se mettre en veille (sinon le téléphone suspend le calcul)
   // et on prévient avant de quitter la page (l'analyse serait perdue).
@@ -373,16 +382,16 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise, modif
     if (modifFaite.current === modifier.id) return;
     modifFaite.current = modifier.id;
     onModifierPrise?.();
-    const audioFichier = modifier.fichiers.find((f) => f.kind === 'audio');
-    if (!audioFichier) return;
+    if (!modifier.fichiers.some((f) => f.kind === 'audio')) return;
     void (async () => {
       try {
-        const blob = await storage.getFile(modifier.id, audioFichier);
-        setFichier(new File([blob], audioFichier.name, { type: blob.type }));
+        const f = await audioDeLaFiche(storage, modifier);
+        if (!f) return;
+        setFichier(f);
         setUrlApercu(null);
         setTitre(modifier.titre);
         setEnregistre(false);
-        setEdition({ id: modifier.id, nomOriginal: audioFichier.name, remplace: false });
+        setEdition({ id: modifier.id, nomOriginal: f.name, remplace: false });
         setPhase('choix');
         setErreur(null);
       } catch (e) {
@@ -401,8 +410,7 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise, modif
     relanceFaite.current = relance.id;
     onRelancePrise?.();
     if (phase === 'analyse') { setErreur('Une analyse est déjà en cours : attendez la fin avant de relancer.'); return; }
-    const audioFichier = relance.fichiers.find((f) => f.kind === 'audio');
-    if (!audioFichier) return;
+    if (!relance.fichiers.some((f) => f.kind === 'audio')) return;
     void (async () => {
       try {
         setPhase('analyse');
@@ -414,8 +422,8 @@ export function Nouveau({ storage, onSongChanged, relance, onRelancePrise, modif
           try { analyse = JSON.parse(await (await storage.getFile(relance.id, garde)).text()) as RawAnalysis; } catch { analyse = undefined; }
         }
         setProgression({ fraction: 0, message: 'Récupération du morceau original (déjà enregistré)' });
-        const blob = await storage.getFile(relance.id, audioFichier);
-        const f = new File([blob], audioFichier.name, { type: blob.type });
+        const f = await audioDeLaFiche(storage, relance);
+        if (!f) throw new Error('audio d’origine introuvable');
         setFichier(f);
         setTitre(relance.titre);
         setEnregistre(false);

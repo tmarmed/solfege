@@ -2,6 +2,7 @@
 // (le morceau de test qui a le plus d'instruments : Amazing Grace — voix, piano, basse, batterie).
 // Son audio et ses partitions sont copiés dans le Drive, et une ligne est ajoutée au Sheet.
 
+import { base64VersOctets } from '../browser/audio';
 import type { FileKind, SongRecord, SongStorage } from '../types';
 
 const EXEMPLE = '09_groupe_complet';
@@ -38,9 +39,7 @@ export async function ajouterExempleParDefaut(storage: SongStorage, email: strin
       if (f.kind === 'pdf') blob = await scoreToPdf(c.xml);
       else if (f.kind === 'musicxml') blob = new Blob([c.xml], { type: 'application/vnd.recordare.musicxml+xml' });
       else {
-        const bin = atob(c.midi);
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const bytes = base64VersOctets(c.midi);
         blob = new Blob([bytes], { type: 'audio/midi' });
       }
       await storage.addFile(chanson.id, { name: f.name, kind: f.kind as FileKind, instrument: f.instrument, blob });

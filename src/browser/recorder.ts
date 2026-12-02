@@ -1,5 +1,6 @@
 // Enregistrement au micro (MediaRecorder). Le navigateur demande l'autorisation la première fois.
 
+import { creerContexteAudio } from './audio';
 export type MicError = 'indisponible' | 'refuse' | 'aucun' | 'autre';
 
 export interface MicSession {
@@ -37,8 +38,7 @@ export async function openMic(): Promise<MicSession> {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
   });
-  const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-  const ctx = new Ctx();
+  const ctx = creerContexteAudio();
   const source = ctx.createMediaStreamSource(stream);
   const analyser = ctx.createAnalyser();
   analyser.fftSize = 1024;
