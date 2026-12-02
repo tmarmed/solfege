@@ -34,6 +34,14 @@ Puis, dans GitHub › Settings › Secrets and variables › Actions › **Varia
 `VITE_GOOGLE_CLIENT_ID` avec l'identifiant client Google (voir `connexion-google.md`), et ajoutez
 `https://tmarmed.github.io` aux « Origines JavaScript autorisées » de cet identifiant.
 
+## Sur Netlify (choisi pour la livraison)
+
+Le code reste privé dans `tmarmed/default` ; Netlify le compile et publie le site.
+- Fichier de réglages : `solfege/netlify.toml` (commande, dossier publié, identifiant client Google).
+- Sur Netlify : dépôt `tmarmed/default`, branche `claude/zealous-ptolemy-mgighp`, **Base directory** `solfege`.
+- Les modèles d'IA sont découpés en morceaux de 9 Mo (le CDN de Netlify préfère les petits fichiers).
+- Dans Google Cloud, ajouter l'adresse du site (ex. `https://solfege.netlify.app`) aux « Origines JavaScript autorisées » de l'identifiant client Web.
+
 ## Ailleurs (Netlify, Cloudflare Pages, serveur personnel)
 
 - Commande de compilation : `npm run build`, dossier de base `solfege`, dossier publié `dist`.

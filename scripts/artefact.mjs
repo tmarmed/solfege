@@ -20,7 +20,8 @@ function wasmData(bytes) {
   const data = section(11, Buffer.concat([Buffer.from([1, 0, 0x41, 0, 0x0b, ...leb(bytes.length)]), bytes]));
   return Buffer.concat([Buffer.from([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0]), memory, exports_, data]);
 }
-const PART = 28 * 1024 * 1024;
+// Taille des morceaux (Mo) : 28 par défaut (artefact Claude), plus petite pour un CDN qui préfère les petits fichiers.
+const PART = Math.round(Number(process.env.CHUNK_MB || 28) * 1024 * 1024);
 for (const f of ['htdemucs.onnx', 'basic-pitch.onnx']) {
   const model = path.join(out, 'models', f);
   const data = fs.readFileSync(model);

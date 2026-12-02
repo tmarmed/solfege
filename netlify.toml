@@ -1,0 +1,16 @@
+# Publication de Solfège sur Netlify.
+# Sur Netlify : « Base directory » = solfege ; ce fichier fournit le reste.
+[build]
+  command = "npm run build && CHUNK_MB=9 node scripts/artefact.mjs"
+  publish = "dist-artefact"
+
+[build.environment]
+  NODE_VERSION = "22"
+  # Identifiant client Google (public, ce n'est pas un secret).
+  VITE_GOOGLE_CLIENT_ID = "305808183602-p8oo91ht0ea2spnup9t0ncp7bmabbbe4.apps.googleusercontent.com"
+
+# Les modèles d'IA ne changent pas d'une version à l'autre : le navigateur peut les garder.
+[[headers]]
+  for = "/models/*"
+  [headers.values]
+    Cache-Control = "public, max-age=604800"
