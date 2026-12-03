@@ -13,6 +13,8 @@ const path = require('path');
   page.on('pageerror', (e) => console.log('pageerror:', e.message));
   await page.goto('http://localhost:5199/?demo');
   await page.setInputFiles('input[type=file]', process.env.FICHIER || path.join(__dirname, 'corpus', `${name}.ogg`));
+  // Fenêtre « Nom du morceau » : on garde le nom proposé.
+  await page.getByRole('button', { name: 'Garder ce nom' }).click();
   await page.selectOption('label:has-text("Type de morceau") select', mode);
   const t0 = Date.now();
   await page.click('text=Analyser et écrire les partitions');

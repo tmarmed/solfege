@@ -8,8 +8,6 @@ import type { ReglagesVersion } from '../types';
 export type Reglages = Omit<ReglagesVersion, 'mode'>;
 
 interface Champs {
-  /** Titre du morceau (nouveau morceau seulement). */
-  titre?: { valeur: string; onChange: (t: string) => void };
   /** Instrument : libellés détaillés (deux portées, une portée…) sur une partition déjà écrite. */
   instrument?: 'simple' | 'detaille';
   tablature?: boolean;
@@ -29,11 +27,6 @@ export function ChampsReglages({ reglages, mode, onReglages, onMode, champs }: P
   const changer = (patch: Partial<Reglages>) => onReglages({ ...reglages, ...patch });
   return (
     <div className="reglages">
-      {champs.titre && (
-        <label>Titre
-          <input type="text" value={champs.titre.valeur} onChange={(e) => champs.titre!.onChange(e.target.value)} />
-        </label>
-      )}
       {champs.instrument && (
         <label>{champs.instrument === 'detaille' ? 'Instrument' : 'Instrument principal'}
           <select value={reglages.instrument} onChange={(e) => changer({ instrument: e.target.value as Reglages['instrument'] })}>

@@ -48,6 +48,9 @@ verifier(a.fichiers[0].url?.startsWith('https://'), 'lien webViewLink');
 egal(google.lignes().length, 3, 'deux lignes ajoutées');
 egal(google.lignes()[1].slice(0, 4), [a.id, 'Clair de lune', a.date, 'en_attente'], 'ligne de A');
 egal(google.lignes()[2][1], "L'été = chaud", 'titre écrit tel quel (RAW)');
+const c3 = await stockage.createSong('Ode à la joie — piano', audio, 'ode.mp3');
+verifier(google.fichiers.get(c3.dossierId!)!.name.startsWith('Ode à la joie — piano – '), 'nom choisi par l’utilisateur = nom du dossier Drive');
+await stockage.deleteSong(c3.id);
 console.log('ok 2 — createSong');
 
 // --- 3. updateSong : bonne ligne, fusion, progression regroupée, écritures en série

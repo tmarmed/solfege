@@ -792,3 +792,9 @@ label.bouton { cursor: pointer; }
 
 /* ---------- Session expirée : page de connexion par-dessus l'application ---------- */
 .connexion-superposee { position: fixed; inset: 0; z-index: 1500; background: var(--fond); overflow: auto; }
+
+/* ---------- Fenêtre « Nom du morceau » ---------- */
+.champ-nom { font: inherit; font-size: 1rem; color: var(--texte); padding: 0 12px; min-height: 48px; border: 2px solid var(--primaire); border-radius: 10px; outline: none; width: 100%; }
+.nom-ligne { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: var(--fond); }
+.nom-ligne strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .confirmation-boutons-nom { flex-direction: column-reverse; } .confirmation-boutons-nom .bouton { width: 100%; } }

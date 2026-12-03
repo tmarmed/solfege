@@ -35,6 +35,10 @@ Google Drive.
   avec Annuler / Appliquer ; « Appliquer » crée la version suivante.
 - Tout nouvel audio (fichier, micro, réenregistrement) part des réglages **automatiques**.
 - Informations écrites en texte séparé par des virgules (pas de pastilles).
+- Nouveau morceau (fichier choisi ou enregistrement arrêté) : la fenêtre « Nom du morceau »
+  (`FenetreNom`) propose le nom ; il devient le nom de l'Historique et du dossier Drive. Sur l'écran
+  « prêt », ligne « Nom : … [Renommer] ». Pas de fenêtre pour un réenregistrement d'un morceau existant.
+  Pas encore : renommer plus tard depuis « Modifier le morceau » (question posée à l'utilisateur).
 - Après « Finaliser » ou « Supprimer la pièce » : retour à la liste.
 - Boutons : jamais de texte qui sort du bouton ni de rangées collées, de 320 px à l'ordinateur, même
   avec le texte agrandi. Vérifier après tout changement d'interface (voir « Tests »).

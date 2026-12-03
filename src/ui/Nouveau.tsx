@@ -23,7 +23,8 @@ import { BoutonDouble } from './BoutonDouble';
 import { Confirmation } from './Confirmation';
 import type { ActionFiche } from './FenetreModification';
 import { InfosMorceau, Libelle, LigneEcoute, ListeFichiers, elementsInfos } from './Fichiers';
-import { IconeCorbeille, IconeDrapeau, IconeFermer, IconeFichier, IconeMicro, IconeReglages, IconeRelancer } from './Icones';
+import { IconeCorbeille, IconeCrayon, IconeDrapeau, IconeFermer, IconeFichier, IconeMicro, IconeReglages, IconeRelancer } from './Icones';
+import { FenetreNom } from './FenetreNom';
 import { Navette } from './Navette';
 import { ChampsReglages, FenetreReglages } from './Reglages';
 import type { Reglages } from './Reglages';
@@ -148,6 +149,9 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
   const session = useRef<MicSession | null>(null);
   const minuteries = useRef<number[]>([]);
   const [titre, setTitre] = useState('');
+  /** Fenêtre « Nom du morceau » ouverte, et nom confirmé par l'utilisateur. */
+  const [nomOuvert, setNomOuvert] = useState(false);
+  const [nomChoisi, setNomChoisi] = useState(false);
   const [mode, setMode] = useState<SeparationMode>('auto');
   const [reglages, setReglages] = useState<Reglages>(REGLAGES_DEPART);
   const [progression, setProgression] = useState({ fraction: 0, message: '' });
@@ -303,7 +307,7 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
       const nom = `Enregistrement du ${quand}`.replace(/[:/]/g, 'h').replace(/\s+/g, ' ');
       const f = new File([audio], `${nom}.${audio.name.split('.').pop()}`, { type: audio.type });
       setFichier(f);
-      if (!chansonCourante.current) setTitre(nom);
+      if (!chansonCourante.current) { setTitre(nom); setNomChoisi(false); setNomOuvert(true); }
       setPret(true);
       setDepuisMicro(true);
       // Même règle pour un premier enregistrement et un réenregistrement : tout en automatique,
@@ -371,9 +375,12 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
       setPret(true);
       setUrlApercu(URL.createObjectURL(f));
     } else {
-      setPret(false);
-      setUrlApercu(null);
+      // Nouveau morceau : même écran « prêt » que pour un enregistrement, et on propose le nom.
+      setPret(true);
+      setUrlApercu(URL.createObjectURL(f));
       setTitre(nettoyer(f.name.replace(/\.[a-z0-9]+$/i, '')));
+      setNomChoisi(false);
+      setNomOuvert(true);
     }
   }
 
@@ -671,7 +678,7 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
     if (enFenetre) { enFenetre.onFermer(); return; }
     setPhase('choix'); setFichier(null); setTitre(''); setBrut(null); setChanson(null); setNumeroVu(null); setErreur(null); setInfo(null);
     setReglages(REGLAGES_DEPART); setMode('auto'); setEnregistrement('non');
-    setPret(false); setUrlApercu(null); setMicro('repos');
+    setPret(false); setUrlApercu(null); setMicro('repos'); setNomOuvert(false); setNomChoisi(false);
   }
 
   /** Fin du travail sur le morceau (finalisé ou supprimé) : retour à la liste, là où on était parti. */
@@ -711,7 +718,7 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
         mode={mode}
         onReglages={setReglages}
         onMode={setMode}
-        champs={{ titre: chanson ? undefined : { valeur: titre, onChange: setTitre }, instrument: 'simple' }}
+        champs={{ instrument: 'simple' }}
       />
       {appareil().ios && (
         <p className="discret petit">
@@ -773,6 +780,21 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
           {depuisMicro && <button type="button" className="bouton bouton-secondaire" onClick={() => void demarrerMicro()}>↺ Recommencer</button>}
         </div>
         {chanson && <p className="message message-info">Il deviendra la version {versions.length + 1} de « {chanson.titre} ». Les versions précédentes sont gardées.</p>}
+        {!chanson && (
+          <div className="nom-ligne">
+            <span className="discret">Nom :</span>
+            <strong>{titre}</strong>
+            <button type="button" className="bouton bouton-secondaire" onClick={() => setNomOuvert(true)}><IconeCrayon /> Renommer</button>
+          </div>
+        )}
+        {!chanson && nomChoisi && <p className="message message-succes" role="status">Nom enregistré : c’est celui de l’Historique et du dossier Drive.</p>}
+        {!chanson && nomOuvert && (
+          <FenetreNom
+            propose={titre}
+            onValider={(nom) => { setTitre(nettoyer(nom)); setNomChoisi(true); setNomOuvert(false); }}
+            onGarder={() => setNomOuvert(false)}
+          />
+        )}
         {!depuisMicro && <p className="discret petit">{fichier.name}</p>}
         {urlApercu && <audio className="lecteur" controls src={urlApercu} />}
         {reglagesMorceau}
@@ -1040,7 +1062,6 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
             )}
           </div>
         </div>
-        {fichier && reglagesMorceau}
         {erreur && <p className="message message-erreur">{erreur}</p>}
         <p className="discret petit">Le morceau est analysé sur votre appareil. Pour un enregistrement : pièce calme, téléphone posé près de l’instrument ou de la bouche. Lors de la première analyse d’un morceau à plusieurs instruments, un modèle d’environ 170 Mo est téléchargé une seule fois.</p>
       </section>
