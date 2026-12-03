@@ -45,8 +45,9 @@ Google Drive.
   connexion pour un utilisateur déjà connecté sur l'appareil.
 - Le jeton Google dure 1 h et aucune fenêtre Google ne peut s'ouvrir hors d'un toucher (application
   sans serveur, pas de jeton de rafraîchissement). Donc : renouvellement automatique pendant un toucher
-  (`navigator.userActivation`), sinon bandeau « Continuer » ; les appels Google attendent, puis
-  repartent seuls. Client Google préparé dès l'ouverture (`prechargerConnexion`) pour que sa fenêtre
+  (`navigator.userActivation`), sinon **page de connexion affichée directement**, par-dessus
+  l'application (même composant `Connexion`, rien n'est perdu dessous) ; les appels Google attendent,
+  puis repartent seuls après « Se connecter avec Google ». Client Google préparé dès l'ouverture (`prechargerConnexion`) pour que sa fenêtre
   s'ouvre pendant le toucher.
 - Ne jamais réessayer d'ouvrir la fenêtre Google sans toucher (elle serait bloquée).
 - Côté Google Cloud : application à publier (« Publier l'application », voir
@@ -68,7 +69,7 @@ Google Drive.
 
 - `npm run test:stockage` : stockage Google simulé (Sheet + Drive), versions comprises.
 - `npx tsx tests/session.ts` (serveur lancé, `.env.local` avec l'identifiant client) : rester connecté,
-  jeton expiré, bandeau « Continuer », déconnexion — contre un faux Google (`tests/fauxGoogle.ts`).
+  jeton expiré (page de connexion directe), déconnexion — contre un faux Google (`tests/fauxGoogle.ts`).
 - `npm run test:corpus` : qualité sur les 18 morceaux de `tests/corpus`.
 - `node tests/e2e.cjs <morceau> solo <largeur>` : parcours complet dans Chromium (serveur
   `npx vite --port 5199` lancé avant, page `?demo`).
@@ -97,6 +98,6 @@ Google Drive.
    - Maquette d'abord.
 3. Toujours à tester par l'utilisateur, en vrai :
    - la connexion Google sur Netlify et l'écriture dans le Sheet et le Drive, renommage des fichiers
-     à la finalisation compris ; rester connecté (rouvrir l'application, bandeau « Continuer » après 1 h) ;
+     à la finalisation compris ; rester connecté (rouvrir l'application ; page de connexion directe après 1 h) ;
    - le micro de l'iPhone ;
    - la qualité sur une vraie voix.

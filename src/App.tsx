@@ -62,7 +62,7 @@ export default function App() {
     void fetchUserInfo().then(setUtilisateur).catch(() => {});
   }, [profilPartiel]);
 
-  /** « Continuer » du bandeau : nouveau jeton Google (la fenêtre s'ouvre et se referme seule). */
+  /** Reconnexion après expiration : nouveau jeton Google (la fenêtre s'ouvre et se referme seule si l'accès est déjà accordé). */
   const continuerSession = () => {
     setRenouvellement({ enCours: true, erreur: null });
     renouvelerSession().catch((e) => setRenouvellement({ enCours: false, erreur: messageDe(e) }));
@@ -192,22 +192,14 @@ export default function App() {
       </header>
 
       <main className="contenu">
+        {/* Session expirée : directement la page de connexion, par-dessus l'application (rien n'est perdu dessous). */}
         {etatSession === 'a_renouveler' && (
-          <div className="bandeau-session" role="alert">
-            <p>
-              <strong>Votre session Google doit être renouvelée.</strong> Google la limite à une heure par sécurité :
-              touchez « Continuer », une fenêtre Google s’ouvre et se referme seule.
-            </p>
-            <div className="bandeau-session-boutons">
-              <button type="button" className="bouton" onClick={continuerSession} disabled={renouvellement.enCours}>
-                {renouvellement.enCours ? 'Un instant…' : 'Continuer'}
-              </button>
-              {renouvellement.erreur && (
-                <button type="button" className="lien" onClick={deconnecter}>Changer de compte</button>
-              )}
-            </div>
-            {renouvellement.erreur && <p className="message message-erreur">{renouvellement.erreur} Touchez « Continuer » pour réessayer.</p>}
-          </div>
+          <Connexion
+            enCours={renouvellement.enCours}
+            erreur={renouvellement.erreur}
+            onConnexion={continuerSession}
+            expiree={{ onAutreCompte: deconnecter }}
+          />
         )}
         {DEMO && (
           <p className="message message-info">

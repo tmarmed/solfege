@@ -76,9 +76,10 @@ Puis relancez `npm run dev`.
   connexion, même après avoir fermé l'onglet ou l'application.
 - Par sécurité, Google limite chaque autorisation à **une heure**. Une application sans serveur ne peut
   pas la prolonger toute seule : le navigateur bloque toute fenêtre Google qui ne vient pas d'un toucher.
-  Après une heure, Solfège affiche donc un bandeau **« Continuer »** : un seul toucher, la fenêtre Google
-  s'ouvre et se referme seule, sans resaisir de mot de passe. Pendant l'utilisation, ce renouvellement
-  se fait aussi tout seul sur n'importe quel toucher.
+  Après une heure, Solfège affiche donc directement la page de connexion, par-dessus l'application :
+  un toucher sur « Se connecter avec Google » (la fenêtre Google s'ouvre et se referme seule, sans
+  mot de passe) et l'on reprend là où l'on en était. Pendant l'utilisation, ce renouvellement se fait
+  aussi tout seul sur n'importe quel toucher.
 - « Se déconnecter » efface la session de cet appareil.
 
 ## En cas de problème

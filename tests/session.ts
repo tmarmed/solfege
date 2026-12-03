@@ -64,8 +64,10 @@ function ok(cond: unknown, message: string) {
   console.log(`${cond ? 'ok   ' : 'ÉCHEC'} — ${message}`);
   if (!cond) echecs++;
 }
-const ecranConnexion = (p: Page) => p.getByRole('button', { name: 'Se connecter avec Google' }).isVisible();
-const bandeau = (p: Page) => p.locator('.bandeau-session').isVisible();
+const ecranConnexion = async (p: Page) => (await p.locator('.connexion:not(.connexion-superposee)').count()) > 0;
+/** Session expirée : la page de connexion s'affiche par-dessus l'application. */
+const bandeau = (p: Page) => p.locator('.connexion-superposee').isVisible();
+const reconnecter = (p: Page) => p.locator('.connexion-superposee').getByRole('button', { name: 'Se connecter avec Google' }).click();
 const historiqueCharge = async (p: Page) => {
   await p.click('#onglet-historique');
   await p.waitForSelector('.historique .vide, .historique article', { timeout: 15000 }).catch(() => {});
@@ -110,34 +112,34 @@ const historiqueCharge = async (p: Page) => {
   jetonsValides.clear();
   await page.reload();
   await page.waitForTimeout(1000);
-  ok(!(await ecranConnexion(page)), 'pas d’écran de connexion');
-  await page.click('#onglet-historique');
-  await page.waitForSelector('.bandeau-session', { timeout: 10000 }).catch(() => {});
-  ok(await bandeau(page), 'bandeau « session à renouveler » affiché');
+  await page.waitForSelector('.connexion-superposee', { timeout: 10000 }).catch(() => {});
+  ok(await bandeau(page), 'page de connexion affichée directement (par-dessus l’application)');
   ok((await page.evaluate(() => (window as unknown as { __bloquees: number }).__bloquees)) === 0, 'aucune fenêtre Google bloquée par le navigateur');
-  await page.screenshot({ path: process.env.OUT ? `${process.env.OUT}/session-bandeau.png` : '/tmp/session-bandeau.png' });
-  await page.getByRole('button', { name: 'Continuer' }).click();
-  await page.waitForSelector('.bandeau-session', { state: 'detached', timeout: 10000 }).catch(() => {});
-  ok(!(await bandeau(page)), 'un toucher sur « Continuer » suffit');
-  ok(await historiqueCharge(page), 'historique chargé tout seul après « Continuer »');
+  if (process.env.OUT) await page.screenshot({ path: `${process.env.OUT}/session-expiree.png` });
+  await reconnecter(page);
+  await page.waitForSelector('.connexion-superposee', { state: 'detached', timeout: 10000 }).catch(() => {});
+  ok(!(await bandeau(page)), 'un toucher sur « Se connecter avec Google » suffit');
+  ok(await historiqueCharge(page), 'historique chargé tout seul après la reconnexion, onglet conservé');
 
   console.log('5. Jeton refusé par Google en cours d’utilisation (401)');
   jetonsValides.clear();
   await page.getByRole('button', { name: 'Actualiser' }).click();
   await page.waitForTimeout(1500);
   ok(!(await ecranConnexion(page)), 'pas d’écran de connexion');
-  ok(await bandeau(page) || (await historiqueCharge(page)), 'renouvelé sur le toucher, ou bandeau « Continuer »');
+  ok(await bandeau(page) || (await historiqueCharge(page)), 'renouvelé sur le toucher, ou page de connexion');
 
   console.log('6. Utilisateur connecté avant cette mise à jour (pas de profil gardé)');
   await page.evaluate(() => { localStorage.removeItem('solfege.profil'); localStorage.removeItem('solfege.jeton'); });
   await page.reload();
   await page.waitForTimeout(1000);
   ok(!(await ecranConnexion(page)), 'pas d’écran de connexion');
-  if (await bandeau(page)) await page.getByRole('button', { name: 'Continuer' }).click();
+  if (await bandeau(page)) await reconnecter(page);
   await page.waitForTimeout(1500);
   ok((await page.evaluate(() => localStorage.getItem('solfege.profil') ?? '')).includes('Utilisateur Test'), 'profil complet retrouvé');
 
   console.log('7. Déconnexion');
+  if (await bandeau(page)) await reconnecter(page);
+  await page.waitForTimeout(800);
   await page.getByRole('button', { name: /Se déconnecter|Déconnexion/ }).first().click().catch(() => console.log('   (bouton de déconnexion introuvable)'));
   await page.waitForTimeout(800);
   ok(await ecranConnexion(page), 'écran de connexion après « Se déconnecter »');

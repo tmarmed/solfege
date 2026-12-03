@@ -6,11 +6,13 @@ interface Props {
   onConnexion: () => void;
   /** Absent : la démo n'est pas proposée sur ce site. */
   onDemo?: () => void;
+  /** Session expirée : l'écran s'affiche par-dessus l'application (rien n'est perdu dessous). */
+  expiree?: { onAutreCompte: () => void };
 }
 
-export function Connexion({ enCours, erreur, onConnexion, onDemo }: Props) {
+export function Connexion({ enCours, erreur, onConnexion, onDemo, expiree }: Props) {
   return (
-    <div className="connexion">
+    <div className={expiree ? 'connexion connexion-superposee' : 'connexion'} role={expiree ? 'dialog' : undefined} aria-modal={expiree ? true : undefined} aria-label={expiree ? 'Reconnexion à Google' : undefined}>
       <div className="connexion-carte carte">
         <div className="logo logo-grand" aria-hidden="true">
           <svg viewBox="0 0 64 64" width="40" height="40">
@@ -21,9 +23,16 @@ export function Connexion({ enCours, erreur, onConnexion, onDemo }: Props) {
           </svg>
         </div>
         <h1>Solfège</h1>
-        <p className="discret">
-          Importez un morceau : Solfège reconnaît les instruments et écrit une partition pour chacun d’eux.
-        </p>
+        {expiree ? (
+          <p className="message message-info">
+            Votre session Google a expiré (Google la limite à une heure). Reconnectez-vous : vous reprendrez là où vous
+            en étiez.
+          </p>
+        ) : (
+          <p className="discret">
+            Importez un morceau : Solfège reconnaît les instruments et écrit une partition pour chacun d’eux.
+          </p>
+        )}
         <button type="button" className="bouton bouton-google" onClick={onConnexion} disabled={enCours}>
           <svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true">
             <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
@@ -42,7 +51,12 @@ export function Connexion({ enCours, erreur, onConnexion, onDemo }: Props) {
           Vos partitions sont rangées dans votre Google Drive (dossier « Solfège ») et l’historique dans un Google
           Sheet. Solfège n’accède qu’aux fichiers qu’il crée lui-même.
         </p>
-        {onDemo && (
+        {expiree && erreur && (
+          <button type="button" className="lien" onClick={expiree.onAutreCompte}>
+            Utiliser un autre compte
+          </button>
+        )}
+        {onDemo && !expiree && (
           <button type="button" className="lien" onClick={onDemo}>
             Essayer en mode démo
           </button>
