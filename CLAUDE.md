@@ -38,7 +38,9 @@ Google Drive.
 - Nouveau morceau (fichier choisi ou enregistrement arrêté) : la fenêtre « Nom du morceau »
   (`FenetreNom`) propose le nom ; il devient le nom de l'Historique et du dossier Drive. Sur l'écran
   « prêt », ligne « Nom : … [Renommer] ». Pas de fenêtre pour un réenregistrement d'un morceau existant.
-  Pas encore : renommer plus tard depuis « Modifier le morceau » (question posée à l'utilisateur).
+  Renommer plus tard : bouton crayon à côté du titre dans « Modifier le morceau » (même fenêtre) ;
+  renomme le titre (Sheet), le dossier Drive et les noms des partitions (`renameSong`, `renameFiles`,
+  `renommagesPourTitre`). L'audio d'origine et `analyse.json` gardent leur nom.
 - Après « Finaliser » ou « Supprimer la pièce » : retour à la liste.
 - Boutons : jamais de texte qui sort du bouton ni de rangées collées, de 320 px à l'ordinateur, même
   avec le texte agrandi. Vérifier après tout changement d'interface (voir « Tests »).
