@@ -169,6 +169,12 @@ export class FauxGoogle {
     if (u.hostname === 'www.googleapis.com' && drive) {
       const f = this.fichiers.get(decodeURIComponent(drive[1]));
       if (!f) return this.erreur(404, 'File not found');
+      if (methode === 'DELETE') {
+        // Suppression définitive : le fichier disparaît (et, pour un dossier, tout son contenu).
+        const aSupprimer = [f.id, ...[...this.fichiers.values()].filter((x) => x.parents.includes(f.id)).map((x) => x.id)];
+        for (const id of aSupprimer) this.fichiers.delete(id);
+        return new Response(null, { status: 204 });
+      }
       if (methode === 'PATCH') {
         if (corps!.trashed === true) f.trashed = true;
         if (typeof corps!.name === 'string') f.name = corps!.name;

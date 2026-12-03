@@ -104,8 +104,10 @@ export function withExamples(inner: SongStorage): SongStorage {
       return inner.renameFiles(id, renommages);
     },
     async deleteSong(id) {
+      // Un morceau à soi : supprimé pour de bon.
+      if (!id.startsWith('exemple-')) return inner.deleteSong(id);
+      // Un exemple : sa copie (s'il a été modifié) est supprimée, et l'exemple n'est plus proposé.
       if (copies.has(id)) await inner.deleteSong(id);
-      if (!id.startsWith('exemple-')) return;
       copies.delete(id);
       caches.add(id);
       try { localStorage.setItem(CLE_MASQUES, JSON.stringify([...caches])); } catch { /* stockage indisponible */ }

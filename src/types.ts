@@ -89,11 +89,11 @@ export interface SongStorage {
   /** Enregistre un fichier produit (PDF, MusicXML, MIDI) dans le dossier de la chanson. */
   addFile(id: string, file: NouveauFichier): Promise<SongFile>;
   getFile(id: string, file: SongFile): Promise<Blob>;
-  /** Supprime des fichiers du morceau (corbeille du Drive en mode Google) et les retire de sa fiche. */
+  /** Supprime définitivement des fichiers du morceau (rien n'est gardé de côté) et les retire de sa fiche. */
   deleteFiles(id: string, fichiers: SongFile[]): Promise<SongRecord>;
   /** Renomme des fichiers du morceau et change leur numéro de version (version finale : sans « V3 - »). */
   renameFiles(id: string, renommages: Renommage[]): Promise<SongRecord>;
-  /** Change le titre du morceau : ligne de l'historique et, en mode Google, nom du dossier Drive. */
+  /** Change le titre du morceau : ligne de l'historique et, en mode Google, nom du dossier de stockage. */
   renameSong(id: string, titre: string): Promise<SongRecord>;
   deleteSong(id: string): Promise<void>;
   /** Facultatif : prépare un long travail (renouvelle la session Google pendant le clic de l'utilisateur). */

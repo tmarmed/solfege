@@ -19,6 +19,11 @@ Google Drive.
   dernière étape faite, sans renvoyer l'audio.
 - Boutons : une ligne par instrument, boutons doubles PDF · MusicXML · MIDI (gauche = voir/écouter en
   plein écran, droite = télécharger) ; même bouton double pour le morceau original.
+- **Le mot « Drive » (et « corbeille ») n'apparaît jamais dans l'interface** : ni écrans, ni
+  fenêtres, ni messages d'erreur. Dire « vos partitions », « votre compte Google », « dossier en ligne ».
+- **Toute suppression est définitive** : confirmation, puis suppression pour de bon (rien dans la
+  corbeille, impossible à récupérer). Les textes de confirmation viennent de `src/versions.ts`
+  (`texteSuppressionPiece`, `texteSuppressionVersion`, `texteFinaliser`).
 - Ne jamais demander ni utiliser le « code secret » du client Google : seul l'identifiant client
   (public, dans `netlify.toml`) sert.
 
@@ -28,18 +33,19 @@ Google Drive.
   écran** (`src/ui/Nouveau.tsx`), ouvert en fenêtre depuis l'Historique.
 - **Versions** : chaque analyse crée une version ; navette « Version N sur M » en haut. Par version :
   « Supprimer cette version » (ou « Supprimer la pièce » s'il n'en reste qu'une) et « Finaliser avec
-  cette version » (les autres partent à la corbeille, la gardée redevient la version 1). 10 versions
+  cette version » (les autres sont supprimées définitivement, la gardée redevient la version 1). 10 versions
   au plus. Historique : statut « À finaliser · N versions ».
-- Trois boutons sous « Morceau original » / « Dossier Drive » : Réenregistrer · Changer de fichier ·
+- Trois boutons sous « Morceau original » (et « Dossier en ligne », masqué pour le moment :
+  `AFFICHER_DOSSIER_DRIVE` dans `Fichiers.tsx`) : Réenregistrer · Changer de fichier ·
   Corriger si besoin (noms courts sur téléphone). « Corriger si besoin » ouvre une fenêtre de réglages
   avec Annuler / Appliquer ; « Appliquer » crée la version suivante.
 - Tout nouvel audio (fichier, micro, réenregistrement) part des réglages **automatiques**.
 - Informations écrites en texte séparé par des virgules (pas de pastilles).
 - Nouveau morceau (fichier choisi ou enregistrement arrêté) : la fenêtre « Nom du morceau »
-  (`FenetreNom`) propose le nom ; il devient le nom de l'Historique et du dossier Drive. Sur l'écran
+  (`FenetreNom`) propose le nom ; il devient le nom de l'Historique et du dossier de stockage. Sur l'écran
   « prêt », ligne « Nom : … [Renommer] ». Pas de fenêtre pour un réenregistrement d'un morceau existant.
   Renommer plus tard : bouton crayon à côté du titre dans « Modifier le morceau » (même fenêtre) ;
-  renomme le titre (Sheet), le dossier Drive et les noms des partitions (`renameSong`, `renameFiles`,
+  renomme le titre, le dossier de stockage et les noms des partitions (`renameSong`, `renameFiles`,
   `renommagesPourTitre`). L'audio d'origine et `analyse.json` gardent leur nom.
 - Après « Finaliser » ou « Supprimer la pièce » : retour à la liste.
 - Boutons : jamais de texte qui sort du bouton ni de rangées collées, de 320 px à l'ordinateur, même

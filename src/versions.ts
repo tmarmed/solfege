@@ -70,6 +70,22 @@ export function renommagesPourTitre(c: SongRecord, ancienBase: string, nouvelleB
   return resultat;
 }
 
+/** Texte de confirmation d'une suppression de morceau : identique dans l'Historique et sur la fiche. */
+export function texteSuppressionPiece(titre: string, nbVersions: number): string {
+  return `« ${titre} » sera supprimé définitivement${nbVersions > 1 ? `, avec ses ${nbVersions} versions` : ''}. On ne pourra pas le récupérer.`;
+}
+
+/** Texte de confirmation de la suppression d'une version. */
+export function texteSuppressionVersion(position: number, versionsRestantes: number): string {
+  return `La version ${position} sera supprimée définitivement : on ne pourra pas la récupérer. La navette passera à ${versionsRestantes} version${versionsRestantes > 1 ? 's' : ''}.`;
+}
+
+/** Texte de confirmation de « Finaliser » : les autres versions disparaissent pour de bon. */
+export function texteFinaliser(nbAutres: number): string {
+  if (nbAutres < 1) return 'Ses partitions deviennent les partitions définitives du morceau.';
+  return `Ses partitions deviennent les partitions définitives du morceau. ${nbAutres > 1 ? `Les ${nbAutres} autres versions seront supprimées` : 'L’autre version sera supprimée'} définitivement : on ne pourra pas ${nbAutres > 1 ? 'les' : 'la'} récupérer.`;
+}
+
 /** Préfixe des noms de fichiers d'une version (rien pour la version 1, pour garder les anciens noms). */
 export const prefixeVersion = (numero: number): string => (numero === 1 ? '' : `V${numero} - `);
 

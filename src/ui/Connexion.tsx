@@ -48,8 +48,8 @@ export function Connexion({ enCours, erreur, onConnexion, onDemo, expiree }: Pro
           </p>
         )}
         <p className="discret petit">
-          Vos partitions sont rangées dans votre Google Drive (dossier « Solfège ») et l’historique dans un Google
-          Sheet. Solfège n’accède qu’aux fichiers qu’il crée lui-même.
+          Vos partitions et votre historique sont rangés dans votre compte Google. Solfège n’accède qu’aux fichiers qu’il
+          crée lui-même.
         </p>
         {expiree && erreur && (
           <button type="button" className="lien" onClick={expiree.onAutreCompte}>

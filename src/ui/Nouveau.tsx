@@ -17,7 +17,7 @@ import type { RawAnalysis, SeparationMode } from '../core/pipeline';
 import type { Score } from '../core/score';
 import type { ReglagesVersion, SongRecord, SongStorage, VersionInfo } from '../types';
 import {
-  MAX_VERSIONS, champsDeVersion, derniereVersion, fichiersDeVersion, heureDeVersion, numeroDuFichier, prefixeVersion, prochainNumero, renommagesPourTitre, versionsDe,
+  MAX_VERSIONS, champsDeVersion, derniereVersion, fichiersDeVersion, heureDeVersion, numeroDuFichier, prefixeVersion, prochainNumero, renommagesPourTitre, texteFinaliser, texteSuppressionPiece, texteSuppressionVersion, versionsDe,
 } from '../versions';
 import { BoutonDouble } from './BoutonDouble';
 import { Confirmation } from './Confirmation';
@@ -91,14 +91,6 @@ function problemeMicro(etat: EtatMicro): { titre: string; texte: string } | null
   }
   if (etat === 'aucun') return { titre: 'Aucun micro trouvé', texte: 'Aucun micro n’a été trouvé. Branchez un micro ou vérifiez les réglages de l’appareil.' };
   return null;
-}
-
-/** « Les 2 autres versions sont… » / « L’autre version est… » (après ou avant « Finaliser »). */
-function autresVersions(n: number, drive: boolean, avant = false): string {
-  const sujet = n > 1 ? `Les ${n} autres versions` : 'L’autre version';
-  const pluriel = n > 1;
-  if (drive) return `${sujet} ${avant ? (pluriel ? 'partent' : 'part') : (pluriel ? 'sont' : 'est')} dans la corbeille du Drive (récupérable${pluriel ? 's' : ''} 30 jours).`;
-  return `${sujet} ${avant ? (pluriel ? 'sont' : 'est') : (pluriel ? 'ont été' : 'a été')} supprimée${pluriel ? 's' : ''}.`;
 }
 
 /** Audio d'une version, en fichier (nom d'origine, sans le préfixe « V2 - »). */
@@ -634,7 +626,7 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
     }
   }
 
-  /** Renomme le morceau : titre (Historique), dossier Drive et noms des partitions. */
+  /** Renomme le morceau : titre (Historique), dossier de stockage et noms des partitions. */
   async function renommerMorceau(nom: string) {
     if (!chanson) return;
     const nouveau = nettoyer(nom);
@@ -647,7 +639,7 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
       await storage.renameSong(chanson.id, nouveau);
       if (renommages.length) await storage.renameFiles(chanson.id, renommages);
       await afficher(chanson.id, numeroVu ?? undefined);
-      setInfo('Nom enregistré : c’est celui de l’Historique et du dossier Drive.');
+      setInfo('Nom enregistré.');
       onSongChanged();
     } catch (e) {
       setErreur(`Renommage impossible : ${message(e)}`);
@@ -810,7 +802,7 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
             <button type="button" className="bouton bouton-secondaire" onClick={() => setNomOuvert(true)}><IconeCrayon /> Renommer</button>
           </div>
         )}
-        {!chanson && nomChoisi && <p className="message message-succes" role="status">Nom enregistré : c’est celui de l’Historique et du dossier Drive.</p>}
+        {!chanson && nomChoisi && <p className="message message-succes" role="status">Nom enregistré.</p>}
         {!chanson && nomOuvert && (
           <FenetreNom
             propose={titre}
@@ -1002,7 +994,7 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
         {confirmation === 'version' && (
           <Confirmation
             titre={`Supprimer la version ${position} ?`}
-            texte={`${chanson.dossierUrl ? 'Ses fichiers partent dans la corbeille du Drive (récupérables 30 jours).' : 'Ses fichiers sont supprimés.'} La navette passera à ${versions.length - 1} version${versions.length - 1 > 1 ? 's' : ''}.`}
+            texte={texteSuppressionVersion(position, versions.length - 1)}
             bouton="Supprimer cette version"
             genre="danger"
             occupe={action}
@@ -1013,9 +1005,7 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
         {confirmation === 'finaliser' && (
           <Confirmation
             titre={`Finaliser avec la version ${position} ?`}
-            texte={versions.length > 1
-              ? `Ses partitions deviennent les partitions définitives du morceau. ${autresVersions(versions.length - 1, !!chanson.dossierUrl, true)}`
-              : 'Ses partitions deviennent les partitions définitives du morceau.'}
+            texte={texteFinaliser(versions.length - 1)}
             bouton="Finaliser avec cette version"
             genre="valider"
             occupe={action}
@@ -1026,7 +1016,7 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
         {confirmation === 'piece' && (
           <Confirmation
             titre="Supprimer cette pièce ?"
-            texte={`« ${chanson.titre} » sera retiré de l’historique${chanson.dossierUrl ? ' (ligne du Sheet) et son dossier ira dans la corbeille du Drive, où il reste récupérable 30 jours' : ''}.`}
+            texte={texteSuppressionPiece(chanson.titre, versions.length)}
             bouton="Supprimer la pièce"
             genre="danger"
             occupe={action}

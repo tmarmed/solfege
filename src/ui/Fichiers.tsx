@@ -143,10 +143,10 @@ export function formatDuree(secondes: number): string {
   return `${Math.floor(total / 60)} min ${String(total % 60).padStart(2, '0')} s`;
 }
 
-/** Bouton « Dossier Drive » : masqué pour le moment. Mettre à `true` pour le réafficher. */
+/** Bouton « Dossier » (lien vers le dossier en ligne) : masqué pour le moment. Mettre à `true` pour le réafficher. */
 export const AFFICHER_DOSSIER_DRIVE = false;
 
-/** Écoute du morceau original à gauche, dossier Drive à droite, sur la même ligne. */
+/** Écoute du morceau original à gauche, lien vers le dossier en ligne à droite, sur la même ligne. */
 export function LigneEcoute({ storage, songId, titre, audio, dossierUrl, onErreur }: { storage: SongStorage; songId: string; titre: string; audio?: SongFile; dossierUrl?: string; onErreur: (m: string | null) => void }) {
   if (!audio && !dossierUrl) return null;
   return (
@@ -154,7 +154,7 @@ export function LigneEcoute({ storage, songId, titre, audio, dossierUrl, onErreu
       {audio ? <BoutonMorceauOriginal storage={storage} songId={songId} titre={titre} audio={audio} onErreur={onErreur} /> : <span />}
       {dossierUrl && AFFICHER_DOSSIER_DRIVE && (
         <a className="bouton bouton-secondaire bouton-drive" href={dossierUrl} target="_blank" rel="noopener noreferrer">
-          <IconeDossier /> Dossier Drive
+          <IconeDossier /> Dossier en ligne
         </a>
       )}
     </div>

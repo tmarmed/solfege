@@ -34,7 +34,7 @@ export function FenetreNom({ propose, onValider, onGarder }: Props) {
     <div className="confirmation-fond">
       <form className="confirmation-boite" role="dialog" aria-modal="true" aria-label="Nom du morceau" onSubmit={(e) => { e.preventDefault(); valider(); }}>
         <h2>Nom du morceau</h2>
-        <p>Ce nom s’affiche dans l’Historique et devient le nom du dossier dans votre Google Drive. Vous pourrez le changer plus tard.</p>
+        <p>Ce nom s’affiche dans l’Historique. Vous pourrez le changer plus tard.</p>
         <input ref={champ} className="champ-nom" type="text" value={valeur} onChange={(e) => setValeur(e.target.value)} aria-label="Nom du morceau" maxLength={120} />
         {vide && <p className="message message-info">Le nom ne peut pas être vide.</p>}
         <div className="confirmation-boutons confirmation-boutons-nom">

@@ -276,7 +276,7 @@ export class GoogleStorage implements SongStorage {
 
   async addFile(id: string, file: NouveauFichier): Promise<SongFile> {
     const chanson = await this.trouver(id);
-    if (!chanson.dossierId) throw new Error('Cette chanson n’a pas de dossier Drive.');
+    if (!chanson.dossierId) throw new Error('Ce morceau n’a pas de dossier de stockage.');
     const type = file.blob.type || MIME_PAR_TYPE[file.kind];
     // Nouvelle analyse : on remplace le fichier du même nom au lieu de créer un doublon.
     const existant = chanson.fichiers.find((f) => f.name === file.name && f.fileId);
@@ -308,7 +308,7 @@ export class GoogleStorage implements SongStorage {
   }
 
   async getFile(_id: string, file: SongFile): Promise<Blob> {
-    if (!file.fileId) throw new Error(`Le fichier « ${file.name} » n’a pas d’identifiant Drive.`);
+    if (!file.fileId) throw new Error(`Le fichier « ${file.name} » n’a pas d’identifiant de stockage.`);
     const reponse = await this.appel(`${DRIVE}/files/${encodeURIComponent(file.fileId)}?alt=media`);
     if (!reponse.ok) throw await this.erreur(reponse);
     return reponse.blob();
@@ -317,17 +317,7 @@ export class GoogleStorage implements SongStorage {
   async deleteFiles(id: string, fichiers: SongFile[]): Promise<SongRecord> {
     const chanson = await this.trouver(id);
     for (const f of fichiers) {
-      if (!f.fileId) continue;
-      try {
-        await this.json(`${DRIVE}/files/${encodeURIComponent(f.fileId)}?fields=id`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ trashed: true }),
-        });
-      } catch (e) {
-        // Fichier déjà supprimé à la main : rien à faire.
-        if (!(e instanceof ErreurGoogle && e.status === 404)) throw e;
-      }
+      if (f.fileId) await this.supprimerDefinitivement(f.fileId);
     }
     const noms = new Set(fichiers.map((f) => f.name));
     const recente = this.chansons.get(id) ?? chanson;
@@ -394,19 +384,18 @@ export class GoogleStorage implements SongStorage {
       this.chansons.delete(id);
       this.aEcrire.delete(id);
       this.derniereEcriture.delete(id);
-      if (dossierId) {
-        try {
-          await this.json(`${DRIVE}/files/${encodeURIComponent(dossierId)}?fields=id`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ trashed: true }),
-          });
-        } catch (e) {
-          // Dossier déjà supprimé à la main : rien à faire.
-          if (!(e instanceof ErreurGoogle && e.status === 404)) throw e;
-        }
-      }
+      if (dossierId) await this.supprimerDefinitivement(dossierId);
     });
+  }
+
+  /**
+   * Suppression définitive (rien n'est gardé de côté, impossible à récupérer). Pour un dossier, son contenu
+   * disparaît avec lui. Un fichier déjà supprimé à la main n'est pas une erreur.
+   */
+  private async supprimerDefinitivement(fileId: string): Promise<void> {
+    const reponse = await this.appel(`${DRIVE}/files/${encodeURIComponent(fileId)}`, { method: 'DELETE' });
+    if (reponse.ok || reponse.status === 404) return;
+    throw await this.erreur(reponse);
   }
 
   /** Écrit tout de suite les progressions en attente (utile avant de quitter la page, et pour les tests). */
@@ -579,7 +568,7 @@ export class GoogleStorage implements SongStorage {
     });
   }
 
-  /** Vérifie qu'un identifiant mémorisé désigne toujours un fichier présent (et pas dans la corbeille). */
+  /** Vérifie qu'un identifiant mémorisé désigne toujours un fichier présent (et pas supprimé). */
   private async verifier(id: string | null): Promise<FichierDrive | null> {
     if (!id) return null;
     try {
@@ -642,7 +631,7 @@ export class GoogleStorage implements SongStorage {
     });
     if (!session.ok) throw await this.erreur(session);
     const adresse = session.headers.get('Location');
-    if (!adresse) throw new ErreurGoogle(session.status, 'Google Drive n’a pas renvoyé d’adresse d’envoi.');
+    if (!adresse) throw new ErreurGoogle(session.status, 'Google n’a pas renvoyé d’adresse d’envoi.');
     const reponse = await this.appel(adresse, { method: 'PUT', headers: { 'Content-Type': type }, body: blob });
     if (!reponse.ok) throw await this.erreur(reponse);
     return (await reponse.json()) as FichierDrive;
@@ -666,7 +655,7 @@ export class GoogleStorage implements SongStorage {
       // Réponse sans JSON.
     }
     if (reponse.status === 403 && /has not been used|is disabled|not been enabled/i.test(detail)) {
-      return new ErreurGoogle(403, 'Les API Google Drive et Google Sheets doivent être activées dans le projet Google Cloud (voir docs/connexion-google.md).');
+      return new ErreurGoogle(403, 'Les services Google nécessaires ne sont pas activés dans le projet Google Cloud (voir docs/connexion-google.md).');
     }
     return new ErreurGoogle(reponse.status, `Erreur Google (${reponse.status})${detail ? ` : ${detail}` : ''}`);
   }

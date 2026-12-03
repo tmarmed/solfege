@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { STATUS_LABEL } from '../types';
 import type { SongRecord, SongStorage } from '../types';
-import { derniereVersion, fichiersDeVersion, versionAffichee, versionsDe } from '../versions';
+import { derniereVersion, fichiersDeVersion, texteSuppressionPiece, versionAffichee, versionsDe } from '../versions';
 import { Confirmation } from './Confirmation';
 import { FenetreModification } from './FenetreModification';
 import type { ActionFiche } from './FenetreModification';
@@ -252,7 +252,7 @@ function Carte({ chanson, storage, onSupprimer, onOuvrir }: PropsCarte) {
       {confirmation && (
         <Confirmation
           titre="Supprimer cette pièce ?"
-          texte={`« ${chanson.titre} » sera retiré de l’historique${chanson.dossierUrl ? ' (ligne du Sheet) et son dossier ira dans la corbeille du Drive, où il reste récupérable 30 jours' : ''}.${versions.length > 1 ? ` Ses ${versions.length} versions sont supprimées.` : ''}`}
+          texte={texteSuppressionPiece(chanson.titre, versions.length)}
           bouton="Supprimer la pièce"
           genre="danger"
           occupe={suppression}
