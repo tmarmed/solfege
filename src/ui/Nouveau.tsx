@@ -17,7 +17,7 @@ import type { RawAnalysis, SeparationMode } from '../core/pipeline';
 import type { Score } from '../core/score';
 import type { ReglagesVersion, SongRecord, SongStorage, VersionInfo } from '../types';
 import {
-  MAX_VERSIONS, champsDeVersion, derniereVersion, fichiersDeVersion, heureDeVersion, numeroDuFichier, prefixeVersion, prochainNumero, versionsDe,
+  MAX_VERSIONS, champsDeVersion, derniereVersion, fichiersDeVersion, heureDeVersion, numeroDuFichier, prefixeVersion, prochainNumero, renommagesPourTitre, versionsDe,
 } from '../versions';
 import { BoutonDouble } from './BoutonDouble';
 import { Confirmation } from './Confirmation';
@@ -168,6 +168,8 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
   const [brut, setBrut] = useState<RawAnalysis | null>(null);
   const [chargementVersion, setChargementVersion] = useState(false);
   const [corriger, setCorriger] = useState(false);
+  /** Fenêtre « Nom du morceau » ouverte depuis la fiche (renommer un morceau existant). */
+  const [renommer, setRenommer] = useState(false);
   const [partie, setPartie] = useState<string>('tout');
   const [enregistrement, setEnregistrement] = useState<'non' | 'encours' | 'fait' | 'erreur'>('non');
   const [confirmation, setConfirmation] = useState<null | 'version' | 'piece' | 'finaliser'>(null);
@@ -632,6 +634,27 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
     }
   }
 
+  /** Renomme le morceau : titre (Historique), dossier Drive et noms des partitions. */
+  async function renommerMorceau(nom: string) {
+    if (!chanson) return;
+    const nouveau = nettoyer(nom);
+    setRenommer(false);
+    if (nouveau === chanson.titre) return;
+    setAction(true);
+    setErreur(null);
+    try {
+      const renommages = renommagesPourTitre(chanson, nettoyer(chanson.titre), nouveau);
+      await storage.renameSong(chanson.id, nouveau);
+      if (renommages.length) await storage.renameFiles(chanson.id, renommages);
+      await afficher(chanson.id, numeroVu ?? undefined);
+      setInfo('Nom enregistré : c’est celui de l’Historique et du dossier Drive.');
+      onSongChanged();
+    } catch (e) {
+      setErreur(`Renommage impossible : ${message(e)}`);
+    }
+    setAction(false);
+  }
+
   async function supprimerPiece() {
     if (!chanson) return;
     setAction(true);
@@ -846,6 +869,9 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
         <div className="carte">
           <div className="resultat-entete">
             <h2 className="titre-section">{chanson.titre}</h2>
+            <button type="button" className="bouton bouton-secondaire bouton-renommer" onClick={() => setRenommer(true)} disabled={bloque} aria-label="Renommer le morceau">
+              <IconeCrayon /><Libelle long="Renommer" court="" />
+            </button>
             {!enFenetre && <button className="bouton bouton-secondaire" onClick={recommencer} disabled={bloque}>Nouveau morceau</button>}
           </div>
           {info && <p className="message message-succes" role="status">{info}</p>}
@@ -959,6 +985,9 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
             <IconeDrapeau /> Finaliser avec cette version
           </button>
         </div>
+        {renommer && (
+          <FenetreNom propose={chanson.titre} onValider={(nom) => void renommerMorceau(nom)} onGarder={() => setRenommer(false)} />
+        )}
         {corriger && (
           <FenetreReglages
             reglages={reglages}

@@ -55,6 +55,21 @@ export function appliquerRenommages(fichiers: SongFile[], renommages: Renommage[
   });
 }
 
+/**
+ * Nouveaux noms des partitions d'un morceau renommé : « {V2 - }{ancien titre} - Piano.pdf » devient
+ * « {V2 - }{nouveau titre} - Piano.pdf ». Les autres fichiers (audio d'origine, analyse) gardent leur nom.
+ */
+export function renommagesPourTitre(c: SongRecord, ancienBase: string, nouvelleBase: string): Renommage[] {
+  const resultat: Renommage[] = [];
+  for (const f of c.fichiers) {
+    if (f.kind !== 'pdf' && f.kind !== 'musicxml' && f.kind !== 'midi') continue;
+    const debut = `${prefixeVersion(numeroDuFichier(f))}${ancienBase}`;
+    if (!f.name.startsWith(debut)) continue;
+    resultat.push({ fichier: f, name: `${prefixeVersion(numeroDuFichier(f))}${nouvelleBase}${f.name.slice(debut.length)}`, version: numeroDuFichier(f) });
+  }
+  return resultat;
+}
+
 /** Préfixe des noms de fichiers d'une version (rien pour la version 1, pour garder les anciens noms). */
 export const prefixeVersion = (numero: number): string => (numero === 1 ? '' : `V${numero} - `);
 

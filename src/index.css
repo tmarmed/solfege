@@ -798,3 +798,8 @@ label.bouton { cursor: pointer; }
 .nom-ligne { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: var(--fond); }
 .nom-ligne strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .confirmation-boutons-nom { flex-direction: column-reverse; } .confirmation-boutons-nom .bouton { width: 100%; } }
+
+.bouton-renommer { flex: none; min-height: 36px; padding: 6px 12px; }
+.fiche .resultat-entete { flex-wrap: nowrap; align-items: flex-start; }
+.fiche .resultat-entete .titre-section { min-width: 0; overflow-wrap: anywhere; flex: 1; }
+@media (max-width: 640px) { .bouton-renommer .libelle-long { display: none; } .bouton-renommer { padding: 6px 10px; } }

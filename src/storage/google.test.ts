@@ -143,6 +143,13 @@ egal(google.fichiers.get(v3.fileId!)!.name, 'Piano.mid', 'fichier renommé dans 
 const fr = renomme.fichiers.find((f) => f.fileId === v3.fileId)!;
 egal([fr.name, fr.version], ['Piano.mid', undefined], 'fiche à jour après renommage');
 verifier(String(google.lignes()[1][13]).includes('"Piano.mid"') && !String(google.lignes()[1][13]).includes('V3 - '), 'colonne « fichiers » après renommage');
+// Renommer le morceau : titre dans le tableur + nom du dossier Drive
+const avantRenom = google.fichiers.get(b.dossierId!)!.name;
+const renomme2 = await stockage.renameSong(b.id, 'Nouveau nom');
+egal(renomme2.titre, 'Nouveau nom', 'titre mis à jour');
+egal(google.fichiers.get(b.dossierId!)!.name.startsWith('Nouveau nom – '), true, 'dossier Drive renommé');
+egal(google.fichiers.get(b.dossierId!)!.name.split(' – ')[1], avantRenom.split(' – ')[1], 'date du dossier conservée');
+egal(google.lignes()[1][1], 'Nouveau nom', 'ligne du tableur à jour');
 console.log('ok 6 bis — versions');
 
 // --- 7. Tableur mis à la corbeille : recréé à la prochaine session

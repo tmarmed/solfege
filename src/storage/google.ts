@@ -338,6 +338,18 @@ export class GoogleStorage implements SongStorage {
     return suite;
   }
 
+  async renameSong(id: string, titre: string): Promise<SongRecord> {
+    const chanson = await this.trouver(id);
+    if (chanson.dossierId) {
+      await this.json(`${DRIVE}/files/${encodeURIComponent(chanson.dossierId)}?fields=id`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+        body: JSON.stringify({ name: `${titre} – ${dateLisible(chanson.date)}` }),
+      });
+    }
+    return this.updateSong(id, { titre });
+  }
+
   async renameFiles(id: string, renommages: Renommage[]): Promise<SongRecord> {
     const chanson = await this.trouver(id);
     const faits: Renommage[] = [];

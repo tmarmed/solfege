@@ -134,6 +134,10 @@ export class DemoStorage implements SongStorage {
     );
   }
 
+  renameSong(id: string, titre: string): Promise<SongRecord> {
+    return this.updateSong(id, { titre });
+  }
+
   renameFiles(id: string, renommages: Renommage[]): Promise<SongRecord> {
     return this.modifier(
       id,

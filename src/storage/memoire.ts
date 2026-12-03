@@ -50,6 +50,9 @@ export class MemoryStorage implements SongStorage {
     this.songs.set(id, next);
     return { ...next };
   }
+  renameSong(id: string, titre: string): Promise<SongRecord> {
+    return this.updateSong(id, { titre });
+  }
   async renameFiles(id: string, renommages: Renommage[]): Promise<SongRecord> {
     const song = this.songs.get(id);
     if (!song) throw new Error('Morceau introuvable.');

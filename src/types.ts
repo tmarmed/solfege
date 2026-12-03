@@ -93,6 +93,8 @@ export interface SongStorage {
   deleteFiles(id: string, fichiers: SongFile[]): Promise<SongRecord>;
   /** Renomme des fichiers du morceau et change leur numéro de version (version finale : sans « V3 - »). */
   renameFiles(id: string, renommages: Renommage[]): Promise<SongRecord>;
+  /** Change le titre du morceau : ligne de l'historique et, en mode Google, nom du dossier Drive. */
+  renameSong(id: string, titre: string): Promise<SongRecord>;
   deleteSong(id: string): Promise<void>;
   /** Facultatif : prépare un long travail (renouvelle la session Google pendant le clic de l'utilisateur). */
   prepare?(): Promise<void>;
