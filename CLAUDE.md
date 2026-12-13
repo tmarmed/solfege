@@ -77,7 +77,15 @@ Google Drive.
   `.spz` (format ouvert, lu par Spark, `@sparkjsdev/spark`). Code : `src/balade/`.
 - Visite (`Visite.tsx`) : on regarde autour en tournant le téléphone ; **chaque pas réel fait avancer**
   (détection des pas, `deplacement.ts`) ; joystick, clavier, glisser du doigt ; lunettes VR/AR via
-  WebXR. Déplacement limité à environ 1 m autour du point de prise de vue (une seule photo).
+  WebXR.
+- Qualité (13 déc. 2026, `scene.ts`) : distances = inverse de la disparité (le ciel est à l'infini,
+  borné à 300 m) ; échelle mesurée sur le sol en bas de la photo (téléphone à 1,6 m) quand il y en a
+  un ; taches posées à plat sur leur surface (le sol ne se déchire pas en avançant) ; bords nets
+  seulement sur de vrais sauts ; fond inventé derrière les objets lissé ; bords de la photo prolongés
+  dans le sens de la surface ; photo travaillée à 1024 px (896 sur iPhone).
+- Limites de marche (`limitesPour`) : selon la distance des obstacles devant (le sol n'en est pas un) :
+  jusqu'à 3,5 m en avant (~10 pas de 35 cm) dans un lieu dégagé, ~0,6 m pour un gros plan.
+- Banc d'essai rapide : `tests/balade/scene.test.ts` écrit les vues aux limites dans `tests/out/balade/`.
 - Vidéo (lieu complet) : demandée, **pas encore faite** ; il faudra un serveur avec carte graphique.
 - Dans l'artefact Claude, les capteurs de mouvement sont interdits : seul le site installé les utilise.
 - Exemples du mode démo : les photos de test (dont la tour Eiffel, crédits dans `tests/balade/CREDITS.md`), déjà en 3D, dans l'Historique

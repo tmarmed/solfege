@@ -1,1 +1,1 @@
-{"largeur":512,"hauteur":384,"focalePx":384,"procheM":1.3878579139709473,"medianeM":14,"nombre":{"photo":196608,"fond":62690,"marge":43460},"moteur":"wasm","photo":{"largeur":512,"hauteur":384}}
+{"largeur":512,"hauteur":384,"focalePx":384,"procheM":1.4085301160812378,"medianeM":300,"obstacleM":1.490282654762268,"echelle":"defaut","nombre":{"photo":196608,"fond":53332,"marge":56100},"moteur":"wasm","photo":{"largeur":512,"hauteur":384}}

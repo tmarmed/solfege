@@ -1,6 +1,7 @@
 // Balade : photo → lieu en 3D, vérifié sans navigateur (Node + onnxruntime-node).
 // 1. le modèle de profondeur tourne ; 2. le lieu redonne la photo vu de l'endroit de la prise de vue ;
-// 3. en se décalant, il reste peu de trous (le fond prolongé derrière les objets les comble).
+// 3. jusqu'aux limites de la marche, il reste peu de trous (fond prolongé derrière les objets, bords
+//    prolongés, taches posées à plat sur le sol) ; 4. un lieu dégagé laisse avancer d'au moins 3 m.
 // Images de contrôle dans tests/out/balade/ (vue d'origine, pas à droite, pas en avant).
 // Usage : npx tsx tests/balade/scene.test.ts
 
@@ -8,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import jpeg from 'jpeg-js';
 import * as ort from 'onnxruntime-node';
+import { limitesPour } from '../../src/balade/deplacement';
 import { construireScene, tailleDeTravail } from '../../src/balade/scene';
 import type { ImageRgba, SceneSplats } from '../../src/balade/scene';
 
@@ -32,21 +34,36 @@ function redim(src: ImageRgba, largeur: number, hauteur: number): ImageRgba {
   return { data: out, width: largeur, height: hauteur };
 }
 
-/** Rendu simplifié (disques, le plus proche l'emporte) depuis une position de l'appareil. */
+/** Rendu simplifié (ellipses orientées comme les taches, la plus proche l'emporte) depuis une position de l'appareil. */
 function rendu(s: SceneSplats, pos: [number, number, number]): { image: Uint8Array; trous: number } {
   const { largeur: L, hauteur: H, focalePx: f } = s.infos;
   const zbuf = new Float32Array(L * H).fill(Infinity);
   const img = new Uint8Array(L * H * 4);
+  const proj = (x: number, y: number, zz: number): [number, number, number] => { const X = x - pos[0], Y = y - pos[1], Z = -(zz - pos[2]); return [(X / Z) * f + L / 2, (-Y / Z) * f + H / 2, Z]; };
   for (let i = 0; i < s.nombre; i++) {
     if (s.opacites[i] < 0.35) continue;
-    const x = s.centres[3 * i] - pos[0], y = s.centres[3 * i + 1] - pos[1], z = -(s.centres[3 * i + 2] - pos[2]);
+    const cx = s.centres[3 * i], cy = s.centres[3 * i + 1], cz = s.centres[3 * i + 2];
+    const [u, v, z] = proj(cx, cy, cz);
     if (z <= 0.05) continue;
-    const u = (x / z) * f + L / 2, v = (-y / z) * f + H / 2;
-    const r = Math.max(0.5, (1.6 * s.echelles[3 * i] * f) / z);
-    for (let vv = Math.floor(v - r); vv <= Math.ceil(v + r); vv++) {
+    const qx = s.rotations[4 * i], qy = s.rotations[4 * i + 1], qz = s.rotations[4 * i + 2], qw = s.rotations[4 * i + 3];
+    const e1 = [1 - 2 * (qy * qy + qz * qz), 2 * (qx * qy + qz * qw), 2 * (qx * qz - qy * qw)];
+    const e2 = [2 * (qx * qy - qz * qw), 1 - 2 * (qx * qx + qz * qz), 2 * (qy * qz + qx * qw)];
+    const s1 = 1.6 * s.echelles[3 * i], s2 = 1.6 * s.echelles[3 * i + 1];
+    const a = proj(cx + e1[0] * s1, cy + e1[1] * s1, cz + e1[2] * s1), b = proj(cx + e2[0] * s2, cy + e2[1] * s2, cz + e2[2] * s2);
+    if (a[2] <= 0.05 || b[2] <= 0.05) continue;
+    let ax = a[0] - u, ay = a[1] - v, bx = b[0] - u, by = b[1] - v;
+    let det = ax * by - ay * bx;
+    // au moins un demi-pixel d'épaisseur (comme le filtre d'un vrai rendu)
+    if (Math.abs(det) < 0.25) { const la = Math.hypot(ax, ay) || 1; bx = -0.5 * ay / la; by = 0.5 * ax / la; if (la < 0.5) { ax = 0.5; ay = 0; bx = 0; by = 0.5; } det = ax * by - ay * bx; }
+    const ru = Math.abs(ax) + Math.abs(bx), rv = Math.abs(ay) + Math.abs(by);
+    if (ru > 200 || rv > 200) continue;
+    for (let vv = Math.floor(v - rv); vv <= Math.ceil(v + rv); vv++) {
       if (vv < 0 || vv >= H) continue;
-      for (let uu = Math.floor(u - r); uu <= Math.ceil(u + r); uu++) {
-        if (uu < 0 || uu >= L || (uu + 0.5 - u) ** 2 + (vv + 0.5 - v) ** 2 > r * r) continue;
+      for (let uu = Math.floor(u - ru); uu <= Math.ceil(u + ru); uu++) {
+        if (uu < 0 || uu >= L) continue;
+        const px = uu + 0.5 - u, py = vv + 0.5 - v;
+        const c1 = (px * by - py * bx) / det, c2 = (ax * py - ay * px) / det;
+        if (c1 * c1 + c2 * c2 > 1) continue;
         const j = vv * L + uu;
         if (z >= zbuf[j]) continue;
         zbuf[j] = z;
@@ -67,12 +84,13 @@ function psnr(a: Uint8Array | Uint8ClampedArray, b: Uint8Array | Uint8ClampedArr
 
 const session = await ort.InferenceSession.create(fs.readFileSync(path.join(racine, 'public/models/profondeur.onnx')));
 let echecs = 0;
+const degages: number[] = [];
 const verifier = (ok: boolean, texte: string) => { console.log(`${ok ? 'ok ' : 'ÉCHEC'} — ${texte}`); if (!ok) echecs++; };
 
-for (const nom of ['home', 'building', 'coffee', 'astronaut']) {
+for (const nom of ['eiffel', 'home', 'building', 'coffee', 'astronaut']) {
   const brut = jpeg.decode(fs.readFileSync(path.join(ici, `${nom}.jpg`)), { useTArray: true });
   const photo0: ImageRgba = { data: brut.data, width: brut.width, height: brut.height };
-  const t = tailleDeTravail(photo0.width, photo0.height, 768);
+  const t = tailleDeTravail(photo0.width, photo0.height, 1024);
   const photo = redim(photo0, t.largeur, t.hauteur);
   const carre = redim(photo0, 518, 518);
   const n = 518 * 518;
@@ -87,7 +105,11 @@ for (const nom of ['home', 'building', 'coffee', 'astronaut']) {
   const t2 = Date.now();
   console.log(`${nom} : ${photo.width}×${photo.height}, ${scene.nombre} taches (photo ${scene.infos.nombre.photo}, fond ${scene.infos.nombre.fond}, marge ${scene.infos.nombre.marge}), proche ${scene.infos.procheM.toFixed(2)} m, médiane ${scene.infos.medianeM.toFixed(2)} m — IA ${t1 - debut} ms, construction ${t2 - t1} ms`);
 
-  const vues: [string, [number, number, number]][] = [['origine', [0, 0, 0]], ['droite', [0.3, 0, 0]], ['avant', [0, 0, -0.5]], ['gauche-avant', [-0.25, 0.05, -0.35]]];
+  // Vues aux limites de la marche (ce que la personne peut réellement voir de pire).
+  const lim = limitesPour(scene.infos.procheM, scene.infos.obstacleM);
+  if (nom === 'eiffel' || nom === 'building') degages.push(lim.avant);
+  console.log(`   limites : ${lim.avant.toFixed(1)} m en avant, ${lim.cote.toFixed(1)} m sur les côtés, ${lim.arriere.toFixed(1)} m en arrière (échelle : ${scene.infos.echelle})`);
+  const vues: [string, [number, number, number]][] = [['origine', [0, 0, 0]], ['droite', [lim.cote, 0, 0]], ['avant', [0, 0, -lim.avant]], ['arriere', [0, 0, lim.arriere]], ['gauche-avant', [-lim.cote, 0.05, -lim.avant]]];
   for (const [vue, pos] of vues) {
     const r = rendu(scene, pos);
     fs.writeFileSync(path.join(sortie, `${nom}-${vue}.jpg`), jpeg.encode({ data: r.image, width: photo.width, height: photo.height }, 88).data);
@@ -95,9 +117,11 @@ for (const nom of ['home', 'building', 'coffee', 'astronaut']) {
       const p = psnr(r.image, photo.data);
       verifier(p > 24, `${nom} vu de l’origine redonne la photo (PSNR ${p.toFixed(1)} dB)`);
     } else {
-      verifier(r.trous < 0.03, `${nom} vu « ${vue} » : ${(100 * r.trous).toFixed(2)} % de trous`);
+      verifier(r.trous < 0.05, `${nom} vu « ${vue} » : ${(100 * r.trous).toFixed(2)} % de trous`);
     }
   }
 }
+// Un lieu dégagé, mesuré sur son sol, laisse marcher loin.
+verifier(degages.every((d) => d >= 3), `lieux degages (tour Eiffel, immeuble) : on avance de ${degages.map((d) => d.toFixed(1)).join(' et ')} m`);
 if (echecs) { console.error(`${echecs} échec(s)`); process.exit(1); }
 console.log('Balade : tout est bon');

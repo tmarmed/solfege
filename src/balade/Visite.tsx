@@ -113,7 +113,7 @@ export function Visite({ ouverture, onFermer }: { ouverture: OuvertureVisite; on
       el.appendChild(renderer.domElement);
       renderer.domElement.className = 'visite-toile';
       const scene = new THREE.Scene();
-      const camera = new THREE.PerspectiveCamera(60, 1, 0.02, 200);
+      const camera = new THREE.PerspectiveCamera(60, 1, 0.02, 3000);
       // Le « support » de la caméra se déplace (pas, joystick) ; en visite immersive, la tête bouge en plus.
       const support = new THREE.Group();
       support.add(camera);
@@ -135,7 +135,7 @@ export function Visite({ ouverture, onFermer }: { ouverture: OuvertureVisite; on
       if (fini) { lieu.dispose(); renderer.dispose(); renderer.domElement.remove(); return; }
       scene.add(lieu);
       // Visite immersive sur téléphone (réalité augmentée) : un fond opaque cache la vraie pièce.
-      const fond = new THREE.Mesh(new THREE.SphereGeometry(80, 24, 16), new THREE.MeshBasicMaterial({ color: 0x10141b, side: THREE.BackSide }));
+      const fond = new THREE.Mesh(new THREE.SphereGeometry(1500, 24, 16), new THREE.MeshBasicMaterial({ color: 0x10141b, side: THREE.BackSide }));
       fond.visible = false;
       scene.add(fond);
 
@@ -156,7 +156,7 @@ export function Visite({ ouverture, onFermer }: { ouverture: OuvertureVisite; on
       const ro = new ResizeObserver(dimensionner);
       ro.observe(el);
 
-      const dep = new Deplacement(limitesPour(infos?.procheM ?? 1.2));
+      const dep = new Deplacement(limitesPour(infos?.procheM ?? 1.2, infos?.obstacleM));
       const pas = new DetecteurPas();
 
       // Gyroscope et accéléromètre (« Marcher avec le téléphone »)

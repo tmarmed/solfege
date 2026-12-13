@@ -8,9 +8,9 @@ import { tailleDeTravail } from './scene';
 import { COTE_MODELE } from './messages';
 import type { DemandeScene, ReponseScene } from './messages';
 
-/** Plus grand côté de la photo transformée en 3D : moins de taches sur iPhone (mémoire plus limitée). */
+/** Plus grand côté de la photo transformée en 3D : un peu moins sur iPhone (mémoire plus limitée). */
 export function coteDeTravail(): number {
-  return appareil().ios ? 600 : 768;
+  return appareil().ios ? 896 : 1024;
 }
 
 export class ErreurScene extends Error {
@@ -88,9 +88,9 @@ export function calculerScene(image: ImageBitmap, onProgress: (fraction: number,
 export function versPackedSplats(scene: SceneSplats): PackedSplats {
   const n = scene.nombre;
   const packedArray = new Uint32Array(n * 4);
-  const { centres: c, echelles: e, couleurs: col, opacites: a } = scene;
+  const { centres: c, echelles: e, rotations: q, couleurs: col, opacites: a } = scene;
   for (let i = 0; i < n; i++) {
-    setPackedSplat(packedArray, i, c[3 * i], c[3 * i + 1], c[3 * i + 2], e[3 * i], e[3 * i + 1], e[3 * i + 2], 0, 0, 0, 1, a[i], col[3 * i] / 255, col[3 * i + 1] / 255, col[3 * i + 2] / 255);
+    setPackedSplat(packedArray, i, c[3 * i], c[3 * i + 1], c[3 * i + 2], e[3 * i], e[3 * i + 1], e[3 * i + 2], q[4 * i], q[4 * i + 1], q[4 * i + 2], q[4 * i + 3], a[i], col[3 * i] / 255, col[3 * i + 1] / 255, col[3 * i + 2] / 255);
   }
   return new PackedSplats({ packedArray, numSplats: n });
 }

@@ -58,7 +58,7 @@ self.onmessage = async (ev: MessageEvent<DemandeScene>) => {
     etape = 'construction du lieu en 3D';
     report(0.8, 'Construction du lieu en 3D');
     const scene = construireScene(req.photo, { data: profondeur, width: req.carre.width, height: req.carre.height });
-    post({ type: 'done', scene, moteur, profondeur }, [scene.centres.buffer, scene.echelles.buffer, scene.couleurs.buffer, scene.opacites.buffer, profondeur.buffer]);
+    post({ type: 'done', scene, moteur, profondeur }, [scene.centres.buffer, scene.echelles.buffer, scene.rotations.buffer, scene.couleurs.buffer, scene.opacites.buffer, profondeur.buffer]);
   } catch (e) {
     post({ type: 'error', message: e instanceof Error ? e.message : String(e), etape });
   }

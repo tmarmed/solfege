@@ -51,9 +51,16 @@ export interface Limites {
   cote: number;
 }
 
-/** Limites du lieu : une photo ne montre bien que ce qui est proche de l'endroit de la prise de vue. */
-export function limitesPour(procheM: number): Limites {
-  return { avant: 0.75 * procheM, arriere: 0.45 * procheM, cote: 0.4 * procheM };
+const borne = (x: number, min: number, max: number) => Math.min(max, Math.max(min, x));
+
+/**
+ * Limites du lieu : une photo ne montre bien que ce qui est proche de l'endroit de la prise de vue.
+ * `obstacleM` : distance des obstacles droit devant (le sol, lui, n'empêche pas d'avancer) ; plus ils
+ * sont loin, plus on peut marcher. Sans elle (lieux faits avant), on se règle sur les objets les plus proches.
+ */
+export function limitesPour(procheM: number, obstacleM?: number): Limites {
+  if (!obstacleM) return { avant: 0.75 * procheM, arriere: 0.45 * procheM, cote: 0.4 * procheM };
+  return { avant: borne(0.5 * obstacleM, 0.5, 3.5), arriere: borne(0.08 * obstacleM, 0.25, 0.6), cote: borne(0.12 * obstacleM, 0.3, 1) };
 }
 
 /**
@@ -75,7 +82,7 @@ export class Deplacement {
   longueurPas: number;
   vitesseJoystick: number;
 
-  constructor(limites: Limites, longueurPas = 0.22, vitesseJoystick = 0.55) {
+  constructor(limites: Limites, longueurPas = 0.35, vitesseJoystick = 0.7) {
     this.limites = limites;
     this.longueurPas = longueurPas;
     this.vitesseJoystick = vitesseJoystick;

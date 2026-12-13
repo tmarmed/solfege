@@ -4,6 +4,7 @@
 // Les photos elles-mêmes ne sont pas recopiées dans git : scripts/copy-assets.mjs les prend dans tests/balade/.
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const { chromium } = require('playwright');
 
 const racine = path.resolve(__dirname, '../..');
@@ -18,6 +19,8 @@ const EXEMPLES = [
 
 (async () => {
   fs.mkdirSync(sortie, { recursive: true });
+  // Les anciens lieux sont remplacés (leur nom change avec leur contenu).
+  for (const f of fs.readdirSync(sortie)) if (f.endsWith('.spz')) fs.rmSync(path.join(sortie, f));
   const navigateur = await chromium.launch();
   const page = await navigateur.newPage();
   page.on('console', (m) => { if (m.type() === 'error') console.log('console :', m.text()); });
@@ -40,7 +43,11 @@ const EXEMPLES = [
       return { spz: await b64(spz), apercu: await b64(petite), infos, nomScene: l.nomScene(titre), NOM_APERCU: l.NOM_APERCU, NOM_INFOS: l.NOM_INFOS };
     }, { photo, titre: e.titre });
     const id = `exemple-${e.nom}`;
-    fs.writeFileSync(path.join(sortie, `${e.nom}.spz`), Buffer.from(r.spz, 'base64'));
+    // Empreinte du contenu dans le nom : le navigateur garde les lieux téléchargés ; un lieu refait doit
+    // donc changer de nom, sinon on reverrait l'ancien.
+    const spz = Buffer.from(r.spz, 'base64');
+    const fichierScene = `${e.nom}.${crypto.createHash('sha1').update(spz).digest('hex').slice(0, 8)}.spz`;
+    fs.writeFileSync(path.join(sortie, fichierScene), spz);
     fs.writeFileSync(path.join(sortie, `${e.nom}.apercu.jpg`), Buffer.from(r.apercu, 'base64'));
     fs.writeFileSync(path.join(sortie, `${e.nom}.infos.json`), JSON.stringify(r.infos));
     index.push({
@@ -51,7 +58,7 @@ const EXEMPLES = [
       instruments: [],
       fichiers: [
         { name: `${e.nom}.jpg`, kind: 'image', fileId: `${id}|image|${e.nom}.jpg` },
-        { name: r.nomScene, kind: 'scene', fileId: `${id}|scene|${e.nom}.spz` },
+        { name: r.nomScene, kind: 'scene', fileId: `${id}|scene|${fichierScene}` },
         { name: r.NOM_APERCU, kind: 'image', fileId: `${id}|image|${e.nom}.apercu.jpg` },
         { name: r.NOM_INFOS, kind: 'analyse', fileId: `${id}|analyse|${e.nom}.infos.json` },
       ],
