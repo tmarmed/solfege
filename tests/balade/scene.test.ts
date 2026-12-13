@@ -1,0 +1,103 @@
+// Balade : photo → lieu en 3D, vérifié sans navigateur (Node + onnxruntime-node).
+// 1. le modèle de profondeur tourne ; 2. le lieu redonne la photo vu de l'endroit de la prise de vue ;
+// 3. en se décalant, il reste peu de trous (le fond prolongé derrière les objets les comble).
+// Images de contrôle dans tests/out/balade/ (vue d'origine, pas à droite, pas en avant).
+// Usage : npx tsx tests/balade/scene.test.ts
+
+import fs from 'node:fs';
+import path from 'node:path';
+import jpeg from 'jpeg-js';
+import * as ort from 'onnxruntime-node';
+import { construireScene, tailleDeTravail } from '../../src/balade/scene';
+import type { ImageRgba, SceneSplats } from '../../src/balade/scene';
+
+const ici = path.dirname(new URL(import.meta.url).pathname);
+const racine = path.join(ici, '..', '..');
+const sortie = path.join(racine, 'tests/out/balade');
+fs.mkdirSync(sortie, { recursive: true });
+
+/** Redimensionnement bilinéaire (comme le dessin dans un canvas). */
+function redim(src: ImageRgba, largeur: number, hauteur: number): ImageRgba {
+  const out = new Uint8ClampedArray(largeur * hauteur * 4);
+  for (let v = 0; v < hauteur; v++) for (let u = 0; u < largeur; u++) {
+    const x = Math.min(src.width - 1, Math.max(0, ((u + 0.5) * src.width) / largeur - 0.5));
+    const y = Math.min(src.height - 1, Math.max(0, ((v + 0.5) * src.height) / hauteur - 0.5));
+    const x0 = Math.floor(x), y0 = Math.floor(y), x1 = Math.min(src.width - 1, x0 + 1), y1 = Math.min(src.height - 1, y0 + 1);
+    const fx = x - x0, fy = y - y0;
+    for (let c = 0; c < 4; c++) {
+      const p = (xx: number, yy: number) => src.data[4 * (yy * src.width + xx) + c];
+      out[4 * (v * largeur + u) + c] = (p(x0, y0) * (1 - fx) + p(x1, y0) * fx) * (1 - fy) + (p(x0, y1) * (1 - fx) + p(x1, y1) * fx) * fy;
+    }
+  }
+  return { data: out, width: largeur, height: hauteur };
+}
+
+/** Rendu simplifié (disques, le plus proche l'emporte) depuis une position de l'appareil. */
+function rendu(s: SceneSplats, pos: [number, number, number]): { image: Uint8Array; trous: number } {
+  const { largeur: L, hauteur: H, focalePx: f } = s.infos;
+  const zbuf = new Float32Array(L * H).fill(Infinity);
+  const img = new Uint8Array(L * H * 4);
+  for (let i = 0; i < s.nombre; i++) {
+    if (s.opacites[i] < 0.35) continue;
+    const x = s.centres[3 * i] - pos[0], y = s.centres[3 * i + 1] - pos[1], z = -(s.centres[3 * i + 2] - pos[2]);
+    if (z <= 0.05) continue;
+    const u = (x / z) * f + L / 2, v = (-y / z) * f + H / 2;
+    const r = Math.max(0.5, (1.6 * s.echelles[3 * i] * f) / z);
+    for (let vv = Math.floor(v - r); vv <= Math.ceil(v + r); vv++) {
+      if (vv < 0 || vv >= H) continue;
+      for (let uu = Math.floor(u - r); uu <= Math.ceil(u + r); uu++) {
+        if (uu < 0 || uu >= L || (uu + 0.5 - u) ** 2 + (vv + 0.5 - v) ** 2 > r * r) continue;
+        const j = vv * L + uu;
+        if (z >= zbuf[j]) continue;
+        zbuf[j] = z;
+        img[4 * j] = s.couleurs[3 * i]; img[4 * j + 1] = s.couleurs[3 * i + 1]; img[4 * j + 2] = s.couleurs[3 * i + 2]; img[4 * j + 3] = 255;
+      }
+    }
+  }
+  let trous = 0;
+  for (let j = 0; j < L * H; j++) if (zbuf[j] === Infinity) trous++;
+  return { image: img, trous: trous / (L * H) };
+}
+
+function psnr(a: Uint8Array | Uint8ClampedArray, b: Uint8Array | Uint8ClampedArray): number {
+  let se = 0, n = 0;
+  for (let i = 0; i < a.length; i += 4) for (let c = 0; c < 3; c++) { se += (a[i + c] - b[i + c]) ** 2; n++; }
+  return 10 * Math.log10((255 * 255) / (se / n));
+}
+
+const session = await ort.InferenceSession.create(fs.readFileSync(path.join(racine, 'public/models/profondeur.onnx')));
+let echecs = 0;
+const verifier = (ok: boolean, texte: string) => { console.log(`${ok ? 'ok ' : 'ÉCHEC'} — ${texte}`); if (!ok) echecs++; };
+
+for (const nom of ['home', 'building', 'coffee', 'astronaut']) {
+  const brut = jpeg.decode(fs.readFileSync(path.join(ici, `${nom}.jpg`)), { useTArray: true });
+  const photo0: ImageRgba = { data: brut.data, width: brut.width, height: brut.height };
+  const t = tailleDeTravail(photo0.width, photo0.height, 768);
+  const photo = redim(photo0, t.largeur, t.hauteur);
+  const carre = redim(photo0, 518, 518);
+  const n = 518 * 518;
+  const x = new Float32Array(3 * n);
+  const moy = [0.485, 0.456, 0.406], et = [0.229, 0.224, 0.225];
+  for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) x[c * n + i] = (carre.data[4 * i + c] / 255 - moy[c]) / et[c];
+  const debut = Date.now();
+  const res = await session.run({ [session.inputNames[0]]: new ort.Tensor('float32', x, [1, 3, 518, 518]) });
+  const profondeur = res[session.outputNames[0]].data as Float32Array;
+  const t1 = Date.now();
+  const scene = construireScene(photo, { data: profondeur, width: 518, height: 518 });
+  const t2 = Date.now();
+  console.log(`${nom} : ${photo.width}×${photo.height}, ${scene.nombre} taches (photo ${scene.infos.nombre.photo}, fond ${scene.infos.nombre.fond}, marge ${scene.infos.nombre.marge}), proche ${scene.infos.procheM.toFixed(2)} m, médiane ${scene.infos.medianeM.toFixed(2)} m — IA ${t1 - debut} ms, construction ${t2 - t1} ms`);
+
+  const vues: [string, [number, number, number]][] = [['origine', [0, 0, 0]], ['droite', [0.3, 0, 0]], ['avant', [0, 0, -0.5]], ['gauche-avant', [-0.25, 0.05, -0.35]]];
+  for (const [vue, pos] of vues) {
+    const r = rendu(scene, pos);
+    fs.writeFileSync(path.join(sortie, `${nom}-${vue}.jpg`), jpeg.encode({ data: r.image, width: photo.width, height: photo.height }, 88).data);
+    if (vue === 'origine') {
+      const p = psnr(r.image, photo.data);
+      verifier(p > 24, `${nom} vu de l’origine redonne la photo (PSNR ${p.toFixed(1)} dB)`);
+    } else {
+      verifier(r.trous < 0.03, `${nom} vu « ${vue} » : ${(100 * r.trous).toFixed(2)} % de trous`);
+    }
+  }
+}
+if (echecs) { console.error(`${echecs} échec(s)`); process.exit(1); }
+console.log('Balade : tout est bon');

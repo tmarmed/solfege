@@ -11,8 +11,6 @@ const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
 const MIME_DOSSIER = 'application/vnd.google-apps.folder';
 const MIME_TABLEUR = 'application/vnd.google-apps.spreadsheet';
 
-export const NOM_DOSSIER = 'Solfège';
-export const NOM_TABLEUR = 'Solfège – Historique';
 export const ONGLET = 'Chansons';
 export const ENTETES = [
   'id', 'titre', 'date', 'statut', 'etape', 'erreur', 'duree_s', 'tempo',
@@ -21,8 +19,6 @@ export const ENTETES = [
 /** Dernière colonne de l'onglet (15 colonnes : A à O). */
 const DERNIERE_COL = 'O';
 
-const CLE_RACINE = 'solfege.drive.racine';
-const CLE_TABLEUR = 'solfege.drive.tableur';
 
 const STATUTS: SongStatus[] = ['en_attente', 'analyse', 'termine', 'erreur'];
 
@@ -32,7 +28,19 @@ const MIME_PAR_TYPE: Record<FileKind, string> = {
   musicxml: 'application/vnd.recordare.musicxml+xml',
   midi: 'audio/midi',
   analyse: 'application/json',
+  image: 'image/jpeg',
+  scene: 'application/octet-stream',
 };
+
+/** Noms propres à chaque application du socle (voir `src/application.ts`). */
+export interface NomsGoogle {
+  /** Préfixe des clés gardées sur l'appareil et de la propriété qui marque nos fichiers. */
+  prefixe: string;
+  dossier: string;
+  tableur: string;
+}
+
+const NOMS_SOLFEGE: NomsGoogle = { prefixe: 'solfege', dossier: 'Solfège', tableur: 'Solfège – Historique' };
 
 type Cellule = string | number;
 
@@ -49,6 +57,8 @@ export interface OptionsGoogle {
   cache?: CacheCles;
   /** Délai minimal entre deux écritures de simple progression (`etape`) pour une chanson. */
   throttleMs?: number;
+  /** Dossier, tableur et clés de l'application (Solfège par défaut). */
+  noms?: NomsGoogle;
 }
 
 export class ErreurGoogle extends Error {
@@ -169,6 +179,9 @@ export class GoogleStorage implements SongStorage {
   private appel: OptionsGoogle['fetch'];
   private cache: CacheCles;
   private throttleMs: number;
+  private noms: NomsGoogle;
+  /** Propriété qui marque les fichiers créés par l'application (« solfegeRole »). */
+  private get cleRole(): string { return `${this.noms.prefixe}Role`; }
 
   private pret: Promise<void> | null = null;
   private racineId = '';
@@ -187,6 +200,7 @@ export class GoogleStorage implements SongStorage {
   constructor(options: OptionsGoogle) {
     this.appel = options.fetch;
     this.cache = options.cache ?? cacheParDefaut();
+    this.noms = options.noms ?? NOMS_SOLFEGE;
     this.throttleMs = options.throttleMs ?? 2000;
   }
 
@@ -214,7 +228,7 @@ export class GoogleStorage implements SongStorage {
     return resultat.sort(parDateDecroissante);
   }
 
-  async createSong(titre: string, audio: Blob, audioName: string): Promise<SongRecord> {
+  async createSong(titre: string, audio: Blob, audioName: string, _id?: string, kind: FileKind = 'audio'): Promise<SongRecord> {
     await this.preparer();
     const date = new Date().toISOString();
     const dossier = await this.json<FichierDrive>(`${DRIVE}/files?fields=${encodeURIComponent('id,webViewLink')}`, {
@@ -224,10 +238,10 @@ export class GoogleStorage implements SongStorage {
         name: `${titre} – ${dateLisible(date)}`,
         mimeType: MIME_DOSSIER,
         parents: [this.racineId],
-        appProperties: { solfegeRole: 'chanson' },
+        appProperties: { [this.cleRole]: 'chanson' },
       }),
     });
-    const envoye = await this.envoyer(audio, audioName, audio.type || MIME_PAR_TYPE.audio, { dossierId: dossier.id });
+    const envoye = await this.envoyer(audio, audioName, audio.type || MIME_PAR_TYPE[kind], { dossierId: dossier.id });
     const chanson: SongRecord = {
       id: nouvelId(),
       titre,
@@ -236,7 +250,7 @@ export class GoogleStorage implements SongStorage {
       instruments: [],
       dossierId: dossier.id,
       dossierUrl: dossier.webViewLink ?? `https://drive.google.com/drive/folders/${dossier.id}`,
-      fichiers: [{ name: audioName, kind: 'audio', fileId: envoye.id, url: envoye.webViewLink }],
+      fichiers: [{ name: audioName, kind, fileId: envoye.id, url: envoye.webViewLink }],
     };
     this.chansons.set(chanson.id, chanson);
     await this.enfiler(async () => {
@@ -497,19 +511,19 @@ export class GoogleStorage implements SongStorage {
   }
 
   private async initialiser(): Promise<void> {
-    // 1. Dossier « Solfège »
-    let racine = await this.verifier(this.cache.getItem(CLE_RACINE));
+    // 1. Dossier de l'application (« Solfège »)
+    let racine = await this.verifier(this.cache.getItem(`${this.noms.prefixe}.drive.racine`));
     if (!racine) racine = await this.chercher('racine', MIME_DOSSIER);
-    if (!racine) racine = await this.creer(NOM_DOSSIER, MIME_DOSSIER, 'racine');
+    if (!racine) racine = await this.creer(this.noms.dossier, MIME_DOSSIER, 'racine');
     this.racineId = racine.id;
-    this.cache.setItem(CLE_RACINE, racine.id);
+    this.cache.setItem(`${this.noms.prefixe}.drive.racine`, racine.id);
 
     // 2. Tableur « Solfège – Historique »
-    let tableur = await this.verifier(this.cache.getItem(CLE_TABLEUR));
+    let tableur = await this.verifier(this.cache.getItem(`${this.noms.prefixe}.drive.tableur`));
     if (!tableur) tableur = await this.chercher('historique', MIME_TABLEUR);
-    if (!tableur) tableur = await this.creer(NOM_TABLEUR, MIME_TABLEUR, 'historique', racine.id);
+    if (!tableur) tableur = await this.creer(this.noms.tableur, MIME_TABLEUR, 'historique', racine.id);
     this.tableurId = tableur.id;
-    this.cache.setItem(CLE_TABLEUR, tableur.id);
+    this.cache.setItem(`${this.noms.prefixe}.drive.tableur`, tableur.id);
 
     // 3. Onglet « Chansons » avec sa ligne d'en-têtes
     const infos = await this.json<{ sheets?: { properties: { sheetId: number; title: string } }[] }>(
@@ -583,7 +597,7 @@ export class GoogleStorage implements SongStorage {
   }
 
   private async chercher(role: string, mime: string): Promise<FichierDrive | null> {
-    const q = `appProperties has { key='solfegeRole' and value='${role}' } and mimeType='${mime}' and trashed=false`;
+    const q = `appProperties has { key='${this.cleRole}' and value='${role}' } and mimeType='${mime}' and trashed=false`;
     const params = new URLSearchParams({ q, spaces: 'drive', fields: 'files(id,name,webViewLink)', pageSize: '10' });
     const liste = await this.json<{ files?: FichierDrive[] }>(`${DRIVE}/files?${params.toString()}`);
     return liste.files?.[0] ?? null;
@@ -596,7 +610,7 @@ export class GoogleStorage implements SongStorage {
       body: JSON.stringify({
         name: nom,
         mimeType: mime,
-        appProperties: { solfegeRole: role },
+        appProperties: { [this.cleRole]: role },
         ...(parent ? { parents: [parent] } : {}),
       }),
     });

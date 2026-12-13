@@ -9,9 +9,11 @@ interface Props {
   onValider: (nom: string) => void;
   /** « Garder ce nom » : on garde le nom proposé (ou le dernier nom choisi). */
   onGarder: () => void;
+  /** Titre de la fenêtre (« Nom du morceau » par défaut ; « Nom du lieu » pour Balade). */
+  titre?: string;
 }
 
-export function FenetreNom({ propose, onValider, onGarder }: Props) {
+export function FenetreNom({ propose, onValider, onGarder, titre = 'Nom du morceau' }: Props) {
   const [valeur, setValeur] = useState(propose);
   const champ = useRef<HTMLInputElement>(null);
   const vide = valeur.trim() === '';
@@ -32,10 +34,10 @@ export function FenetreNom({ propose, onValider, onGarder }: Props) {
 
   return (
     <div className="confirmation-fond">
-      <form className="confirmation-boite" role="dialog" aria-modal="true" aria-label="Nom du morceau" onSubmit={(e) => { e.preventDefault(); valider(); }}>
-        <h2>Nom du morceau</h2>
+      <form className="confirmation-boite" role="dialog" aria-modal="true" aria-label={titre} onSubmit={(e) => { e.preventDefault(); valider(); }}>
+        <h2>{titre}</h2>
         <p>Ce nom s’affiche dans l’Historique. Vous pourrez le changer plus tard.</p>
-        <input ref={champ} className="champ-nom" type="text" value={valeur} onChange={(e) => setValeur(e.target.value)} aria-label="Nom du morceau" maxLength={120} />
+        <input ref={champ} className="champ-nom" type="text" value={valeur} onChange={(e) => setValeur(e.target.value)} aria-label={titre} maxLength={120} />
         {vide && <p className="message message-info">Le nom ne peut pas être vide.</p>}
         <div className="confirmation-boutons confirmation-boutons-nom">
           <button type="button" className="bouton bouton-secondaire" onClick={onGarder}>Garder ce nom</button>

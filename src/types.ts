@@ -9,8 +9,11 @@ export const STATUS_LABEL: Record<SongStatus, string> = {
   erreur: 'Erreur',
 };
 
-/** « analyse » : le résultat de l'écoute (notes, temps), gardé pour reprendre sans tout refaire. */
-export type FileKind = 'audio' | 'pdf' | 'musicxml' | 'midi' | 'analyse';
+/**
+ * « analyse » : le résultat de l'écoute (notes, temps), gardé pour reprendre sans tout refaire.
+ * « image » : la photo d'origine (Balade) ; « scene » : le lieu en 3D (Balade, format .spz).
+ */
+export type FileKind = 'audio' | 'pdf' | 'musicxml' | 'midi' | 'analyse' | 'image' | 'scene';
 
 export interface SongFile {
   name: string;
@@ -83,8 +86,9 @@ export interface SongStorage {
   /**
    * Crée le dossier de la chanson, y enregistre l'audio d'origine et ajoute la ligne d'historique.
    * `id` : identifiant imposé (mode démo seulement, pour copier un exemple et le rendre modifiable).
+   * `kind` : type du fichier d'origine (« audio » par défaut ; « image » pour une photo).
    */
-  createSong(titre: string, audio: Blob, audioName: string, id?: string): Promise<SongRecord>;
+  createSong(titre: string, audio: Blob, audioName: string, id?: string, kind?: FileKind): Promise<SongRecord>;
   updateSong(id: string, patch: Partial<Omit<SongRecord, 'id'>>): Promise<SongRecord>;
   /** Enregistre un fichier produit (PDF, MusicXML, MIDI) dans le dossier de la chanson. */
   addFile(id: string, file: NouveauFichier): Promise<SongFile>;

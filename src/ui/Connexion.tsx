@@ -1,5 +1,8 @@
 // Écran de connexion : bouton Google + lien vers le mode démo.
 
+import { APPLICATION } from '../application';
+import { Logo } from './Logo';
+
 interface Props {
   enCours: boolean;
   erreur: string | null;
@@ -14,24 +17,15 @@ export function Connexion({ enCours, erreur, onConnexion, onDemo, expiree }: Pro
   return (
     <div className={expiree ? 'connexion connexion-superposee' : 'connexion'} role={expiree ? 'dialog' : undefined} aria-modal={expiree ? true : undefined} aria-label={expiree ? 'Reconnexion à Google' : undefined}>
       <div className="connexion-carte carte">
-        <div className="logo logo-grand" aria-hidden="true">
-          <svg viewBox="0 0 64 64" width="40" height="40">
-            <path
-              d="M26 44.5a6.5 6.5 0 1 1-3-5.48V18.5a2 2 0 0 1 1.5-1.94l18-4.5A2 2 0 0 1 45 14v24.5a6.5 6.5 0 1 1-3-5.48V22.06l-16 4V44.5z"
-              fill="#fff"
-            />
-          </svg>
-        </div>
-        <h1>Solfège</h1>
+        <Logo grand />
+        <h1>{APPLICATION.nom}</h1>
         {expiree ? (
           <p className="message message-info">
             Votre session Google a expiré (Google la limite à une heure). Reconnectez-vous : vous reprendrez là où vous
             en étiez.
           </p>
         ) : (
-          <p className="discret">
-            Importez un morceau : Solfège reconnaît les instruments et écrit une partition pour chacun d’eux.
-          </p>
+          <p className="discret">{APPLICATION.accroche}</p>
         )}
         <button type="button" className="bouton bouton-google" onClick={onConnexion} disabled={enCours}>
           <svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true">
@@ -47,10 +41,7 @@ export function Connexion({ enCours, erreur, onConnexion, onDemo, expiree }: Pro
             {erreur}
           </p>
         )}
-        <p className="discret petit">
-          Vos partitions et votre historique sont rangés dans votre compte Google. Solfège n’accède qu’aux fichiers qu’il
-          crée lui-même.
-        </p>
+        <p className="discret petit">{APPLICATION.rangement}</p>
         {expiree && erreur && (
           <button type="button" className="lien" onClick={expiree.onAutreCompte}>
             Utiliser un autre compte

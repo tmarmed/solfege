@@ -11,6 +11,16 @@ Le code est dans le dépôt privé `tmarmed/solfege` ; Netlify le compile et pub
 - Les modèles d'IA sont découpés en morceaux de 9 Mo (le CDN de Netlify préfère les petits fichiers).
 - Dans Google Cloud, ajouter l'adresse du site (ex. `https://solfeges.netlify.app`) aux « Origines JavaScript autorisées » de l'identifiant client Web.
 
+## Balade (deuxième application, même dépôt)
+
+1. Sur Netlify : « Add new site » → « Import an existing project » → dépôt `tmarmed/solfege`,
+   branche `main` (mêmes réglages que Solfège).
+2. Dans ce nouveau site : « Site configuration » → « Environment variables » → ajouter
+   `VITE_APPLICATION` = `balade`.
+3. Renommer le site (ex. `balade.netlify.app`) puis ajouter cette adresse aux « Origines JavaScript
+   autorisées » de l'identifiant client Google (même identifiant que Solfège).
+4. Artefact Claude : `VITE_APPLICATION=balade npm run build && VITE_APPLICATION=balade node scripts/artefact.mjs`.
+
 ## Ailleurs (Netlify, Cloudflare Pages, serveur personnel)
 
 - Commande de compilation : `npm run build`, dossier de base `solfege`, dossier publié `dist`.

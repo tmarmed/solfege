@@ -141,11 +141,11 @@ export class FauxGoogle {
     if (u.hostname === 'www.googleapis.com' && u.pathname === '/drive/v3/files') {
       if (methode === 'GET') {
         const q = u.searchParams.get('q') ?? '';
-        const m = /^appProperties has \{ key='solfegeRole' and value='(\w+)' \} and mimeType='([^']+)' and trashed=false$/.exec(q);
+        const m = /^appProperties has \{ key='(\w+Role)' and value='(\w+)' \} and mimeType='([^']+)' and trashed=false$/.exec(q);
         verifier(m, `requête de recherche inattendue : ${q}`);
         egal(u.searchParams.get('fields'), 'files(id,name,webViewLink)', 'champs de la recherche');
         const trouves = [...this.fichiers.values()].filter(
-          (f) => f.appProperties.solfegeRole === m[1] && f.mimeType === m[2] && !f.trashed,
+          (f) => f.appProperties[m[1]] === m[2] && f.mimeType === m[3] && !f.trashed,
         );
         return this.reponse({ files: trouves.map((f) => this.vue(f, 'id,name,webViewLink')) });
       }

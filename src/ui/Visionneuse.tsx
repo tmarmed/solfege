@@ -6,7 +6,7 @@ import { midiToWav } from '../browser/playback';
 import { IconeFermer, IconeTelecharger } from './Icones';
 import { renderPages, renderScore } from '../browser/render';
 
-export type ModeVisionneuse = 'pdf' | 'musicxml' | 'midi' | 'audio';
+export type ModeVisionneuse = 'pdf' | 'musicxml' | 'midi' | 'audio' | 'image';
 
 export interface Contenu {
   /** Partition à afficher (MusicXML). */
@@ -15,6 +15,8 @@ export interface Contenu {
   midi?: Uint8Array;
   /** Audio d'origine. */
   audio?: Blob;
+  /** Photo (Balade). */
+  image?: Blob;
 }
 
 export interface OuvertureVisionneuse {
@@ -30,6 +32,7 @@ const LIBELLE: Record<ModeVisionneuse, string> = {
   musicxml: 'Partition (MusicXML)',
   midi: 'MIDI',
   audio: 'Audio d’origine',
+  image: 'Photo',
 };
 
 
@@ -85,6 +88,15 @@ export function Visionneuse({ ouverture, onFermer }: { ouverture: OuvertureVisio
     return () => { annule = true; if (url) URL.revokeObjectURL(url); };
   }, [contenu]);
 
+  // Photo
+  const [urlImage, setUrlImage] = useState<string | null>(null);
+  useEffect(() => {
+    if (!contenu?.image) return;
+    const url = URL.createObjectURL(contenu.image);
+    setUrlImage(url);
+    return () => URL.revokeObjectURL(url);
+  }, [contenu]);
+
   // Audio d'origine
   useEffect(() => {
     if (!contenu?.audio) return;
@@ -132,6 +144,7 @@ export function Visionneuse({ ouverture, onFermer }: { ouverture: OuvertureVisio
           </div>
         )}
         {contenu?.midi && !contenu.xml && <p className="visio-chargement">Lecture du MIDI</p>}
+        {urlImage && <img className="visio-image" src={urlImage} alt={ouverture.titre} />}
         {urlAudio && (
           <div className="visio-audio">
             <span className="visio-audio-icone" aria-hidden="true">♪</span>

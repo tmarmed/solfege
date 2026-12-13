@@ -161,4 +161,21 @@ egal([...google.fichiers.values()].filter((f) => f.appProperties.solfegeRole ===
 egal(google.lignes(), [[...ENTETES]], 'en-têtes du nouveau tableur');
 console.log('ok 6 — tableur recréé s’il a disparu');
 
+// --- 7. Deux applications du socle dans le même compte Google : chacune son dossier et son tableur
+{
+  const g = new FauxGoogle();
+  const solfege = new GoogleStorage({ fetch: g.fetch, cache: fauxCache(), throttleMs: 60 });
+  const balade = new GoogleStorage({ fetch: g.fetch, cache: fauxCache(), throttleMs: 60, noms: { prefixe: 'balade', dossier: 'Balade', tableur: 'Balade – Historique' } });
+  await solfege.listSongs();
+  await balade.listSongs();
+  const racines = [...g.fichiers.values()].filter((f) => f.appProperties.solfegeRole === 'racine' || f.appProperties.baladeRole === 'racine');
+  egal(racines.map((f) => f.name).sort(), ['Balade', 'Solfège'], 'un dossier par application');
+  egal([...g.fichiers.values()].filter((f) => f.appProperties.baladeRole === 'historique').map((f) => f.name), ['Balade – Historique'], 'tableur de Balade');
+  const lieu = await balade.createSong('Salon', new Blob(['photo']), 'salon.jpg', undefined, 'image');
+  egal(lieu.fichiers.map((f) => f.kind), ['image'], 'la photo d’origine est une image');
+  egal((await solfege.listSongs()).length, 0, 'l’historique de Solfège ne voit pas les lieux de Balade');
+  egal((await balade.listSongs()).map((l) => l.titre), ['Salon'], 'historique de Balade');
+  console.log('ok 7 — deux applications dans le même compte');
+}
+
 console.log('\nTous les tests GoogleStorage passent.');

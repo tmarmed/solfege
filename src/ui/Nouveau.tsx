@@ -31,7 +31,7 @@ import type { Reglages } from './Reglages';
 import { Visionneuse } from './Visionneuse';
 import type { OuvertureVisionneuse } from './Visionneuse';
 
-interface Props {
+export interface PropsNouveau {
   storage: SongStorage;
   onSongChanged: () => void;
   onVoirHistorique?: () => void;
@@ -127,7 +127,7 @@ interface Sauvegarde {
   reglages: ReglagesVersion;
 }
 
-export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouvertAilleurs, enFenetre }: Props) {
+export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouvertAilleurs, enFenetre }: PropsNouveau) {
   const [phase, setPhase] = useState<Phase>('choix');
   // Audio en attente d'analyse (fichier choisi ou enregistrement du micro).
   const [fichier, setFichier] = useState<File | null>(null);

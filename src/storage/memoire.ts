@@ -1,7 +1,7 @@
 // Stockage en mémoire : repli du mode démo quand le navigateur refuse IndexedDB
 // (navigation privée, page intégrée…). Tout disparaît à la fermeture de la page.
 
-import type { NouveauFichier, Renommage, SongFile, SongRecord, SongStorage } from '../types';
+import type { FileKind, NouveauFichier, Renommage, SongFile, SongRecord, SongStorage } from '../types';
 import { appliquerRenommages } from '../versions';
 
 export class MemoryStorage implements SongStorage {
@@ -11,11 +11,11 @@ export class MemoryStorage implements SongStorage {
   async listSongs(): Promise<SongRecord[]> {
     return [...this.songs.values()].sort((a, b) => b.date.localeCompare(a.date)).map((s) => ({ ...s, fichiers: [...s.fichiers] }));
   }
-  async createSong(titre: string, audio: Blob, audioName: string, idImpose?: string): Promise<SongRecord> {
+  async createSong(titre: string, audio: Blob, audioName: string, idImpose?: string, kind: FileKind = 'audio'): Promise<SongRecord> {
     const id = idImpose ?? `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
     const fileId = `${id}/${audioName}`;
     this.blobs.set(fileId, audio);
-    const song: SongRecord = { id, titre, date: new Date().toISOString(), statut: 'en_attente', instruments: [], fichiers: [{ name: audioName, kind: 'audio', fileId }] };
+    const song: SongRecord = { id, titre, date: new Date().toISOString(), statut: 'en_attente', instruments: [], fichiers: [{ name: audioName, kind, fileId }] };
     this.songs.set(id, song);
     return { ...song };
   }

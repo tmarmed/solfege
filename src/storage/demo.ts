@@ -1,9 +1,10 @@
 // Stockage du mode démo : tout reste dans le navigateur (IndexedDB), rien n'est envoyé.
 
-import type { NouveauFichier, Renommage, SongFile, SongRecord, SongStorage } from '../types';
+import type { FileKind, NouveauFichier, Renommage, SongFile, SongRecord, SongStorage } from '../types';
 import { appliquerRenommages } from '../versions';
 
-const BASE = 'solfege-demo';
+/** Une base par application du socle (« solfege-demo », « balade-demo »). */
+const BASE_PAR_DEFAUT = 'solfege-demo';
 const CHANSONS = 'chansons';
 const FICHIERS = 'fichiers';
 
@@ -30,10 +31,16 @@ function nouvelId(): string {
 export class DemoStorage implements SongStorage {
   private base: Promise<IDBDatabase> | null = null;
 
+  private readonly nomBase: string;
+
+  constructor(nomBase: string = BASE_PAR_DEFAUT) {
+    this.nomBase = nomBase;
+  }
+
   private ouvrir(): Promise<IDBDatabase> {
     if (!this.base) {
       this.base = new Promise<IDBDatabase>((resolve, reject) => {
-        const ouverture = indexedDB.open(BASE, 1);
+        const ouverture = indexedDB.open(this.nomBase, 1);
         ouverture.onupgradeneeded = () => {
           const db = ouverture.result;
           if (!db.objectStoreNames.contains(CHANSONS)) db.createObjectStore(CHANSONS, { keyPath: 'id' });
@@ -55,7 +62,7 @@ export class DemoStorage implements SongStorage {
     return chansons.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   }
 
-  async createSong(titre: string, audio: Blob, audioName: string, idImpose?: string): Promise<SongRecord> {
+  async createSong(titre: string, audio: Blob, audioName: string, idImpose?: string, kind: FileKind = 'audio'): Promise<SongRecord> {
     const db = await this.ouvrir();
     const id = idImpose ?? nouvelId();
     const cle = `${id}/${audioName}`;
@@ -65,7 +72,7 @@ export class DemoStorage implements SongStorage {
       date: new Date().toISOString(),
       statut: 'en_attente',
       instruments: [],
-      fichiers: [{ name: audioName, kind: 'audio', fileId: cle }],
+      fichiers: [{ name: audioName, kind, fileId: cle }],
     };
     const tx = db.transaction([CHANSONS, FICHIERS], 'readwrite');
     tx.objectStore(FICHIERS).put(audio, cle);

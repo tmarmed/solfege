@@ -1,5 +1,6 @@
 // Choix du stockage selon le mode : Google (Sheet + Drive) ou démo (navigateur).
 
+import { APPLICATION } from '../application';
 import { authFetch, ensureFreshToken } from '../auth';
 import type { SongStorage } from '../types';
 import { DemoStorage } from './demo';
@@ -10,8 +11,9 @@ import { MemoryStorage } from './memoire';
 export type ModeStockage = 'demo' | 'google';
 
 export function createStorage(mode: ModeStockage): SongStorage {
-  if (mode === 'demo') return withExamples(demoAvecRepli());
-  const google: SongStorage = new GoogleStorage({ fetch: authFetch });
+  if (mode === 'demo') return APPLICATION.id === 'solfege' ? withExamples(demoAvecRepli()) : demoAvecRepli();
+  const { prefixe, dossier, tableur } = APPLICATION;
+  const google: SongStorage = new GoogleStorage({ fetch: authFetch, noms: { prefixe, dossier, tableur } });
   // Une analyse peut durer longtemps : on s'assure d'avoir au moins 45 minutes de session devant soi.
   google.prepare = () => ensureFreshToken(45);
   return google;
@@ -22,7 +24,7 @@ function demoAvecRepli(): SongStorage {
   let choisi: Promise<SongStorage> | null = null;
   const pick = () =>
     (choisi ??= (async () => {
-      const idb = new DemoStorage();
+      const idb = new DemoStorage(`${APPLICATION.prefixe}-demo`);
       try { await idb.listSongs(); return idb; } catch { return new MemoryStorage(); }
     })());
   return {

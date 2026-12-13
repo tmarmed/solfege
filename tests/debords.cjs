@@ -27,7 +27,8 @@ const verifier = () => {
   }
   return [...new Set(out)];
 };
-(async () => {
+module.exports = { verifier };
+if (require.main === module) (async () => {
   const browser = await chromium.launch();
   for (const largeur of [320, 360, 375, 390, 430, 768, 1200]) {
     const ctx = await browser.newContext({ viewport: { width: largeur, height: 900 } });

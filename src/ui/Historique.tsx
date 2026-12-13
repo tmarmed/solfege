@@ -10,7 +10,7 @@ import type { ActionFiche } from './FenetreModification';
 import { InfosMorceau, Libelle, LigneEcoute, ListeFichiers, elementsInfos } from './Fichiers';
 import { IconeCorbeille, IconeCrayon, IconeMicro } from './Icones';
 
-interface Props {
+export interface PropsHistorique {
   storage: SongStorage;
   /** Change à chaque fois que l'onglet « Nouveau » a modifié une chanson. */
   refreshKey: number;
@@ -45,7 +45,7 @@ function rapportErreur(chanson: SongRecord): string {
   ].filter(Boolean).join('\n');
 }
 
-export function Historique({ storage, refreshKey, actif = true, onOuvertureFiche }: Props) {
+export function Historique({ storage, refreshKey, actif = true, onOuvertureFiche }: PropsHistorique) {
   const [fenetre, setFenetre] = useState<{ chanson: SongRecord; action: ActionFiche } | null>(null);
   const ouvrir = (chanson: SongRecord, action: ActionFiche) => { onOuvertureFiche?.(chanson.id); setFenetre({ chanson, action }); };
   const [chansons, setChansons] = useState<SongRecord[] | null>(null);

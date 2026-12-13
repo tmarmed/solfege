@@ -65,11 +65,31 @@ Google Drive.
 - Côté Google Cloud : application à publier (« Publier l'application », voir
   `docs/connexion-google.md`, étape 3 bis), sinon limite de 7 jours en mode « Test ».
 
+## Deuxième application : Balade (ajoutée le 13 déc. 2026)
+
+- **Même socle** que Solfège (connexion Google, onglets Nouveau / Historique, stockage, composants
+  communs). L'application est choisie à la compilation : `VITE_APPLICATION=balade` (sinon Solfège).
+  En développement seulement : `?app=balade` dans l'adresse. Registre : `src/application.ts` (nom,
+  logo, dossier et tableur Google propres : « Balade – Historique »).
+- Une **photo** devient un **lieu en 3D** où l'on se déplace (comme le bonhomme de Google Maps).
+  L'IA de profondeur (Depth Anything V2 Small, `public/models/profondeur.onnx`, licence Apache-2.0)
+  donne la distance de chaque point, puis on construit des « Gaussian splats », enregistrés en
+  `.spz` (format ouvert, lu par Spark, `@sparkjsdev/spark`). Code : `src/balade/`.
+- Visite (`Visite.tsx`) : on regarde autour en tournant le téléphone ; **chaque pas réel fait avancer**
+  (détection des pas, `deplacement.ts`) ; joystick, clavier, glisser du doigt ; lunettes VR/AR via
+  WebXR. Déplacement limité à environ 1 m autour du point de prise de vue (une seule photo).
+- Vidéo (lieu complet) : demandée, **pas encore faite** ; il faudra un serveur avec carte graphique.
+- Dans l'artefact Claude, les capteurs de mouvement sont interdits : seul le site installé les utilise.
+- Démo : artefact Claude « Balade » (slug `37bec61a-8670-4d5f-b1bf-80eec6a510da`). Construire avec
+  `VITE_APPLICATION=balade npm run build && VITE_APPLICATION=balade node scripts/artefact.mjs`.
+
 ## Livraison
 
 - Dépôt `tmarmed/solfege`, branche `main`. Un push sur `main` publie tout seul sur Netlify
   (https://solfeges.netlify.app, sans mode démo : `VITE_DEMO=non`). Cette session ne peut pas ouvrir
   Netlify : demander à l'utilisateur de vérifier l'onglet « Deploys ».
+- Balade : second site Netlify sur le même dépôt, avec la variable `VITE_APPLICATION=balade` réglée
+  dans Netlify (pas dans `netlify.toml`, qui l'imposerait aussi à Solfège).
 - **Démo** : seulement sur l'artefact Claude « Solfège — partitions à partir d'un morceau »
   (slug `4c64dc38-1b2f-4b6a-acd9-b69ca817135e`). Construire sans `.env.local` (sinon le mode démo
   disparaît) : `npm run build && node scripts/artefact.mjs`, puis republier `index.html` et
@@ -85,6 +105,9 @@ Google Drive.
 - `npm run test:corpus` : qualité sur les 18 morceaux de `tests/corpus`.
 - `node tests/e2e.cjs <morceau> solo <largeur>` : parcours complet dans Chromium (serveur
   `npx vite --port 5199` lancé avant, page `?demo`).
+- Balade : `npx tsx tests/balade/scene.test.ts` (photo → 3D : fidélité, trous),
+  `npx tsx tests/balade/deplacement.test.ts` (pas, bords, joystick), `node tests/balade/e2e.cjs
+  [photo] [largeur]` et `node tests/balade/debords.cjs` (serveur `npx vite --port 5199` lancé).
 - `node tests/debords.cjs` (et `ZOOM=1.15 node tests/debords.cjs`) : boutons dont le texte sort ou
   est coupé, rangées collées, aux largeurs 320, 360, 375, 390, 430, 768 et 1200 px. Doit répondre
   « rien » partout.

@@ -10,6 +10,13 @@ const src = path.join(root, 'dist'), out = path.join(root, 'dist-artefact');
 fs.rmSync(out, { recursive: true, force: true });
 fs.cpSync(src, out, { recursive: true });
 for (const f of fs.readdirSync(path.join(out, 'assets'))) if (f.endsWith('.wasm')) fs.rmSync(path.join(out, 'assets', f));
+// Une compilation = une application du socle (VITE_APPLICATION, voir src/application.ts) :
+// on ne garde que ses modèles d'IA et ses fichiers.
+const application = (process.env.VITE_APPLICATION ?? 'solfege').trim().toLowerCase();
+const AUTRES = application === 'balade'
+  ? ['models/htdemucs.onnx', 'models/basic-pitch.onnx', 'exemples', 'manifest.webmanifest', 'favicon.svg', 'apple-touch-icon.png', 'icone-192.png', 'icone-512.png']
+  : ['models/profondeur.onnx', 'manifest-balade.webmanifest', 'favicon-balade.svg', 'apple-touch-icon-balade.png', 'icone-balade-192.png', 'icone-balade-512.png'];
+for (const f of AUTRES) fs.rmSync(path.join(out, f), { recursive: true, force: true });
 // Les artefacts ne servent pas les fichiers .onnx ni les binaires quelconques : chaque modèle est
 // emballé dans des modules WebAssembly ne contenant que des données (28 Mo chacun), avec la liste des morceaux.
 const leb = (n) => { const o = []; do { let b = n & 0x7f; n >>>= 7; if (n) b |= 0x80; o.push(b); } while (n); return o; };
@@ -22,8 +29,9 @@ function wasmData(bytes) {
 }
 // Taille des morceaux (Mo) : 28 par défaut (artefact Claude), plus petite pour un CDN qui préfère les petits fichiers.
 const PART = Math.round(Number(process.env.CHUNK_MB || 28) * 1024 * 1024);
-for (const f of ['htdemucs.onnx', 'basic-pitch.onnx']) {
+for (const f of ['htdemucs.onnx', 'basic-pitch.onnx', 'profondeur.onnx']) {
   const model = path.join(out, 'models', f);
+  if (!fs.existsSync(model)) continue;
   const data = fs.readFileSync(model);
   const parts = [], sizes = [];
   for (let i = 0, n = 0; i < data.length; i += PART, n++) {
@@ -37,7 +45,7 @@ for (const f of ['htdemucs.onnx', 'basic-pitch.onnx']) {
 }
 // Site livré (VITE_DEMO=non) : pas de démo, donc pas d'exemples de démo. On ne garde que l'exemple
 // déposé dans l'historique Google à la première connexion (Amazing Grace).
-if ((process.env.VITE_DEMO ?? '').trim().toLowerCase() === 'non') {
+if (application === 'solfege' && (process.env.VITE_DEMO ?? '').trim().toLowerCase() === 'non') {
   const garder = '09_groupe_complet';
   const dir = path.join(out, 'exemples');
   for (const f of fs.readdirSync(dir)) if (!f.startsWith(garder)) fs.rmSync(path.join(dir, f));

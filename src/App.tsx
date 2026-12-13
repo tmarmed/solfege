@@ -1,35 +1,36 @@
 // Coque de l'application : connexion, en-tête et les deux onglets.
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import type { ComponentType } from 'react';
 import { DEMO_DISPONIBLE, fetchUserInfo, googleConfigure, isDemoMode, prechargerConnexion, renouvelerSession, sessionMemorisee, signIn, signOut, surEtatSession } from './auth';
 import type { EtatSession } from './auth';
 import { createStorage } from './storage';
 import { ajouterExempleParDefaut } from './storage/exempleParDefaut';
 import type { UserInfo } from './types';
+import { APPLICATION } from './application';
 import { Connexion } from './ui/Connexion';
+import { Logo } from './ui/Logo';
 import { Historique } from './ui/Historique';
+import type { PropsHistorique } from './ui/Historique';
 import { Nouveau } from './ui/Nouveau';
+import type { PropsNouveau } from './ui/Nouveau';
 
 type Onglet = 'nouveau' | 'historique';
 type Phase = 'chargement' | 'connexion' | 'pret';
 
 const DEMO = isDemoMode();
 
+/** Les deux onglets de chaque application du socle (Balade : chargé à part, avec son moteur 3D). */
+const ECRANS: { Nouveau: ComponentType<PropsNouveau>; Historique: ComponentType<PropsHistorique> } =
+  APPLICATION.id === 'balade'
+    ? {
+        Nouveau: lazy(() => import('./balade/NouveauBalade').then((m) => ({ default: m.NouveauBalade }))),
+        Historique: lazy(() => import('./balade/HistoriqueBalade').then((m) => ({ default: m.HistoriqueBalade }))),
+      }
+    : { Nouveau, Historique };
+
 function messageDe(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
-}
-
-function Logo() {
-  return (
-    <span className="logo" aria-hidden="true">
-      <svg viewBox="0 0 64 64" width="22" height="22">
-        <path
-          d="M26 44.5a6.5 6.5 0 1 1-3-5.48V18.5a2 2 0 0 1 1.5-1.94l18-4.5A2 2 0 0 1 45 14v24.5a6.5 6.5 0 1 1-3-5.48V22.06l-16 4V44.5z"
-          fill="#fff"
-        />
-      </svg>
-    </span>
-  );
 }
 
 export default function App() {
@@ -73,7 +74,7 @@ export default function App() {
 
   // Version Google : à la première connexion, un exemple est déposé dans l'historique (Sheet + Drive).
   useEffect(() => {
-    if (DEMO || !storage || !utilisateur?.email) return;
+    if (DEMO || !storage || !utilisateur?.email || APPLICATION.id !== 'solfege') return;
     void ajouterExempleParDefaut(storage, utilisateur.email, refresh).catch((e) => console.warn('Exemple par défaut :', e));
   }, [storage, utilisateur, refresh]);
 
@@ -129,7 +130,7 @@ export default function App() {
         <div className="entete-contenu">
           <div className="marque">
             <Logo />
-            <span className="marque-nom">Solfège</span>
+            <span className="marque-nom">{APPLICATION.nom}</span>
             {DEMO && <span className="badge-demo">Mode démo</span>}
           </div>
 
@@ -206,13 +207,15 @@ export default function App() {
             Mode démo : rien n’est envoyé à Google, l’historique et les fichiers restent dans ce navigateur.
           </p>
         )}
+        <Suspense fallback={<p className="discret centre"><span className="roue" aria-hidden="true" /> Chargement…</p>}>
         {/* « Nouveau » reste monté quand on change d'onglet : une analyse longue peut y être en cours. */}
         <div role="tabpanel" id="panneau-nouveau" aria-labelledby="onglet-nouveau" hidden={onglet !== 'nouveau'}>
-          <Nouveau storage={storage} onSongChanged={refresh} onVoirHistorique={() => setOnglet('historique')} ouvertAilleurs={ouvertAilleurs} />
+          <ECRANS.Nouveau storage={storage} onSongChanged={refresh} onVoirHistorique={() => setOnglet('historique')} ouvertAilleurs={ouvertAilleurs} />
         </div>
         <div role="tabpanel" id="panneau-historique" aria-labelledby="onglet-historique" hidden={onglet !== 'historique'}>
-          <Historique storage={storage} refreshKey={refreshKey} actif={onglet === 'historique'} onOuvertureFiche={setOuvertAilleurs} />
+          <ECRANS.Historique storage={storage} refreshKey={refreshKey} actif={onglet === 'historique'} onOuvertureFiche={setOuvertAilleurs} />
         </div>
+        </Suspense>
       </main>
     </div>
   );
