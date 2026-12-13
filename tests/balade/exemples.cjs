@@ -9,6 +9,7 @@ const { chromium } = require('playwright');
 const racine = path.resolve(__dirname, '../..');
 const sortie = path.join(racine, 'public/exemples-balade');
 const EXEMPLES = [
+  { nom: 'eiffel', titre: 'Tour Eiffel, depuis le Champ-de-Mars' },
   { nom: 'home', titre: 'Palais aux tours, sous le ciel bleu' },
   { nom: 'building', titre: 'Immeuble et jardin' },
   { nom: 'coffee', titre: 'Tasse de café' },

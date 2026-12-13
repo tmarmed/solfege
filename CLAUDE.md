@@ -80,7 +80,7 @@ Google Drive.
   WebXR. Déplacement limité à environ 1 m autour du point de prise de vue (une seule photo).
 - Vidéo (lieu complet) : demandée, **pas encore faite** ; il faudra un serveur avec carte graphique.
 - Dans l'artefact Claude, les capteurs de mouvement sont interdits : seul le site installé les utilise.
-- Exemples du mode démo : les 4 photos de test, déjà en 3D, dans l'Historique
+- Exemples du mode démo : les photos de test (dont la tour Eiffel, crédits dans `tests/balade/CREDITS.md`), déjà en 3D, dans l'Historique
   (`public/exemples-balade/`, même module que Solfège : `src/storage/exemples.ts`). Les refaire :
   serveur `npx vite --port 5199` lancé, puis `node tests/balade/exemples.cjs`.
 - Démo : artefact Claude « Balade » (slug `37bec61a-8670-4d5f-b1bf-80eec6a510da`). Construire avec
