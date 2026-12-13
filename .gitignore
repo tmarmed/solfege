@@ -27,3 +27,5 @@ public/ort/
 public/models/htdemucs.onnx
 dist-artefact/
 public/exemples/*.ogg
+public/exemples-balade/*.jpg
+!public/exemples-balade/*.apercu.jpg

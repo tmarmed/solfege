@@ -17,6 +17,8 @@ export interface Application {
   /** Dossier et tableur créés dans le compte Google. */
   dossier: string;
   tableur: string;
+  /** Dossier des exemples du mode démo (fichiers statiques de public/). */
+  exemples: string;
 }
 
 export const APPLICATIONS: Record<IdApplication, Application> = {
@@ -28,6 +30,7 @@ export const APPLICATIONS: Record<IdApplication, Application> = {
     prefixe: 'solfege',
     dossier: 'Solfège',
     tableur: 'Solfège – Historique',
+    exemples: 'exemples/',
   },
   balade: {
     id: 'balade',
@@ -37,6 +40,7 @@ export const APPLICATIONS: Record<IdApplication, Application> = {
     prefixe: 'balade',
     dossier: 'Balade',
     tableur: 'Balade – Historique',
+    exemples: 'exemples-balade/',
   },
 };
 

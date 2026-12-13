@@ -11,7 +11,7 @@ import { MemoryStorage } from './memoire';
 export type ModeStockage = 'demo' | 'google';
 
 export function createStorage(mode: ModeStockage): SongStorage {
-  if (mode === 'demo') return APPLICATION.id === 'solfege' ? withExamples(demoAvecRepli()) : demoAvecRepli();
+  if (mode === 'demo') return withExamples(demoAvecRepli());
   const { prefixe, dossier, tableur } = APPLICATION;
   const google: SongStorage = new GoogleStorage({ fetch: authFetch, noms: { prefixe, dossier, tableur } });
   // Une analyse peut durer longtemps : on s'assure d'avoir au moins 45 minutes de session devant soi.

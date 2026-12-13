@@ -1,14 +1,18 @@
-// Exemples du mode démo : les morceaux qui ont servi à tester l'application apparaissent dans
-// l'historique, avec leur audio et leurs partitions (fichiers statiques du dossier « exemples/ »).
-// Les PDF sont fabriqués à la demande à partir du MusicXML.
+// Exemples du mode démo : les morceaux (ou les photos) qui ont servi à tester l'application
+// apparaissent dans l'historique, avec leurs fichiers (fichiers statiques du dossier des exemples de
+// l'application : « exemples/ » pour Solfège, « exemples-balade/ » pour Balade).
+// Partitions : le MusicXML et le MIDI sont dans « <exemple>.json », les PDF sont fabriqués à la
+// demande. Tout autre fichier (audio, photo, lieu en 3D…) est un fichier du dossier.
 // Dès qu'on modifie un exemple (nouvelle version, suppression d'une version…), il est d'abord copié
 // dans le stockage du navigateur, sous le même identifiant : il devient un morceau comme les autres.
 
+import { APPLICATION } from '../application';
 import { base64VersOctets } from '../browser/audio';
+import { fetchModel } from '../core/modeles';
 import type { SongFile, SongRecord, SongStorage } from '../types';
 
-const BASE = new URL('exemples/', new URL(import.meta.env.BASE_URL, window.location.href)).href;
-const CLE_MASQUES = 'solfege.exemples-masques';
+const BASE = new URL(APPLICATION.exemples, new URL(import.meta.env.BASE_URL, window.location.href)).href;
+const CLE_MASQUES = `${APPLICATION.prefixe}.exemples-masques`;
 
 type Contenus = Record<string, { xml?: string; midi?: string }>;
 
@@ -32,10 +36,14 @@ export function withExamples(inner: SongStorage): SongStorage {
   async function fichierExemple(id: string, file: SongFile): Promise<Blob> {
     const [, kind, cle] = (file.fileId ?? '').split('|');
     const nom = id.slice('exemple-'.length);
-    if (kind === 'audio') {
+    if (kind === 'audio' || kind === 'image' || kind === 'analyse') {
       const r = await fetch(BASE + cle);
-      if (!r.ok) throw new Error('Audio de l’exemple introuvable.');
+      if (!r.ok) throw new Error(`Fichier de l’exemple introuvable : ${file.name}`);
       return r.blob();
+    }
+    if (kind === 'scene') {
+      // Lieu en 3D : livré comme les modèles d'IA (en morceaux emballés sur le lien Claude).
+      return new Blob([await fetchModel(BASE + cle, file.name, () => {})], { type: 'application/octet-stream' });
     }
     if (!contenus.has(nom)) contenus.set(nom, fetch(`${BASE}${nom}.json`).then((r) => r.json() as Promise<Contenus>));
     const c = (await contenus.get(nom)!)[cle];
@@ -54,11 +62,12 @@ export function withExamples(inner: SongStorage): SongStorage {
       enCours = (async () => {
         const e = (await charger()).find((s) => s.id === id);
         if (!e) throw new Error('Exemple introuvable.');
-        const audio = e.fichiers.find((f) => f.kind === 'audio');
-        if (!audio) throw new Error('Audio de l’exemple introuvable.');
-        await inner.createSong(e.titre, await fichierExemple(id, audio), audio.name, id);
+        // Fichier d'origine : l'audio d'un morceau, ou la photo d'un lieu (le premier fichier).
+        const origine = e.fichiers.find((f) => f.kind === 'audio') ?? e.fichiers[0];
+        if (!origine) throw new Error('Fichier d’origine de l’exemple introuvable.');
+        await inner.createSong(e.titre, await fichierExemple(id, origine), origine.name, id, origine.kind);
         for (const f of e.fichiers) {
-          if (f.kind === 'audio') continue;
+          if (f === origine) continue;
           await inner.addFile(id, { name: f.name, kind: f.kind, instrument: f.instrument, blob: await fichierExemple(id, f) });
         }
         await inner.updateSong(id, {

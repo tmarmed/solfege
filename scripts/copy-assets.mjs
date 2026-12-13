@@ -25,3 +25,12 @@ if (fs.existsSync(exemples)) {
     copy(path.join(root, 'tests/corpus', name), path.join(root, 'public/exemples', name));
   }
 }
+
+// Exemples du mode démo de Balade : les photos viennent des photos de test (pour ne pas les dupliquer dans git).
+const exemplesBalade = path.join(root, 'public/exemples-balade/index.json');
+if (fs.existsSync(exemplesBalade)) {
+  for (const e of JSON.parse(fs.readFileSync(exemplesBalade, 'utf8'))) {
+    const name = e.id.replace(/^exemple-/, '') + '.jpg';
+    copy(path.join(root, 'tests/balade', name), path.join(root, 'public/exemples-balade', name));
+  }
+}
