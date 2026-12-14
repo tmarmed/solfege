@@ -218,10 +218,17 @@ export function fondCache(z: Float32Array, rgba: ImageRgba, rayon: number, ecart
   for (let v = 0; v < hauteur; v++) for (let u = 0; u < largeur; u++) {
     const i = v * largeur + u;
     let m = 0;
-    if (u > 0 && z[i - 1] > m) m = z[i - 1];
-    if (u + 1 < largeur && z[i + 1] > m) m = z[i + 1];
-    if (v > 0 && z[i - largeur] > m) m = z[i - largeur];
-    if (v + 1 < hauteur && z[i + largeur] > m) m = z[i + largeur];
+    // Un sol qui s'éloigne vers l'horizon grandit vite lui aussi, mais régulièrement : ce n'est un
+    // saut que si l'écart vers ce voisin dépasse nettement la pente déjà suivie depuis le voisin opposé.
+    const voir = (j: number, k: number) => {
+      if (z[j] <= z[i] * ecart || z[j] <= m) return;
+      const chute = 1 / z[i] - 1 / z[j], pente = k < 0 ? 0 : Math.abs(1 / z[k] - 1 / z[i]);
+      if (chute > 2.5 * pente) m = z[j];
+    };
+    if (u > 0) voir(i - 1, u + 1 < largeur ? i + 1 : -1);
+    if (u + 1 < largeur) voir(i + 1, u > 0 ? i - 1 : -1);
+    if (v > 0) voir(i - largeur, v + 1 < hauteur ? i + largeur : -1);
+    if (v + 1 < hauteur) voir(i + largeur, v > 0 ? i - largeur : -1);
     if (m > z[i] * ecart) sautVers[i] = m;
   }
   const lointain = maxGlissant(sautVers, largeur, hauteur, rayon);
@@ -247,7 +254,7 @@ export function fondCache(z: Float32Array, rgba: ImageRgba, rayon: number, ecart
   const connu = new Uint8Array(n);
   for (let i = 0; i < n; i++) connu[i] = exclu[i] ? 0 : 1;
   const rempli = new Uint8Array(n);
-  for (let pas = 0; pas < rayon * 2 + BORD && restants.length; pas++) {
+  for (let pas = 0; pas < rayon * 6 + BORD && restants.length; pas++) {
     const nouveaux: { i: number; z: number; r: number; g: number; b: number }[] = [];
     const suivants: number[] = [];
     for (const i of restants) {
@@ -297,12 +304,39 @@ export function fondCache(z: Float32Array, rgba: ImageRgba, rayon: number, ecart
   }
   const zFond = new Float32Array(n);
   const couleur = new Uint8Array(n * 3);
-  if ((globalThis as { __DEBUG?: boolean }).__DEBUG) { let a = 0, b = 0, c = 0; for (let i = 0; i < n; i++) { if (aRemplir[i]) { a++; if (rempli[i]) b++; } if (exclu[i]) c++; } console.log('aRemplir', a, 'remplis', b, 'exclus', c, 'restants', restants.length); }
   for (let i = 0; i < n; i++) {
     if (!aRemplir[i] || !rempli[i]) continue;
     zFond[i] = fz[i]; couleur[3 * i] = fc[3 * i]; couleur[3 * i + 1] = fc[3 * i + 1]; couleur[3 * i + 2] = fc[3 * i + 2];
   }
   return { zFond, couleur };
+}
+
+/**
+ * Élargit les objets de deux points de chaque côté : la carte de profondeur dessine leur contour à un ou
+ * deux points près, et le bord d'un objet sur la photo est toujours un peu mêlé au fond. Un point de
+ * ce bord rangé « fond » resterait en arrière quand on bouge (un pointillé à la forme de l'objet).
+ * Rattaché à l'objet, il le suit ; la vue de départ, elle, ne change pas.
+ */
+export function objetsElargis(z: Float32Array, largeur: number, hauteur: number, ecart = 1.1, passes = 2): Float32Array {
+  let cur = z;
+  for (let passe = 0; passe < passes; passe++) {
+    const out = new Float32Array(cur);
+    for (let v = 0; v < hauteur; v++) for (let u = 0; u < largeur; u++) {
+      const i = v * largeur + u;
+      // voisin nettement plus proche, par un vrai saut (pas la pente régulière d'un sol)
+      const voir = (j: number, k: number) => {
+        if (cur[i] <= cur[j] * ecart || cur[j] >= out[i]) return;
+        const chute = 1 / cur[j] - 1 / cur[i], pente = k < 0 ? 0 : Math.abs(1 / cur[k] - 1 / cur[j]);
+        if (chute > 2.5 * pente) out[i] = cur[j];
+      };
+      if (u > 0) voir(i - 1, u > 1 ? i - 2 : -1);
+      if (u + 1 < largeur) voir(i + 1, u + 2 < largeur ? i + 2 : -1);
+      if (v > 0) voir(i - largeur, v > 1 ? i - 2 * largeur : -1);
+      if (v + 1 < hauteur) voir(i + largeur, v + 2 < hauteur ? i + 2 * largeur : -1);
+    }
+    cur = out;
+  }
+  return cur;
 }
 
 /** Construit le lieu en 3D à partir de la photo (déjà réduite) et de la carte de profondeur. */
@@ -319,7 +353,7 @@ export function construireScene(photo: ImageRgba, carte: CarteProfondeur, option
   const parSol = echelleSol(disparite, L, H, f, o.hauteurM);
   let echelle = parSol ?? o.procheM * dHaut;
   echelle = Math.min(4 * dHaut, Math.max(0.5 * dHaut, echelle));
-  const z = bordsNets(distances(disparite, echelle, o.loinM), L, H);
+  const z = objetsElargis(bordsNets(distances(disparite, echelle, o.loinM), L, H), L, H, 1.1, 2);
   const rayonFond = Math.max(2, Math.round(o.bandeFond * grand));
   const { zFond, couleur: couleurFond } = fondCache(z, photo, rayonFond);
   const B = Math.round(o.marge * grand);

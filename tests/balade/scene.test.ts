@@ -11,6 +11,7 @@ import jpeg from 'jpeg-js';
 import * as ort from 'onnxruntime-node';
 import { limitesPour } from '../../src/balade/deplacement';
 import { construireScene, tailleDeTravail } from '../../src/balade/scene';
+import { profondeurFine } from '../../src/balade/tuiles';
 import type { ImageRgba, SceneSplats } from '../../src/balade/scene';
 
 const ici = path.dirname(new URL(import.meta.url).pathname);
@@ -94,14 +95,18 @@ for (const nom of ['eiffel', 'home', 'building', 'coffee', 'astronaut']) {
   const photo = redim(photo0, t.largeur, t.hauteur);
   const carre = redim(photo0, 518, 518);
   const n = 518 * 518;
-  const x = new Float32Array(3 * n);
-  const moy = [0.485, 0.456, 0.406], et = [0.229, 0.224, 0.225];
-  for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) x[c * n + i] = (carre.data[4 * i + c] / 255 - moy[c]) / et[c];
+  const inferer = async (c: ImageRgba) => {
+    const x = new Float32Array(3 * n);
+    const moy = [0.485, 0.456, 0.406], et = [0.229, 0.224, 0.225];
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) x[k * n + i] = (c.data[4 * i + k] / 255 - moy[k]) / et[k];
+    const res = await session.run({ [session.inputNames[0]]: new ort.Tensor('float32', x, [1, 3, 518, 518]) });
+    return new Float32Array(res[session.outputNames[0]].data as Float32Array);
+  };
   const debut = Date.now();
-  const res = await session.run({ [session.inputNames[0]]: new ort.Tensor('float32', x, [1, 3, 518, 518]) });
-  const profondeur = res[session.outputNames[0]].data as Float32Array;
+  // comme l'application : vue d'ensemble, puis contours fins sur 4 morceaux
+  const carte = await profondeurFine(photo, await inferer(carre), 518, 2, inferer);
   const t1 = Date.now();
-  const scene = construireScene(photo, { data: profondeur, width: 518, height: 518 });
+  const scene = construireScene(photo, carte);
   const t2 = Date.now();
   console.log(`${nom} : ${photo.width}×${photo.height}, ${scene.nombre} taches (photo ${scene.infos.nombre.photo}, fond ${scene.infos.nombre.fond}, marge ${scene.infos.nombre.marge}), proche ${scene.infos.procheM.toFixed(2)} m, médiane ${scene.infos.medianeM.toFixed(2)} m — IA ${t1 - debut} ms, construction ${t2 - t1} ms`);
 

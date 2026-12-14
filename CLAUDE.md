@@ -83,6 +83,15 @@ Google Drive.
   un ; taches posées à plat sur leur surface (le sol ne se déchire pas en avançant) ; bords nets
   seulement sur de vrais sauts ; fond inventé derrière les objets lissé ; bords de la photo prolongés
   dans le sens de la surface ; photo travaillée à 1024 px (896 sur iPhone).
+- Contours fins (14 déc. 2026, `tuiles.ts`) : après la vue d'ensemble, l'IA de profondeur repasse sur
+  4 morceaux de la photo (5 passages au lieu d'1) ; chaque morceau est calé sur l'ensemble, sans halo
+  autour des objets. Sautés si l'appareil est lent (plus de 4 s par passage). Dans `scene.ts` : objets
+  élargis de 2 points (plus de contour pointillé laissé sur le fond quand on bouge), fond derrière
+  les objets rempli jusqu'au bout (moins de trous), pente régulière du sol non prise pour un bord.
+- Essayé et **retiré** (14 déc. 2026) : IA de remplissage LaMa (93 Mo) pour peindre derrière les
+  objets : bouillie grise dès que la zone est grande, fantôme de l'objet sinon ; pas mieux que le
+  fond lissé. Super-résolution non faite : la limite est le nombre de taches (~1 million), pas la
+  netteté de la photo d'un téléphone ; utile seulement pour de petites photos.
 - Limites de marche (`limitesPour`) : selon la distance des obstacles devant (le sol n'en est pas un) :
   jusqu'à 3,5 m en avant (~10 pas de 35 cm) dans un lieu dégagé, ~0,6 m pour un gros plan.
 - Banc d'essai rapide : `tests/balade/scene.test.ts` écrit les vues aux limites dans `tests/out/balade/`.

@@ -5,7 +5,8 @@ import * as ort from 'onnxruntime-web/webgpu';
 import { fetchModel } from '../core/modeles';
 import type { DemandeScene, ReponseScene } from './messages';
 import { construireScene } from './scene';
-import type { ImageRgba } from './scene';
+import type { CarteProfondeur, ImageRgba } from './scene';
+import { profondeurFine } from './tuiles';
 
 const post = (m: ReponseScene, transfert: Transferable[] = []) => (self as unknown as Worker).postMessage(m, transfert);
 
@@ -52,12 +53,26 @@ self.onmessage = async (ev: MessageEvent<DemandeScene>) => {
     const s = await ouvrirModele(req.baseUrl, (f, m) => report(0.05 + 0.45 * f, m));
     etape = 'calcul de la profondeur';
     report(0.55, `Calcul de la profondeur (${moteur === 'webgpu' ? 'carte graphique' : 'processeur'})`);
-    const entree = new ort.Tensor('float32', tenseur(req.carre), [1, 3, req.carre.height, req.carre.width]);
-    const sortie = await s.run({ [s.inputNames[0]]: entree });
-    const profondeur = new Float32Array((sortie[s.outputNames[0]] as ort.Tensor).data as Float32Array);
+    const inferer = async (carre: ImageRgba): Promise<Float32Array> => {
+      const entree = new ort.Tensor('float32', tenseur(carre), [1, 3, carre.height, carre.width]);
+      const sortie = await s.run({ [s.inputNames[0]]: entree });
+      return new Float32Array((sortie[s.outputNames[0]] as ort.Tensor).data as Float32Array);
+    };
+    const debut = performance.now();
+    const profondeur = await inferer(req.carre);
+    const duree = performance.now() - debut;
+    let carte: CarteProfondeur = { data: profondeur, width: req.carre.width, height: req.carre.height };
+    // Contours fins : l'IA repasse sur 4 morceaux de la photo, vus de plus près. Sur un appareil trop
+    // lent (plus de 4 s par passage), on s'en tient à la vue d'ensemble pour ne pas faire attendre.
+    if (duree < 4000) {
+      etape = 'calcul des contours fins';
+      try {
+        carte = await profondeurFine(req.photo, profondeur, req.carre.width, 2, inferer, (fait, total) => report(0.55 + (0.25 * fait) / total, `Contours fins (${fait} sur ${total})`));
+      } catch { /* en cas d'échec (mémoire…), la vue d'ensemble suffit */ }
+    }
     etape = 'construction du lieu en 3D';
     report(0.8, 'Construction du lieu en 3D');
-    const scene = construireScene(req.photo, { data: profondeur, width: req.carre.width, height: req.carre.height });
+    const scene = construireScene(req.photo, carte);
     post({ type: 'done', scene, moteur, profondeur }, [scene.centres.buffer, scene.echelles.buffer, scene.rotations.buffer, scene.couleurs.buffer, scene.opacites.buffer, profondeur.buffer]);
   } catch (e) {
     post({ type: 'error', message: e instanceof Error ? e.message : String(e), etape });
