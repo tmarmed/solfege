@@ -34,3 +34,23 @@ if (fs.existsSync(exemplesBalade)) {
     copy(path.join(root, 'tests/balade', name), path.join(root, 'public/exemples-balade', name));
   }
 }
+
+// Exemples du mode démo d'À retenir : les photos viennent des pages de test.
+const exemplesARetenir = path.join(root, 'public/exemples-aretenir/index.json');
+if (fs.existsSync(exemplesARetenir)) {
+  for (const e of JSON.parse(fs.readFileSync(exemplesARetenir, 'utf8'))) {
+    for (const f of e.fichiers) {
+      const name = f.fileId.split('|')[2];
+      if (f.kind === 'image') copy(path.join(root, 'tests/aretenir', name), path.join(root, 'public/exemples-aretenir', name));
+    }
+  }
+}
+
+// À retenir : l'outil de lecture du texte (Tesseract) et sa langue, servis par l'application elle-même.
+const ocr = path.join(root, 'public/ocr');
+copy(path.join(root, 'node_modules/tesseract.js/dist/worker.min.js'), path.join(ocr, 'worker.min.js'));
+for (const variante of ['', 'simd-', 'relaxedsimd-']) {
+  const f = `tesseract-core-${variante}lstm.wasm.js`;
+  copy(path.join(root, 'node_modules/tesseract.js-core', f), path.join(ocr, f));
+}
+copy(path.join(root, 'node_modules/@tesseract.js-data/fra/4.0.0_best_int/fra.traineddata.gz'), path.join(ocr, 'fra.traineddata.gz'));

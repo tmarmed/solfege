@@ -5,12 +5,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { saveFile } from '../socle/navigateur/save';
 import type { SongRecord, SongStorage } from '../socle/types';
-import { texteSuppressionPiece } from '../socle/versions';
 import { BoutonDouble } from '../socle/ui/BoutonDouble';
-import { Confirmation } from '../socle/ui/Confirmation';
+import { useRenommerSupprimer } from '../socle/ui/Actions';
 import { Libelle } from '../socle/ui/Fichiers';
-import { FenetreNom } from '../socle/ui/FenetreNom';
 import { IconeCorbeille, IconeCrayon, IconeCube, IconeRelancer } from '../socle/ui/Icones';
+import { Avancement, ErreurCopiable as ErreurLieu } from '../socle/ui/Travail';
 import { Visionneuse } from '../socle/ui/Visionneuse';
 import type { OuvertureVisionneuse } from '../socle/ui/Visionneuse';
 import { apercuDe, chargerLieu, nomScene, photoDe, sceneDe } from './lieux';
@@ -111,49 +110,6 @@ export function FichiersLieu({ storage, lieu, onExplorer, onErreur }: { storage:
   );
 }
 
-/** Barre d'avancement de la création d'un lieu (onglet Nouveau et Historique). */
-export function Avancement({ fraction, message: texte }: { fraction: number; message: string }) {
-  return (
-    <>
-      <div className="barre" role="progressbar" aria-valuenow={Math.round(fraction * 100)} aria-valuemin={0} aria-valuemax={100}>
-        <div className="barre-plein" style={{ width: `${Math.max(2, fraction * 100)}%` }} />
-      </div>
-      <p className="etape"><span className="roue" aria-hidden="true" /> {texte || 'Création en cours'} — {Math.round(fraction * 100)} %</p>
-    </>
-  );
-}
-
-/** Erreur détaillée (étape, appareil), copiable, avec « Relancer » (sans renvoyer la photo). */
-export function ErreurLieu({ texte, onRelancer, occupe }: { texte: string; onRelancer?: () => void; occupe?: boolean }) {
-  const [copie, setCopie] = useState<'non' | 'ok' | 'manuel'>('non');
-  const rapport = `Erreur Balade : ${texte}\nNavigateur : ${navigator.userAgent}\nAdresse : ${window.location.origin}`;
-  return (
-    <div className="erreur-bloc">
-      <p className="message message-erreur">{texte}</p>
-      <div className="erreur-actions">
-        <button
-          type="button"
-          className="bouton bouton-secondaire"
-          onClick={() => {
-            const repli = () => setCopie('manuel');
-            if (navigator.clipboard?.writeText) navigator.clipboard.writeText(rapport).then(() => setCopie('ok'), repli);
-            else repli();
-          }}
-        >
-          {copie === 'ok' ? '✓ Erreur copiée' : 'Copier l’erreur'}
-        </button>
-        {onRelancer && <button type="button" className="bouton" onClick={onRelancer} disabled={occupe}><IconeRelancer /> Relancer</button>}
-      </div>
-      {copie === 'manuel' && (
-        <>
-          <p className="discret petit">La copie automatique n’est pas permise ici : sélectionnez le texte ci-dessous et copiez-le.</p>
-          <textarea className="erreur-texte" readOnly value={rapport} onFocus={(e) => e.currentTarget.select()} />
-        </>
-      )}
-    </div>
-  );
-}
-
 /** Renommer · Refaire · Supprimer (avec la fenêtre du nom et la confirmation de suppression). */
 export function ActionsLieu({ storage, lieu, occupe, onRefaire, onChange, onSupprime }: {
   storage: SongStorage;
@@ -163,70 +119,36 @@ export function ActionsLieu({ storage, lieu, occupe, onRefaire, onChange, onSupp
   onChange: (lieu: SongRecord) => void;
   onSupprime: () => void;
 }) {
-  const [nom, setNom] = useState(false);
-  const [confirmation, setConfirmation] = useState(false);
-  const [action, setAction] = useState(false);
-  const [erreur, setErreur] = useState<string | null>(null);
-  const fermerConfirmation = useCallback(() => setConfirmation(false), []);
-
-  const renommer = async (titre: string) => {
-    setNom(false);
-    setErreur(null);
-    setAction(true);
-    try {
-      let l = await storage.renameSong(lieu.id, titre);
+  const actions = useRenommerSupprimer({
+    storage,
+    element: lieu,
+    mots: { nom: 'lieu', le: 'le lieu', ce: 'ce lieu' },
+    apresRenommage: async (l, titre) => {
       const scene = sceneDe(l);
-      if (scene && scene.name !== nomScene(titre)) l = await storage.renameFiles(l.id, [{ fichier: scene, name: nomScene(titre), version: scene.version ?? 1 }]);
-      onChange(l);
-    } catch (e) {
-      setErreur(`Le lieu n’a pas pu être renommé : ${message(e)}`);
-    } finally {
-      setAction(false);
-    }
-  };
-
-  const supprimer = async () => {
-    setAction(true);
-    setErreur(null);
-    try {
-      await storage.deleteSong(lieu.id);
-      setConfirmation(false);
-      onSupprime();
-    } catch (e) {
-      setErreur(`Le lieu n’a pas pu être supprimé : ${message(e)}`);
-      setConfirmation(false);
-    } finally {
-      setAction(false);
-    }
-  };
-
-  const bloque = occupe || action;
+      return scene && scene.name !== nomScene(titre) ? storage.renameFiles(l.id, [{ fichier: scene, name: nomScene(titre), version: scene.version ?? 1 }]) : l;
+    },
+    onChange,
+    onSupprime,
+  });
+  const { erreur } = actions;
+  const bloque = occupe || actions.occupe;
   return (
     <>
       {erreur && <p className="message message-erreur" role="alert">{erreur}</p>}
       <footer className="chanson-actions">
-        <button type="button" className="bouton bouton-secondaire" onClick={() => setNom(true)} disabled={bloque}>
+        <button type="button" className="bouton bouton-secondaire" onClick={actions.renommer} disabled={bloque}>
           <IconeCrayon /><Libelle long="Renommer" court="Renommer" />
         </button>
         <button type="button" className="bouton bouton-secondaire" onClick={onRefaire} disabled={bloque || !photoDe(lieu)}>
           <IconeRelancer /><Libelle long="Refaire en 3D" court="Refaire" />
         </button>
-        <button type="button" className="bouton bouton-secondaire bouton-danger-texte" onClick={() => setConfirmation(true)} disabled={bloque} aria-label="Supprimer le lieu">
+        <button type="button" className="bouton bouton-secondaire bouton-danger-texte" onClick={actions.supprimer} disabled={bloque} aria-label="Supprimer le lieu">
           <IconeCorbeille /><Libelle long="Supprimer le lieu" court="Supprimer" />
         </button>
       </footer>
-      {nom && <FenetreNom titre="Nom du lieu" propose={lieu.titre} onValider={(t) => void renommer(t)} onGarder={() => setNom(false)} />}
-      {confirmation && (
-        <Confirmation
-          titre="Supprimer ce lieu ?"
-          texte={texteSuppressionPiece(lieu.titre, 1)}
-          bouton="Supprimer le lieu"
-          genre="danger"
-          occupe={action}
-          onConfirmer={() => void supprimer()}
-          onAnnuler={fermerConfirmation}
-        />
-      )}
+      {actions.fenetres}
     </>
   );
 }
+
+export { Avancement, ErreurLieu };

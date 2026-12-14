@@ -25,7 +25,8 @@ import { BoutonDouble } from '../socle/ui/BoutonDouble';
 import { Confirmation } from '../socle/ui/Confirmation';
 import type { ActionFiche } from './FenetreModification';
 import { InfosMorceau, Libelle, LigneEcoute, ListeFichiers, elementsInfos } from '../socle/ui/Fichiers';
-import { IconeCorbeille, IconeCrayon, IconeDrapeau, IconeFermer, IconeFichier, IconeMicro, IconeReglages, IconeRelancer } from '../socle/ui/Icones';
+import { IconeCorbeille, IconeCrayon, IconeDrapeau, IconeFichier, IconeMicro, IconeReglages, IconeRelancer } from '../socle/ui/Icones';
+import { EnteteFenetre } from '../socle/ui/Fenetre';
 import { FenetreNom } from '../socle/ui/FenetreNom';
 import { Navette } from '../socle/ui/Navette';
 import { ChampsReglages, FenetreReglages } from './Reglages';
@@ -820,14 +821,7 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
   if (!enFenetre) return contenu;
   return (
     <>
-      <div className="fenetre-entete">
-        <span className="fenetre-titre">Modifier le morceau</span>
-        {navette}
-        <button type="button" className="visio-bouton-carre fenetre-fermer" aria-label="Fermer" onClick={enFenetre.onFermer}>
-          <IconeFermer />
-        </button>
-      </div>
-      {enFenetre.avis && <p className="message message-info fenetre-avis" role="alert">{enFenetre.avis}</p>}
+      <EnteteFenetre titre="Modifier le morceau" milieu={navette} avis={enFenetre.avis} onFermer={enFenetre.onFermer} />
       <div className="fenetre-corps">{contenu}</div>
     </>
   );

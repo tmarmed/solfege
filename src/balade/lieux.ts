@@ -6,7 +6,8 @@
 //   – « infos.json » (type « analyse ») : réglages de la visite (distances, focale…).
 
 import type { PackedSplats } from '@sparkjsdev/spark';
-import { appareil } from '../socle/navigateur/journal';
+import { noterTravail, texteErreurDetaille } from '../socle/navigateur/travaux';
+import type { Progression } from '../socle/ui/Travail';
 import type { SongFile, SongRecord, SongStorage } from '../socle/types';
 import type { InfosLieu } from './moteur';
 import { ErreurScene, apercu, calculerScene, lirePhoto, versPackedSplats, versSpz } from './moteur';
@@ -31,28 +32,12 @@ export function nomPropose(fichier: File): string {
   return nettoyer(base.replace(/[_]+/g, ' '));
 }
 
-// Fabrications lancées sur cet appareil et pas encore finies : si la page est rechargée, elles sont
-// perdues, et l'Historique doit le dire (au lieu de rester sur « en cours »).
-const CLE_EN_COURS = 'balade.en-cours';
-export function enCours(): string[] {
-  try { return JSON.parse(localStorage.getItem(CLE_EN_COURS) ?? '[]') as string[]; } catch { return []; }
-}
-function noterEnCours(id: string, actif: boolean) {
-  const ids = enCours().filter((x) => x !== id);
-  if (actif) ids.push(id);
-  try { localStorage.setItem(CLE_EN_COURS, JSON.stringify(ids)); } catch { /* stockage indisponible */ }
-}
-
 /** Texte d'erreur détaillé et copiable : ce qui s'est passé, l'étape atteinte, l'appareil. */
 export function texteErreur(e: unknown, etape?: string): string {
-  const a = appareil();
-  const message = e instanceof Error ? e.message : String(e);
-  const ou = e instanceof ErreurScene ? e.etape : etape ?? 'inconnue';
-  const memoire = a.memoire ? `, ${a.memoire} Go de mémoire` : '';
-  return `${message}\nÉtape : ${ou}\nAppareil : ${a.nom}${memoire}, ${a.coeurs ?? '?'} cœurs`;
+  return texteErreurDetaille(e, e instanceof ErreurScene ? e.etape : etape);
 }
 
-export interface Progression { fraction: number; message: string }
+export type { Progression };
 
 /**
  * Fabrique le lieu en 3D et l'enregistre.
@@ -83,7 +68,7 @@ export async function fabriquerLieu(
     fichier = await storage.getFile(lieu.id, photo);
   }
   onCree?.(lieu);
-  noterEnCours(lieu.id, true);
+  noterTravail(lieu.id, true);
   try {
     lieu = await storage.updateSong(lieu.id, { statut: 'analyse', etape: 'Préparation', erreur: '' });
     etape = 'lecture de la photo';
@@ -119,7 +104,7 @@ export async function fabriquerLieu(
     await storage.updateSong(lieu.id, { statut: 'erreur', etape: '', erreur: texte }).catch(() => {});
     throw new Error(texte);
   } finally {
-    noterEnCours(lieu.id, false);
+    noterTravail(lieu.id, false);
   }
 }
 

@@ -7,13 +7,9 @@ import type { SongRecord, SongStorage } from '../socle/types';
 import type { PropsEcranHistorique } from '../socle/application';
 import { EnteteCarte, ListeHistorique, formatDate, useHistorique } from '../socle/ui/Historique';
 import { ActionsLieu, ApercuLieu, Avancement, ErreurLieu, FichiersLieu, useVisite } from './Lieu';
-import { enCours, fabriquerLieu } from './lieux';
+import { interrompu } from '../socle/navigateur/travaux';
+import { fabriquerLieu } from './lieux';
 import type { Progression } from './lieux';
-
-/** Une création « en cours » qui ne tourne plus sur cet appareil (page rechargée) a été interrompue. */
-function interrompu(l: SongRecord): boolean {
-  return (l.statut === 'analyse' || l.statut === 'en_attente') && !enCours().includes(l.id);
-}
 
 export function HistoriqueBalade({ storage, refreshKey, actif = true }: PropsEcranHistorique) {
   const etat = useHistorique(storage, refreshKey, actif, (l) => l.statut === 'analyse' && !interrompu(l));

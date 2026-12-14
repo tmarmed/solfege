@@ -50,4 +50,20 @@ export const APPLICATIONS = {
       Historique: () => import('./balade/HistoriqueBalade').then((m) => ({ default: m.HistoriqueBalade })),
     },
   },
+  aretenir: {
+    id: 'aretenir',
+    nom: 'À retenir',
+    accroche: 'Photographiez un cours : À retenir en tire les points à retenir, puis montre pour chaque question d’exercice les points du cours à utiliser.',
+    rangement: 'Vos photos, vos fiches et votre historique sont rangés dans votre compte Google. À retenir n’accède qu’aux fichiers qu’il crée lui-même.',
+    prefixe: 'aretenir',
+    dossier: 'À retenir',
+    tableur: 'À retenir – Historique',
+    exemples: 'exemples-aretenir/',
+    // Marque-page
+    logo: <path d="M20 12h24a2 2 0 0 1 2 2v38l-14-10-14 10V14a2 2 0 0 1 2-2z" fill="#fff" />,
+    ecrans: {
+      Nouveau: () => import('./aretenir/NouveauARetenir').then((m) => ({ default: m.NouveauARetenir })),
+      Historique: () => import('./aretenir/HistoriqueARetenir').then((m) => ({ default: m.HistoriqueARetenir })),
+    },
+  },
 } satisfies Record<string, Application>;

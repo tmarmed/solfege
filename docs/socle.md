@@ -12,6 +12,12 @@ jamais ce que le socle fait déjà.
 | Historique (Google Sheet) et fichiers (compte Google), mode démo, exemples | `src/socle/storage/` |
 | Versions d'un élément, textes de suppression | `src/socle/versions.ts` |
 | Fenêtre du nom, confirmation, bouton double, navette, visionneuse plein écran, icônes | `src/socle/ui/` |
+| Premier écran de « Nouveau » (importer, « ou », gros bouton rond ; prise de photo ; ligne du nom) | `src/socle/ui/ChoixSource.tsx` |
+| Onglet Historique (liste, Actualiser, rafraîchissement, liste vide, en-tête de carte) | `src/socle/ui/Historique.tsx` |
+| Barre d'avancement, erreur détaillée copiable avec « Relancer » | `src/socle/ui/Travail.tsx` |
+| Travaux en cours ou interrompus, texte d'erreur détaillé | `src/socle/navigateur/travaux.ts` |
+| Renommer et supprimer un élément (fenêtre du nom, confirmation) | `src/socle/ui/Actions.tsx` |
+| Fenêtre plein écran de l'Historique (« Modifier ») | `src/socle/ui/Fenetre.tsx` |
 | Micro, lecture audio, enregistrement d'un fichier sur l'appareil, journal d'erreurs | `src/socle/navigateur/` |
 | Téléchargement d'un modèle d'IA avec progression | `src/socle/modeles.ts` |
 
@@ -21,6 +27,7 @@ jamais ce que le socle fait déjà.
 |---|---|---|
 | Solfège | `src/solfege/` | un morceau → une partition par instrument |
 | Balade | `src/balade/` | une photo → un lieu en 3D où l'on se promène |
+| À retenir | `src/aretenir/` | la photo d'un cours → ses points à retenir ; la photo d'un exercice → pour chaque question, les points du cours à utiliser |
 
 ## Ajouter une application
 

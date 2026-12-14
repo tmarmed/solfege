@@ -831,3 +831,33 @@ label.bouton { cursor: pointer; }
 .bouton-explorer { width: 100%; justify-content: center; min-height: 52px; font-size: 1.05rem; }
 .visio-image { display: block; max-width: 100%; max-height: 100%; margin: 0 auto; object-fit: contain; border-radius: 4px; }
 .fiche .chanson-actions { margin-top: 8px; }
+
+/* ---------- À retenir : fiche du cours, points, questions ---------- */
+.aretenir-titre { margin: 6px 0 0; font-size: 1.05rem; }
+.aretenir-note { margin: 0; font-weight: 700; font-size: 0.9rem; color: var(--discret); }
+.retour { max-width: 100%; white-space: normal; overflow-wrap: anywhere; align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; min-height: 40px; text-align: left; }
+.carte-grise { background: #eef1f6; display: flex; flex-direction: column; gap: 4px; }
+.point { display: flex; flex-direction: column; gap: 6px; text-align: left; font: inherit; color: inherit; width: 100%; }
+button.point { cursor: pointer; }
+button.point:hover { border-color: #b9cdf0; }
+.point-entete { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.point-texte { margin: 0; overflow-wrap: anywhere; }
+.point-etiquette { display: inline-block; max-width: 100%; font-weight: 700; font-size: 0.82rem; border-radius: 999px; padding: 4px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+.point-c1 { background: #e3eefc; color: #0d47a1; } .point-c2 { background: #dff3f1; color: #00504a; } .point-c3 { background: #fdebd3; color: #7a3e00; }
+.point-c4 { background: #ece6fa; color: #43288f; } .point-c5 { background: #e3f3e6; color: #145224; }
+.question { display: flex; flex-direction: column; gap: 8px; }
+.question p { margin: 0; }
+.question-points { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.question-point { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.question-reponse { background: var(--fond); border-radius: 10px; padding: 10px 12px; }
+.question-boutons { display: flex; gap: 8px; flex-wrap: wrap; }
+.question-boutons .bouton { min-height: 44px; padding: 8px 12px; }
+.question-choix { display: flex; flex-direction: column; gap: 4px; }
+.question-choix label { display: flex; align-items: center; gap: 10px; min-height: 44px; min-width: 0; cursor: pointer; }
+.question-choix input { width: 20px; height: 20px; flex: none; }
+.aretenir-pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; }
+.aretenir-pages img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border: 1px solid var(--bordure); border-radius: 8px; background: #e8ecf2; display: block; }
+.aretenir-cours { display: flex; flex-direction: column; gap: 4px; }
+.fiche > .message, .fiche .resultat-entete > .message { margin: 0; flex: 1; }
+.point-bouton { border: 0; background: none; padding: 6px 0; margin: -6px 0; font: inherit; cursor: pointer; min-width: 0; max-width: 100%; display: inline-flex; }
+.question-boutons { align-items: center; justify-content: space-between; }

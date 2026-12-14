@@ -34,7 +34,7 @@ Google Drive.
   compte Google, mode démo, exemples), versions (`versions.ts`), composants communs (`ui/`), outils du
   navigateur (`navigateur/` : micro, lecture audio, enregistrement de fichiers, journal d'erreurs,
   affichage des partitions), téléchargement des modèles d'IA (`modeles.ts`).
-- **Une application = un dossier** : `src/solfege/`, `src/balade/`. Elle fournit ses deux écrans
+- **Une application = un dossier** : `src/solfege/`, `src/balade/`, `src/aretenir/`. Elle fournit ses deux écrans
   (Nouveau, Historique) et se déclare dans **`src/applications.tsx`** (nom, logo, textes, dossiers,
   écrans). Le contrat est dans `src/socle/application.ts`.
 - **Règles** : le socle n'importe jamais rien d'une application ; une application n'importe rien
@@ -122,6 +122,29 @@ Google Drive.
 - Démo : artefact Claude « Balade » (slug `37bec61a-8670-4d5f-b1bf-80eec6a510da`). Construire avec
   `VITE_APPLICATION=balade npm run build && VITE_APPLICATION=balade node scripts/artefact.mjs`.
 
+## Troisième application : À retenir (ajoutée le 14 déc. 2026)
+
+- But : aider un élève à relier son cours aux exercices. Photo d'un cours → **points à retenir**
+  (formule, théorème, définition, repère, chiffre… : toutes matières). Photo d'un exercice → pour
+  chaque question, **d'abord les points du cours à utiliser** (seuls ou combinés), la réponse ensuite.
+  On ne détaille pas les acquis des années précédentes.
+- Lancer : `?app=aretenir` en développement, `VITE_APPLICATION=aretenir` pour publier. Code : `src/aretenir/`.
+- **Tout sur l'appareil, sans Claude ni clé** (décision de l'utilisateur ; Claude viendra plus tard,
+  comme amélioration de tout le socle) : lecture du texte par Tesseract (`lecture.ts`, fichiers servis
+  depuis `public/ocr/`, copiés de npm par `scripts/copy-assets.mjs`), puis règles (`analyse.ts`) :
+  reconnaître cours ou exercices et la matière, découper les points (« Théorème… : », « Définition : »,
+  « À retenir : »…), découper les questions numérotées, relier chaque question aux points par les mots
+  communs et le sens des mots (`vocabulaire.ts`, vecteurs français dans `public/models/aretenir/`,
+  refaits par `scripts/vocabulaire.py`, crédits à côté).
+- Limites connues (à dire franchement) : les liens question → points sont des **propositions** (sur les
+  pages de test : 3 justes, 5 en partie justes, 0 faux sur 8), d'où le bouton « Corriger les points » ;
+  **aucune réponse n'est rédigée** par l'application (seuls les exemples de la démo en ont, écrits à la
+  main) ; les PDF ne sont pas lus ; l'écriture manuscrite et les photos floues ne sont pas testées.
+- Stockage : un cours = un élément de l'historique ; photos « Cours - page N.jpg » et « Exercice N -
+  page M.jpg », fiche dans `fiche.json` (type « analyse »), résumé dans la colonne des instruments.
+- Exemples de la démo : `npx tsx tests/aretenir/exemples.ts` (écrit `public/exemples-aretenir/`).
+- Maquette validée : artefact Design « À retenir — maquette » (slug `2a475947-9f9e-429e-8506-0f863dfbcc19`).
+
 ## Livraison
 
 - Dépôt `tmarmed/solfege`, branche `main`. Un push sur `main` publie tout seul sur Netlify
@@ -147,6 +170,9 @@ Google Drive.
 - Balade : `npx tsx tests/balade/scene.test.ts` (photo → 3D : fidélité, trous),
   `npx tsx tests/balade/deplacement.test.ts` (pas, bords, joystick), `node tests/balade/e2e.cjs
   [photo] [largeur]` et `node tests/balade/debords.cjs` (serveur `npx vite --port 5199` lancé).
+- À retenir : `npx tsx tests/aretenir/analyse.test.ts` (découpage et liens, sur le texte lu des pages de
+  test), `node tests/aretenir/e2e.cjs [maths|geo] [largeur]` et `node tests/aretenir/debords.cjs` (serveur
+  lancé). Pages de test : `tests/aretenir/pages/*.html`, photographiées par `node tests/aretenir/photos.cjs`.
 - `node tests/debords.cjs` (et `ZOOM=1.15 node tests/debords.cjs`) : boutons dont le texte sort ou
   est coupé, rangées collées, aux largeurs 320, 360, 375, 390, 430, 768 et 1200 px. Doit répondre
   « rien » partout.

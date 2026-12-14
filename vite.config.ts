@@ -10,6 +10,11 @@ const PAGES: Record<string, { nom: string; description: string; recherche: strin
     description: 'Balade : transformez une photo en lieu en 3D, où l’on se déplace en marchant avec son téléphone.',
     recherche: 'Application qui transforme une photo en lieu en 3D grâce à une intelligence artificielle de profondeur. On importe ou prend une photo, puis on se promène dedans : on regarde en tournant le téléphone, on avance en marchant, et un joystick fait aller à gauche, à droite ou en arrière. Proche d’une visite façon Street View ou d’une photo 3D (Gaussian splatting).',
   },
+  aretenir: {
+    nom: 'À retenir',
+    description: 'À retenir : photographiez un cours pour en tirer les points à retenir, puis voyez pour chaque question d’exercice quels points du cours utiliser.',
+    recherche: 'Application pour les élèves : on photographie un cours, elle en tire les points à retenir (formules, théorèmes, définitions, dates, repères, chiffres). On photographie ensuite un exercice ou un examen : pour chaque question, elle montre d’abord quels points du cours utiliser, seuls ou combinés, la réponse ne venant qu’ensuite. Toutes matières (mathématiques, géographie, histoire…). La lecture des photos se fait sur l’appareil.',
+  },
 }
 
 function pageApplication(application: string): Plugin {
