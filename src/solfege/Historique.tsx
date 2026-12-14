@@ -1,24 +1,17 @@
 // Onglet « Historique » : liste des chansons analysées, avec leurs partitions.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { STATUS_LABEL } from '../types';
-import type { SongRecord, SongStorage } from '../types';
-import { derniereVersion, fichiersDeVersion, texteSuppressionPiece, versionAffichee, versionsDe } from '../versions';
-import { Confirmation } from './Confirmation';
+import { STATUS_LABEL } from '../socle/types';
+import type { PropsEcranHistorique } from '../socle/application';
+import type { SongRecord, SongStorage } from '../socle/types';
+import { derniereVersion, fichiersDeVersion, texteSuppressionPiece, versionAffichee, versionsDe } from '../socle/versions';
+import { Confirmation } from '../socle/ui/Confirmation';
 import { FenetreModification } from './FenetreModification';
 import type { ActionFiche } from './FenetreModification';
-import { InfosMorceau, Libelle, LigneEcoute, ListeFichiers, elementsInfos } from './Fichiers';
-import { IconeCorbeille, IconeCrayon, IconeMicro } from './Icones';
+import { InfosMorceau, Libelle, LigneEcoute, ListeFichiers, elementsInfos } from '../socle/ui/Fichiers';
+import { IconeCorbeille, IconeCrayon, IconeMicro } from '../socle/ui/Icones';
 
-export interface PropsHistorique {
-  storage: SongStorage;
-  /** Change à chaque fois que l'onglet « Nouveau » a modifié une chanson. */
-  refreshKey: number;
-  /** Prévient qu'un morceau s'ouvre dans la fenêtre de modification (l'onglet Nouveau le lâche s'il l'affichait). */
-  onOuvertureFiche?: (id: string) => void;
-  /** Vrai quand l'onglet est affiché (pas de rafraîchissement automatique sinon). */
-  actif?: boolean;
-}
+export type PropsHistorique = PropsEcranHistorique;
 
 const RAFRAICHISSEMENT_MS = 3000;
 

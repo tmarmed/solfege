@@ -9,7 +9,7 @@ const fs = require('fs');
   page.on('pageerror', (e) => console.log('pageerror:', e.message));
   await page.goto('http://localhost:5199/?demo');
   await page.evaluate(async (xml) => {
-    const { renderScore } = await import('/src/browser/render.ts');
+    const { renderScore } = await import('/src/socle/navigateur/render.ts');
     document.body.innerHTML = '<div id="p" style="background:#fff;width:100%"></div>';
     await renderScore(document.getElementById('p'), xml);
   }, xml);

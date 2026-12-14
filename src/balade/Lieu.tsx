@@ -3,16 +3,16 @@
 // Renommer · Refaire · Supprimer. Une seule définition, utilisée aux deux endroits.
 
 import { useCallback, useEffect, useState } from 'react';
-import { saveFile } from '../browser/save';
-import type { SongRecord, SongStorage } from '../types';
-import { texteSuppressionPiece } from '../versions';
-import { BoutonDouble } from '../ui/BoutonDouble';
-import { Confirmation } from '../ui/Confirmation';
-import { Libelle } from '../ui/Fichiers';
-import { FenetreNom } from '../ui/FenetreNom';
-import { IconeCorbeille, IconeCrayon, IconeCube, IconeRelancer } from '../ui/Icones';
-import { Visionneuse } from '../ui/Visionneuse';
-import type { OuvertureVisionneuse } from '../ui/Visionneuse';
+import { saveFile } from '../socle/navigateur/save';
+import type { SongRecord, SongStorage } from '../socle/types';
+import { texteSuppressionPiece } from '../socle/versions';
+import { BoutonDouble } from '../socle/ui/BoutonDouble';
+import { Confirmation } from '../socle/ui/Confirmation';
+import { Libelle } from '../socle/ui/Fichiers';
+import { FenetreNom } from '../socle/ui/FenetreNom';
+import { IconeCorbeille, IconeCrayon, IconeCube, IconeRelancer } from '../socle/ui/Icones';
+import { Visionneuse } from '../socle/ui/Visionneuse';
+import type { OuvertureVisionneuse } from '../socle/ui/Visionneuse';
 import { apercuDe, chargerLieu, nomScene, photoDe, sceneDe } from './lieux';
 import { Visite } from './Visite';
 import type { ContenuVisite, OuvertureVisite } from './Visite';

@@ -2,7 +2,7 @@
 // l'interface (qui reste fluide).
 
 import * as ort from 'onnxruntime-web/webgpu';
-import { fetchModel } from '../core/modeles';
+import { fetchModel } from '../socle/modeles';
 import type { DemandeScene, ReponseScene } from './messages';
 import { construireScene } from './scene';
 import type { CarteProfondeur, ImageRgba } from './scene';

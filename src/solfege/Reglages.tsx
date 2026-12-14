@@ -2,8 +2,8 @@
 // fenêtre « Corriger si besoin » de l'écran de modification.
 
 import { useEffect, useState } from 'react';
-import type { SeparationMode } from '../core/pipeline';
-import type { ReglagesVersion } from '../types';
+import type { SeparationMode } from './core/pipeline';
+import type { ReglagesVersion } from '../socle/types';
 
 export type Reglages = Omit<ReglagesVersion, 'mode'>;
 

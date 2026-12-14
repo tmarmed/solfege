@@ -5,11 +5,11 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as ort from 'onnxruntime-node';
-import { toMidi } from '../src/core/midi';
-import { toMusicXml } from '../src/core/musicxml';
-import type { OrtModule } from '../src/core/ort';
-import { analyzeAudio, buildScore } from '../src/core/pipeline';
-import type { RawAnalysis } from '../src/core/pipeline';
+import { toMidi } from '../src/solfege/core/midi';
+import { toMusicXml } from '../src/solfege/core/musicxml';
+import type { OrtModule } from '../src/solfege/core/ort';
+import { analyzeAudio, buildScore } from '../src/solfege/core/pipeline';
+import type { RawAnalysis } from '../src/solfege/core/pipeline';
 
 const root = path.dirname(path.dirname(new URL(import.meta.url).pathname));
 const corpus = path.join(root, 'tests/corpus'), out = path.join(root, 'public/exemples'), cacheDir = path.join(root, 'tests/out');

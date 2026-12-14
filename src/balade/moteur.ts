@@ -2,7 +2,7 @@
 // (.spz, le format ouvert des « Gaussian splats », lisible par d'autres visionneuses et casques).
 
 import { PackedSplats, setPackedSplat, writeSpz } from '@sparkjsdev/spark';
-import { appareil } from '../browser/journal';
+import { appareil } from '../socle/navigateur/journal';
 import type { InfosScene, ImageRgba, SceneSplats } from './scene';
 import { tailleDeTravail } from './scene';
 import { COTE_MODELE } from './messages';

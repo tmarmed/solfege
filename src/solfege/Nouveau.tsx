@@ -3,42 +3,38 @@
 // La fiche s'ouvre aussi depuis l'Historique (Modifier, Réenregistrer, Relancer), dans une fenêtre.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { PropsEcranNouveau } from '../socle/application';
 import type { ReactNode } from 'react';
-import { analyze, decodeAudio } from '../browser/engine';
-import { appareil, journalDebut, journalDetails, journalEfface, journalEtape } from '../browser/journal';
-import { micBlockedByPage, micErrorOf, micSupported, openMic } from '../browser/recorder';
-import type { MicSession } from '../browser/recorder';
-import { renderScore, scoreToPdf } from '../browser/render';
-import { inClaudeArtifact, saveFile } from '../browser/save';
-import { toMidi } from '../core/midi';
-import { toMusicXml } from '../core/musicxml';
-import { buildScore } from '../core/pipeline';
-import type { RawAnalysis, SeparationMode } from '../core/pipeline';
-import type { Score } from '../core/score';
-import type { ReglagesVersion, SongRecord, SongStorage, VersionInfo } from '../types';
+import { analyze, decodeAudio } from './navigateur/engine';
+import { appareil, journalDebut, journalDetails, journalEfface, journalEtape } from '../socle/navigateur/journal';
+import { micBlockedByPage, micErrorOf, micSupported, openMic } from '../socle/navigateur/recorder';
+import type { MicSession } from '../socle/navigateur/recorder';
+import { renderScore, scoreToPdf } from '../socle/navigateur/render';
+import { inClaudeArtifact, saveFile } from '../socle/navigateur/save';
+import { toMidi } from './core/midi';
+import { toMusicXml } from './core/musicxml';
+import { buildScore } from './core/pipeline';
+import type { RawAnalysis, SeparationMode } from './core/pipeline';
+import type { Score } from './core/score';
+import type { ReglagesVersion, SongRecord, SongStorage, VersionInfo } from '../socle/types';
 import {
   MAX_VERSIONS, champsDeVersion, derniereVersion, fichiersDeVersion, heureDeVersion, numeroDuFichier, prefixeVersion, prochainNumero, renommagesPourTitre, texteFinaliser, texteSuppressionPiece, texteSuppressionVersion, versionsDe,
-} from '../versions';
-import { BoutonDouble } from './BoutonDouble';
-import { Confirmation } from './Confirmation';
+} from '../socle/versions';
+import { BoutonDouble } from '../socle/ui/BoutonDouble';
+import { Confirmation } from '../socle/ui/Confirmation';
 import type { ActionFiche } from './FenetreModification';
-import { InfosMorceau, Libelle, LigneEcoute, ListeFichiers, elementsInfos } from './Fichiers';
-import { IconeCorbeille, IconeCrayon, IconeDrapeau, IconeFermer, IconeFichier, IconeMicro, IconeReglages, IconeRelancer } from './Icones';
-import { FenetreNom } from './FenetreNom';
-import { Navette } from './Navette';
+import { InfosMorceau, Libelle, LigneEcoute, ListeFichiers, elementsInfos } from '../socle/ui/Fichiers';
+import { IconeCorbeille, IconeCrayon, IconeDrapeau, IconeFermer, IconeFichier, IconeMicro, IconeReglages, IconeRelancer } from '../socle/ui/Icones';
+import { FenetreNom } from '../socle/ui/FenetreNom';
+import { Navette } from '../socle/ui/Navette';
 import { ChampsReglages, FenetreReglages } from './Reglages';
 import type { Reglages } from './Reglages';
-import { Visionneuse } from './Visionneuse';
-import type { OuvertureVisionneuse } from './Visionneuse';
+import { Visionneuse } from '../socle/ui/Visionneuse';
+import type { OuvertureVisionneuse } from '../socle/ui/Visionneuse';
 
-export interface PropsNouveau {
-  storage: SongStorage;
-  onSongChanged: () => void;
-  onVoirHistorique?: () => void;
+export interface PropsNouveau extends PropsEcranNouveau {
   /** Morceau de l'Historique à ouvrir, et ce qu'il faut faire en l'ouvrant. */
   ouvrir?: { chanson: SongRecord; action: ActionFiche } | null;
-  /** Morceau qui vient de s'ouvrir dans la fenêtre de l'Historique : l'onglet Nouveau le lâche s'il l'affichait. */
-  ouvertAilleurs?: string | null;
   /** Affiché dans la fenêtre de modification de l'Historique (et non dans l'onglet Nouveau). */
   enFenetre?: { onFermer: () => void; onOccupe?: (occupe: boolean) => void; avis?: string | null; onTermine: () => void };
 }

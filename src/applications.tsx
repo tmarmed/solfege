@@ -1,0 +1,53 @@
+// Les applications construites sur le socle (src/socle) : une entrée par application.
+// Ajouter une application = un dossier src/<application>/ avec ses deux écrans, plus une entrée ici
+// (voir docs/socle.md). Une compilation publie une seule application : VITE_APPLICATION=<id>.
+
+import type { Application } from './socle/application';
+
+export const APPLICATIONS = {
+  solfege: {
+    id: 'solfege',
+    nom: 'Solfège',
+    accroche: 'Importez un morceau : Solfège reconnaît les instruments et écrit une partition pour chacun d’eux.',
+    rangement: 'Vos partitions et votre historique sont rangés dans votre compte Google. Solfège n’accède qu’aux fichiers qu’il crée lui-même.',
+    prefixe: 'solfege',
+    dossier: 'Solfège',
+    tableur: 'Solfège – Historique',
+    exemples: 'exemples/',
+    // Note de musique
+    logo: (
+      <path
+        d="M26 44.5a6.5 6.5 0 1 1-3-5.48V18.5a2 2 0 0 1 1.5-1.94l18-4.5A2 2 0 0 1 45 14v24.5a6.5 6.5 0 1 1-3-5.48V22.06l-16 4V44.5z"
+        fill="#fff"
+      />
+    ),
+    ecrans: {
+      Nouveau: () => import('./solfege/Nouveau').then((m) => ({ default: m.Nouveau })),
+      Historique: () => import('./solfege/Historique').then((m) => ({ default: m.Historique })),
+    },
+    // À la première connexion Google, un exemple est déposé dans l'historique.
+    premiereConnexion: (storage, email, onChange) =>
+      import('./solfege/exempleParDefaut').then((m) => m.ajouterExempleParDefaut(storage, email, onChange)),
+  },
+  balade: {
+    id: 'balade',
+    nom: 'Balade',
+    accroche: 'Importez une photo : Balade en fait un lieu en 3D, où l’on se déplace en marchant avec son téléphone.',
+    rangement: 'Vos photos, vos lieux en 3D et votre historique sont rangés dans votre compte Google. Balade n’accède qu’aux fichiers qu’il crée lui-même.',
+    prefixe: 'balade',
+    dossier: 'Balade',
+    tableur: 'Balade – Historique',
+    exemples: 'exemples-balade/',
+    // Personnage qui marche
+    logo: (
+      <g fill="#fff">
+        <circle cx="35" cy="12" r="5" />
+        <path d="M31 20.5a3 3 0 0 1 3.9-1.4l5.6 2.6a3 3 0 0 1 1.6 1.9l1.8 6.2 5.3 2.8a2.5 2.5 0 1 1-2.3 4.4l-6.2-3.3a2.5 2.5 0 0 1-1.2-1.5l-.7-2.4-2.6 8.6 6 5.6a3 3 0 0 1 .9 1.8l1.2 9.5a2.8 2.8 0 1 1-5.5.7l-1.1-8.5-6.5-6-2.8 6.6a3 3 0 0 1-.9 1.1l-7.2 5.6a2.8 2.8 0 1 1-3.4-4.4l6.6-5.1 6.8-16.4-3.3-1.3-3 5.4a2.5 2.5 0 1 1-4.4-2.4l4-7.2a2.5 2.5 0 0 1 1.3-1.1z" />
+      </g>
+    ),
+    ecrans: {
+      Nouveau: () => import('./balade/NouveauBalade').then((m) => ({ default: m.NouveauBalade })),
+      Historique: () => import('./balade/HistoriqueBalade').then((m) => ({ default: m.HistoriqueBalade })),
+    },
+  },
+} satisfies Record<string, Application>;

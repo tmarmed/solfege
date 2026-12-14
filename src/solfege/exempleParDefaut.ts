@@ -2,8 +2,8 @@
 // (le morceau de test qui a le plus d'instruments : Amazing Grace — voix, piano, basse, batterie).
 // Son audio et ses partitions sont copiés dans le Drive, et une ligne est ajoutée au Sheet.
 
-import { base64VersOctets } from '../browser/audio';
-import type { FileKind, SongRecord, SongStorage } from '../types';
+import { base64VersOctets } from '../socle/navigateur/audio';
+import type { FileKind, SongRecord, SongStorage } from '../socle/types';
 
 const EXEMPLE = '09_groupe_complet';
 const BASE = new URL('exemples/', new URL(import.meta.env.BASE_URL, window.location.href)).href;
@@ -29,7 +29,7 @@ export async function ajouterExempleParDefaut(storage: SongStorage, email: strin
   await storage.updateSong(chanson.id, { statut: 'analyse', etape: 'Préparation de l’exemple', dureeSecondes: modele.dureeSecondes });
   onChange();
   try {
-    const { scoreToPdf } = await import('../browser/render');
+    const { scoreToPdf } = await import('../socle/navigateur/render');
     for (const f of modele.fichiers) {
       if (f.kind === 'audio') continue;
       const nom = (f.fileId ?? '').split('|')[2];

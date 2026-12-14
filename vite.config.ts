@@ -2,7 +2,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
 import type { Plugin } from 'vite'
 
-// Page d'accueil propre à chaque application du socle (VITE_APPLICATION, voir src/application.ts) :
+// Page d'accueil propre à chaque application du socle (VITE_APPLICATION, voir src/applications.tsx) :
 // titre, description, manifeste et icônes. Solfège garde sa page telle quelle.
 const PAGES: Record<string, { nom: string; description: string; recherche: string }> = {
   balade: {

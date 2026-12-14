@@ -6,8 +6,8 @@
 //   – « infos.json » (type « analyse ») : réglages de la visite (distances, focale…).
 
 import type { PackedSplats } from '@sparkjsdev/spark';
-import { appareil } from '../browser/journal';
-import type { SongFile, SongRecord, SongStorage } from '../types';
+import { appareil } from '../socle/navigateur/journal';
+import type { SongFile, SongRecord, SongStorage } from '../socle/types';
 import type { InfosLieu } from './moteur';
 import { ErreurScene, apercu, calculerScene, lirePhoto, versPackedSplats, versSpz } from './moteur';
 

@@ -2,10 +2,10 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import * as ort from 'onnxruntime-node';
-import { analyzeAudio, buildScore } from '../src/core/pipeline';
-import { toMusicXml } from '../src/core/musicxml';
-import { toMidi } from '../src/core/midi';
-import type { OrtModule } from '../src/core/ort';
+import { analyzeAudio, buildScore } from '../src/solfege/core/pipeline';
+import { toMusicXml } from '../src/solfege/core/musicxml';
+import { toMidi } from '../src/solfege/core/midi';
+import type { OrtModule } from '../src/solfege/core/ort';
 
 const om = ort as unknown as OrtModule;
 const basicPitch = await om.InferenceSession.create(fs.readFileSync('public/models/basic-pitch.onnx'));

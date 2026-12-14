@@ -14,7 +14,7 @@ Google Drive.
   son « go ».
 - **Règle de code** : tout ce qui sert à plusieurs endroits vient d'un seul composant ou module commun
   (ex. `Navette`, `Confirmation`, `ChampsReglages` / `FenetreReglages`, `ListeFichiers`, `LigneEcoute`,
-  `InfosMorceau`, `Libelle`, règles des versions dans `src/versions.ts`).
+  `InfosMorceau`, `Libelle`, règles des versions dans `src/socle/versions.ts`).
 - Erreurs : toujours détaillées et copiables (étape atteinte, appareil). « Relancer » reprend à la
   dernière étape faite, sans renvoyer l'audio.
 - Boutons : une ligne par instrument, boutons doubles PDF · MusicXML · MIDI (gauche = voir/écouter en
@@ -22,15 +22,29 @@ Google Drive.
 - **Le mot « Drive » (et « corbeille ») n'apparaît jamais dans l'interface** : ni écrans, ni
   fenêtres, ni messages d'erreur. Dire « vos partitions », « votre compte Google », « dossier en ligne ».
 - **Toute suppression est définitive** : confirmation, puis suppression pour de bon (rien dans la
-  corbeille, impossible à récupérer). Les textes de confirmation viennent de `src/versions.ts`
+  corbeille, impossible à récupérer). Les textes de confirmation viennent de `src/socle/versions.ts`
   (`texteSuppressionPiece`, `texteSuppressionVersion`, `texteFinaliser`).
 - Ne jamais demander ni utiliser le « code secret » du client Google : seul l'identifiant client
   (public, dans `netlify.toml`) sert.
 
+## Le socle et ses applications (14 déc. 2026)
+
+- **`src/socle/`** : tout ce qui est commun — connexion Google (`auth.ts`), coque avec l'en-tête et
+  les onglets Nouveau / Historique (`App.tsx`), stockage (`storage/` : Google Sheet + fichiers du
+  compte Google, mode démo, exemples), versions (`versions.ts`), composants communs (`ui/`), outils du
+  navigateur (`navigateur/` : micro, lecture audio, enregistrement de fichiers, journal d'erreurs,
+  affichage des partitions), téléchargement des modèles d'IA (`modeles.ts`).
+- **Une application = un dossier** : `src/solfege/`, `src/balade/`. Elle fournit ses deux écrans
+  (Nouveau, Historique) et se déclare dans **`src/applications.tsx`** (nom, logo, textes, dossiers,
+  écrans). Le contrat est dans `src/socle/application.ts`.
+- **Règles** : le socle n'importe jamais rien d'une application ; une application n'importe rien
+  d'une autre application ; ce qui sert à deux applications monte dans le socle.
+- Ajouter une application : voir `docs/socle.md`.
+
 ## Écrans (état actuel)
 
 - Onglets **Nouveau** et **Historique**. L'écran après analyse et l'écran « Modifier » sont le **même
-  écran** (`src/ui/Nouveau.tsx`), ouvert en fenêtre depuis l'Historique.
+  écran** (`src/solfege/Nouveau.tsx`), ouvert en fenêtre depuis l'Historique.
 - **Versions** : chaque analyse crée une version ; navette « Version N sur M » en haut. Par version :
   « Supprimer cette version » (ou « Supprimer la pièce » s'il n'en reste qu'une) et « Finaliser avec
   cette version » (les autres sont supprimées définitivement, la gardée redevient la version 1). 10 versions
@@ -53,7 +67,7 @@ Google Drive.
 
 ## Connexion Google (rester connecté)
 
-- Profil et jeton gardés dans `localStorage` (`src/auth.ts`) : l'application s'ouvre sans écran de
+- Profil et jeton gardés dans `localStorage` (`src/socle/auth.ts`) : l'application s'ouvre sans écran de
   connexion pour un utilisateur déjà connecté sur l'appareil.
 - Le jeton Google dure 1 h et aucune fenêtre Google ne peut s'ouvrir hors d'un toucher (application
   sans serveur, pas de jeton de rafraîchissement). Donc : renouvellement automatique pendant un toucher
@@ -69,7 +83,7 @@ Google Drive.
 
 - **Même socle** que Solfège (connexion Google, onglets Nouveau / Historique, stockage, composants
   communs). L'application est choisie à la compilation : `VITE_APPLICATION=balade` (sinon Solfège).
-  En développement seulement : `?app=balade` dans l'adresse. Registre : `src/application.ts` (nom,
+  En développement seulement : `?app=balade` dans l'adresse. Registre : `src/applications.tsx` (nom,
   logo, dossier et tableur Google propres : « Balade – Historique »).
 - Une **photo** devient un **lieu en 3D** où l'on se déplace (comme le bonhomme de Google Maps).
   L'IA de profondeur (Depth Anything V2 Small, `public/models/profondeur.onnx`, licence Apache-2.0)
@@ -103,7 +117,7 @@ Google Drive.
 - Vidéo (lieu complet) : demandée, **pas encore faite** ; il faudra un serveur avec carte graphique.
 - Dans l'artefact Claude, les capteurs de mouvement sont interdits : seul le site installé les utilise.
 - Exemples du mode démo : les photos de test (dont la tour Eiffel, crédits dans `tests/balade/CREDITS.md`), déjà en 3D, dans l'Historique
-  (`public/exemples-balade/`, même module que Solfège : `src/storage/exemples.ts`). Les refaire :
+  (`public/exemples-balade/`, même module que Solfège : `src/socle/storage/exemples.ts`). Les refaire :
   serveur `npx vite --port 5199` lancé, puis `node tests/balade/exemples.cjs`.
 - Démo : artefact Claude « Balade » (slug `37bec61a-8670-4d5f-b1bf-80eec6a510da`). Construire avec
   `VITE_APPLICATION=balade npm run build && VITE_APPLICATION=balade node scripts/artefact.mjs`.

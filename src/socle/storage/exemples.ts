@@ -7,8 +7,8 @@
 // dans le stockage du navigateur, sous le même identifiant : il devient un morceau comme les autres.
 
 import { APPLICATION } from '../application';
-import { base64VersOctets } from '../browser/audio';
-import { fetchModel } from '../core/modeles';
+import { base64VersOctets } from '../navigateur/audio';
+import { fetchModel } from '../modeles';
 import type { SongFile, SongRecord, SongStorage } from '../types';
 
 const BASE = new URL(APPLICATION.exemples, new URL(import.meta.env.BASE_URL, window.location.href)).href;
@@ -50,7 +50,7 @@ export function withExamples(inner: SongStorage): SongStorage {
     if (!c?.xml || !c.midi) throw new Error('Fichier de l’exemple introuvable.');
     if (kind === 'musicxml') return new Blob([c.xml], { type: 'application/vnd.recordare.musicxml+xml' });
     if (kind === 'midi') return new Blob([base64VersOctets(c.midi)], { type: 'audio/midi' });
-    const { scoreToPdf } = await import('../browser/render');
+    const { scoreToPdf } = await import('../navigateur/render');
     return scoreToPdf(c.xml);
   }
 

@@ -10,7 +10,7 @@ const src = path.join(root, 'dist'), out = path.join(root, 'dist-artefact');
 fs.rmSync(out, { recursive: true, force: true });
 fs.cpSync(src, out, { recursive: true });
 for (const f of fs.readdirSync(path.join(out, 'assets'))) if (f.endsWith('.wasm')) fs.rmSync(path.join(out, 'assets', f));
-// Une compilation = une application du socle (VITE_APPLICATION, voir src/application.ts) :
+// Une compilation = une application du socle (VITE_APPLICATION, voir src/applications.tsx) :
 // on ne garde que ses modèles d'IA et ses fichiers.
 const application = (process.env.VITE_APPLICATION ?? 'solfege').trim().toLowerCase();
 const AUTRES = application === 'balade'

@@ -33,10 +33,10 @@ ne quitte pas l'appareil (sauf pour être rangé dans *votre* Google Drive).
 | Séparation batterie / basse / voix / reste | **Demucs** (Hybrid Transformer, ONNX Runtime Web, WebGPU si disponible) |
 | Audio → notes | **Basic Pitch** (Spotify, ONNX) + filtres maison (harmoniques, notes redéclenchées) |
 | Batterie | détection des frappes (grosse caisse, caisse claire, charleston) |
-| Tempo, temps, mesure, premier temps, binaire / ternaire | code maison (`src/core/rhythm.ts`) |
-| Tonalité et altérations | Krumhansl-Schmuckler (`src/core/key.ts`) |
-| Mise en mesures, mains du piano, liaisons, silences | `src/core/score.ts` |
-| Partition | MusicXML (`src/core/musicxml.ts`) affiché par OpenSheetMusicDisplay, PDF par jsPDF |
+| Tempo, temps, mesure, premier temps, binaire / ternaire | code maison (`src/solfege/core/rhythm.ts`) |
+| Tonalité et altérations | Krumhansl-Schmuckler (`src/solfege/core/key.ts`) |
+| Mise en mesures, mains du piano, liaisons, silences | `src/solfege/core/score.ts` |
+| Partition | MusicXML (`src/solfege/core/musicxml.ts`) affiché par OpenSheetMusicDisplay, PDF par jsPDF |
 
 ## Lancer en local
 

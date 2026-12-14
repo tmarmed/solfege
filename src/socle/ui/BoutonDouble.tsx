@@ -1,6 +1,6 @@
 // Bouton double d'un fichier : à gauche « voir » ou « écouter », à droite « télécharger ».
 
-import { unlockAudio } from '../browser/playback';
+import { unlockAudio } from '../navigateur/playback';
 import { IconeLecture, IconeOeil, IconeTelecharger } from './Icones';
 
 interface Props {

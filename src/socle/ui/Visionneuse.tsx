@@ -2,9 +2,9 @@
 // (MIDI, audio d'origine) s'ouvre ici, avec « Télécharger » et « Fermer ».
 
 import { useEffect, useRef, useState } from 'react';
-import { midiToWav } from '../browser/playback';
+import { midiToWav } from '../navigateur/playback';
 import { IconeFermer, IconeTelecharger } from './Icones';
-import { renderPages, renderScore } from '../browser/render';
+import { renderPages, renderScore } from '../navigateur/render';
 
 export type ModeVisionneuse = 'pdf' | 'musicxml' | 'midi' | 'audio' | 'image';
 

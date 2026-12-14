@@ -1,6 +1,6 @@
 // Recherche des meilleurs seuils de transcription sur le corpus : npx tsx tests/tune.ts
 import { execFileSync } from 'node:child_process';
-import { TUNE } from '../src/core/pipeline';
+import { TUNE } from '../src/solfege/core/pipeline';
 void TUNE;
 const pieces = ['01_piano_melodie', '02_piano_deux_mains', '03_guitare_melodie', '04_guitare_arpeges', '05_piano_bach', '06_piano_ragtime', '07_duo_guitare_piano'];
 for (const minAmp of [0.38, 0.33]) for (const onsetThresh of [0.5, 0.4, 0.3]) for (const frameThresh of [0.3, 0.2]) for (const minNoteLen of [8, 5]) {

@@ -4,11 +4,11 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { SongRecord } from '../types';
-import type { PropsNouveau } from '../ui/Nouveau';
-import { InfosMorceau } from '../ui/Fichiers';
-import { FenetreNom } from '../ui/FenetreNom';
-import { IconeCube, IconeCrayon, IconePhoto } from '../ui/Icones';
+import type { SongRecord } from '../socle/types';
+import type { PropsEcranNouveau } from '../socle/application';
+import { InfosMorceau } from '../socle/ui/Fichiers';
+import { FenetreNom } from '../socle/ui/FenetreNom';
+import { IconeCube, IconeCrayon, IconePhoto } from '../socle/ui/Icones';
 import { ActionsLieu, ApercuLieu, Avancement, ErreurLieu, FichiersLieu, useVisite } from './Lieu';
 import type { ContenuVisite } from './Visite';
 import { elementsLieu, fabriquerLieu, nomPropose } from './lieux';
@@ -18,7 +18,7 @@ type Phase = 'choix' | 'fabrication' | 'fiche';
 
 const TYPES_PHOTO = 'image/*,.jpg,.jpeg,.png,.webp,.heic,.heif';
 
-export function NouveauBalade({ storage, onSongChanged, onVoirHistorique, ouvertAilleurs }: PropsNouveau) {
+export function NouveauBalade({ storage, onSongChanged, onVoirHistorique, ouvertAilleurs }: PropsEcranNouveau) {
   const [phase, setPhase] = useState<Phase>('choix');
   const [fichier, setFichier] = useState<File | null>(null);
   const [urlPhoto, setUrlPhoto] = useState<string | null>(null);

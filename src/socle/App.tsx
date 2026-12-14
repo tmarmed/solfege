@@ -1,33 +1,21 @@
 // Coque de l'application : connexion, en-tête et les deux onglets.
 
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
-import type { ComponentType } from 'react';
 import { DEMO_DISPONIBLE, fetchUserInfo, googleConfigure, isDemoMode, prechargerConnexion, renouvelerSession, sessionMemorisee, signIn, signOut, surEtatSession } from './auth';
 import type { EtatSession } from './auth';
 import { createStorage } from './storage';
-import { ajouterExempleParDefaut } from './storage/exempleParDefaut';
 import type { UserInfo } from './types';
 import { APPLICATION } from './application';
 import { Connexion } from './ui/Connexion';
 import { Logo } from './ui/Logo';
-import { Historique } from './ui/Historique';
-import type { PropsHistorique } from './ui/Historique';
-import { Nouveau } from './ui/Nouveau';
-import type { PropsNouveau } from './ui/Nouveau';
 
 type Onglet = 'nouveau' | 'historique';
 type Phase = 'chargement' | 'connexion' | 'pret';
 
 const DEMO = isDemoMode();
 
-/** Les deux onglets de chaque application du socle (Balade : chargé à part, avec son moteur 3D). */
-const ECRANS: { Nouveau: ComponentType<PropsNouveau>; Historique: ComponentType<PropsHistorique> } =
-  APPLICATION.id === 'balade'
-    ? {
-        Nouveau: lazy(() => import('./balade/NouveauBalade').then((m) => ({ default: m.NouveauBalade }))),
-        Historique: lazy(() => import('./balade/HistoriqueBalade').then((m) => ({ default: m.HistoriqueBalade }))),
-      }
-    : { Nouveau, Historique };
+/** Les deux onglets de l'application publiée, fournis par elle (src/applications.tsx). */
+const ECRANS = { Nouveau: lazy(APPLICATION.ecrans.Nouveau), Historique: lazy(APPLICATION.ecrans.Historique) };
 
 function messageDe(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -72,10 +60,10 @@ export default function App() {
   const storage = useMemo(() => (phase === 'pret' ? createStorage(DEMO ? 'demo' : 'google') : null), [phase]);
   const refresh = useCallback(() => setRefreshKey((k) => k + 1), []);
 
-  // Version Google : à la première connexion, un exemple est déposé dans l'historique (Sheet + Drive).
+  // Version Google : ce que l'application prévoit à la première connexion (ex. un exemple dans l'historique).
   useEffect(() => {
-    if (DEMO || !storage || !utilisateur?.email || APPLICATION.id !== 'solfege') return;
-    void ajouterExempleParDefaut(storage, utilisateur.email, refresh).catch((e) => console.warn('Exemple par défaut :', e));
+    if (DEMO || !storage || !utilisateur?.email || !APPLICATION.premiereConnexion) return;
+    void APPLICATION.premiereConnexion(storage, utilisateur.email, refresh).catch((e) => console.warn('Première connexion :', e));
   }, [storage, utilisateur, refresh]);
 
   const connecter = async () => {

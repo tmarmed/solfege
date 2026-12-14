@@ -9,7 +9,7 @@ const fs = require('fs');
   page.on('pageerror', (e) => console.log('pageerror:', e.message));
   await page.goto('http://localhost:5199/?demo');
   const b64 = await page.evaluate(async (xml) => {
-    const { scoreToPdf } = await import('/src/browser/render.ts');
+    const { scoreToPdf } = await import('/src/socle/navigateur/render.ts');
     const blob = await scoreToPdf(xml);
     const buf = new Uint8Array(await blob.arrayBuffer());
     let s = '';

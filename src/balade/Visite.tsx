@@ -7,8 +7,8 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { PackedSplats, SparkRenderer, SplatMesh } from '@sparkjsdev/spark';
-import { inClaudeArtifact } from '../browser/save';
-import { IconeFermer, IconeTelecharger } from '../ui/Icones';
+import { inClaudeArtifact } from '../socle/navigateur/save';
+import { IconeFermer, IconeTelecharger } from '../socle/ui/Icones';
 import { Deplacement, DetecteurPas, limitesPour, lireJoystick } from './deplacement';
 import type { InfosLieu } from './moteur';
 

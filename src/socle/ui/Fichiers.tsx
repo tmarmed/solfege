@@ -2,7 +2,7 @@
 // « Morceau original ». Communs à l'Historique et à l'écran de modification.
 
 import { useCallback, useState } from 'react';
-import { saveFile } from '../browser/save';
+import { saveFile } from '../navigateur/save';
 import type { FileKind, SongFile, SongStorage } from '../types';
 import { grouperParInstrument } from '../versions';
 import { BoutonDouble } from './BoutonDouble';

@@ -2,7 +2,7 @@
 // « Nouveau » : c'est le même écran (fiche avec ses versions), dans sa propre fenêtre, sur la même fiche.
 
 import { useCallback, useEffect, useState } from 'react';
-import type { SongRecord, SongStorage } from '../types';
+import type { SongRecord, SongStorage } from '../socle/types';
 import { Nouveau } from './Nouveau';
 
 export type ActionFiche = 'modifier' | 'reenregistrer' | 'relancer';

@@ -1,6 +1,6 @@
 // Côté page : décodage du fichier audio et dialogue avec le Web Worker d'analyse.
 
-import { creerContexteAudio } from './audio';
+import { creerContexteAudio } from '../../socle/navigateur/audio';
 import type { RawAnalysis, SeparationMode } from '../core/pipeline';
 import type { AnalyzeRequest, WorkerReply } from '../core/worker';
 

@@ -3,7 +3,7 @@
 
 import { ENTETES, GoogleStorage } from './google';
 
-import { FauxGoogle, egal, fauxCache, verifier } from '../../tests/fauxGoogle';
+import { FauxGoogle, egal, fauxCache, verifier } from '../../../tests/fauxGoogle';
 
 const google = new FauxGoogle();
 const cache = fauxCache();

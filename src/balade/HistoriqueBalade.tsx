@@ -2,9 +2,9 @@
 // (aperçu à toucher pour explorer, fichiers, Renommer · Refaire · Supprimer).
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { STATUS_LABEL } from '../types';
-import type { SongRecord, SongStorage } from '../types';
-import type { PropsHistorique } from '../ui/Historique';
+import { STATUS_LABEL } from '../socle/types';
+import type { SongRecord, SongStorage } from '../socle/types';
+import type { PropsEcranHistorique } from '../socle/application';
 import { ActionsLieu, ApercuLieu, Avancement, ErreurLieu, FichiersLieu, useVisite } from './Lieu';
 import { enCours, fabriquerLieu } from './lieux';
 import type { Progression } from './lieux';
@@ -22,7 +22,7 @@ function interrompu(l: SongRecord): boolean {
   return (l.statut === 'analyse' || l.statut === 'en_attente') && !enCours().includes(l.id);
 }
 
-export function HistoriqueBalade({ storage, refreshKey, actif = true }: PropsHistorique) {
+export function HistoriqueBalade({ storage, refreshKey, actif = true }: PropsEcranHistorique) {
   const [lieux, setLieux] = useState<SongRecord[] | null>(null);
   const [chargement, setChargement] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
