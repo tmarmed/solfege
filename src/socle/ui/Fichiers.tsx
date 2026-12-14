@@ -7,6 +7,7 @@ import type { FileKind, SongFile, SongStorage } from '../types';
 import { grouperParInstrument } from '../versions';
 import { BoutonDouble } from './BoutonDouble';
 import { IconeDossier } from './Icones';
+import { Resultats } from './Resultats';
 import { Visionneuse } from './Visionneuse';
 import type { OuvertureVisionneuse } from './Visionneuse';
 
@@ -14,17 +15,18 @@ const LIBELLE_TYPE: Record<FileKind, string> = { audio: 'Audio', pdf: 'PDF', mus
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** Visionneuse + téléchargement d'un fichier enregistré, partagés par les deux composants ci-dessous. */
-function useFichiers(storage: SongStorage, songId: string, onErreur: (m: string | null) => void) {
+/** Visionneuse + téléchargement d'un fichier enregistré : communs à toutes les applications. */
+export function useFichiers(storage: SongStorage, songId: string, onErreur: (m: string | null) => void) {
   const [visio, setVisio] = useState<OuvertureVisionneuse | null>(null);
   const [occupe, setOccupe] = useState<string | null>(null);
   const fermer = useCallback(() => setVisio(null), []);
   const lire = (f: SongFile) => storage.getFile(songId, f);
-  const telecharger = async (f: SongFile) => {
+  /** `nom` : nom du fichier enregistré sur l'appareil, s'il diffère du nom de stockage. */
+  const telecharger = async (f: SongFile, nom = f.name) => {
     onErreur(null);
     setOccupe(f.name);
     try {
-      const m = await saveFile(await lire(f), f.name);
+      const m = await saveFile(await lire(f), nom);
       if (m) onErreur(m);
     } catch (e) {
       onErreur(message(e));
@@ -68,19 +70,17 @@ export function ListeFichiers({ storage, songId, titre, fichiers, instruments, o
         {groupes.map((g) => (
           <li key={g.nom} className="fichiers-ligne">
             <span className="fichiers-nom">{g.nom}</span>
-            <span className="fichiers-boutons">
-              {g.fichiers.map((f) => (
-                <BoutonDouble
-                  key={f.name}
-                  libelle={LIBELLE_TYPE[f.kind]}
-                  action={f.kind === 'midi' ? 'ecouter' : 'voir'}
-                  pour={g.nom}
-                  onOuvrir={() => ouvrir(g.nom, g.fichiers, f)}
-                  onTelecharger={() => void telecharger(f)}
-                  occupe={occupe === f.name}
-                />
-              ))}
-            </span>
+            <Resultats
+              pour={g.nom}
+              sorties={g.fichiers.map((f) => ({
+                cle: f.name,
+                libelle: LIBELLE_TYPE[f.kind],
+                action: f.kind === 'midi' ? 'ecouter' : 'voir',
+                onOuvrir: () => ouvrir(g.nom, g.fichiers, f),
+                onTelecharger: () => void telecharger(f),
+                occupe: occupe === f.name,
+              }))}
+            />
           </li>
         ))}
       </ul>

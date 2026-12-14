@@ -1,4 +1,4 @@
-// Bouton double d'un fichier : à gauche « voir » ou « écouter », à droite « télécharger ».
+// Bouton double d'une sortie : à gauche « voir » ou « écouter », à droite « télécharger » (si elle se télécharge).
 
 import { unlockAudio } from '../navigateur/playback';
 import { IconeLecture, IconeOeil, IconeTelecharger } from './Icones';
@@ -9,7 +9,8 @@ interface Props {
   /** Pour les lecteurs d'écran : de quel instrument il s'agit. */
   pour: string;
   onOuvrir: () => void;
-  onTelecharger: () => void;
+  /** Absent : pas de partie « télécharger ». */
+  onTelecharger?: () => void;
   occupe?: boolean;
 }
 
@@ -30,8 +31,8 @@ export function BoutonDouble({ libelle, action, pour, onOuvrir, onTelecharger, o
         {action === 'voir' ? <IconeOeil className="icone-oeil" /> : <IconeLecture />}
         {libelle}
       </button>
-      <span className="bouton-double-separateur" aria-hidden="true" />
-      <button
+      {onTelecharger && <span className="bouton-double-separateur" aria-hidden="true" />}
+      {onTelecharger && <button
         type="button"
         className="bouton-double-telecharger"
         onClick={onTelecharger}
@@ -40,7 +41,7 @@ export function BoutonDouble({ libelle, action, pour, onOuvrir, onTelecharger, o
         title="Télécharger"
       >
         {occupe ? '…' : <IconeTelecharger />}
-      </button>
+      </button>}
     </span>
   );
 }

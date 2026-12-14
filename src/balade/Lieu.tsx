@@ -5,18 +5,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { saveFile } from '../socle/navigateur/save';
 import type { SongRecord, SongStorage } from '../socle/types';
-import { BoutonDouble } from '../socle/ui/BoutonDouble';
 import { useRenommerSupprimer } from '../socle/ui/Actions';
-import { Libelle } from '../socle/ui/Fichiers';
+import { Libelle, useFichiers } from '../socle/ui/Fichiers';
+import { Resultats } from '../socle/ui/Resultats';
+import type { Sortie } from '../socle/ui/Resultats';
 import { IconeCorbeille, IconeCrayon, IconeCube, IconeRelancer } from '../socle/ui/Icones';
 import { Avancement, ErreurCopiable as ErreurLieu } from '../socle/ui/Travail';
-import { Visionneuse } from '../socle/ui/Visionneuse';
-import type { OuvertureVisionneuse } from '../socle/ui/Visionneuse';
 import { apercuDe, chargerLieu, nomScene, photoDe, sceneDe } from './lieux';
 import { Visite } from './Visite';
 import type { ContenuVisite, OuvertureVisite } from './Visite';
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
  * Visite en plein écran d'un lieu : depuis ses fichiers enregistrés, ou depuis les taches juste
@@ -67,46 +65,28 @@ export function ApercuLieu({ storage, lieu, onExplorer }: { storage: SongStorage
 
 /** Fichiers du lieu : « Lieu en 3D » (explorer · télécharger .spz) et « Photo » (voir · télécharger). */
 export function FichiersLieu({ storage, lieu, onExplorer, onErreur }: { storage: SongStorage; lieu: SongRecord; onExplorer: () => void; onErreur: (m: string | null) => void }) {
-  const [visio, setVisio] = useState<OuvertureVisionneuse | null>(null);
-  const [occupe, setOccupe] = useState<string | null>(null);
-  const fermer = useCallback(() => setVisio(null), []);
+  const { setVisio, occupe, lire, telecharger, fenetre } = useFichiers(storage, lieu.id, onErreur);
   const scene = sceneDe(lieu), photo = photoDe(lieu);
-  const telecharger = async (f: typeof scene, nom: string) => {
-    if (!f) return;
-    onErreur(null);
-    setOccupe(f.name);
-    try {
-      const m = await saveFile(await storage.getFile(lieu.id, f), nom);
-      if (m) onErreur(m);
-    } catch (e) {
-      onErreur(message(e));
-    } finally {
-      setOccupe(null);
-    }
-  };
+  const sorties: Sortie[] = [];
+  if (scene) {
+    // Le lieu se télécharge sous le nom du lieu (« Tour Eiffel.spz »).
+    sorties.push({ cle: scene.name, libelle: 'Lieu en 3D', action: 'voir', onOuvrir: onExplorer, onTelecharger: () => void telecharger(scene, nomScene(lieu.titre)), occupe: occupe === scene.name });
+  }
+  if (photo) {
+    sorties.push({
+      cle: photo.name,
+      libelle: 'Photo',
+      action: 'voir',
+      onOuvrir: () => setVisio({ titre: lieu.titre, sousTitre: 'Photo d’origine', mode: 'image', charger: async () => ({ image: await lire(photo) }), telecharger: () => telecharger(photo) }),
+      onTelecharger: () => void telecharger(photo),
+      occupe: occupe === photo.name,
+    });
+  }
   return (
-    <div className="fichiers-boutons">
-      {scene && (
-        <BoutonDouble libelle="Lieu en 3D" action="voir" pour={lieu.titre} onOuvrir={onExplorer} onTelecharger={() => void telecharger(scene, nomScene(lieu.titre))} occupe={occupe === scene.name} />
-      )}
-      {photo && (
-        <BoutonDouble
-          libelle="Photo"
-          action="voir"
-          pour={lieu.titre}
-          onOuvrir={() => setVisio({
-            titre: lieu.titre,
-            sousTitre: 'Photo d’origine',
-            mode: 'image',
-            charger: async () => ({ image: await storage.getFile(lieu.id, photo) }),
-            telecharger: () => telecharger(photo, photo.name),
-          })}
-          onTelecharger={() => void telecharger(photo, photo.name)}
-          occupe={occupe === photo.name}
-        />
-      )}
-      {visio && <Visionneuse ouverture={visio} onFermer={fermer} />}
-    </div>
+    <>
+      <Resultats pour={lieu.titre} sorties={sorties} />
+      {fenetre}
+    </>
   );
 }
 

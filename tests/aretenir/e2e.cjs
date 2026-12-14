@@ -78,6 +78,17 @@ const path = require('path');
   // Historique : le cours y est, avec son résumé ; après rechargement, la fiche se rouvre
   await page.getByRole('tab', { name: 'Historique' }).click();
   await page.waitForSelector('article.chanson');
+  // Résultats dans l'Historique : un bouton par sortie (la fiche, chaque exercice), comme les partitions de Solfège
+  const premiere = page.locator('article.chanson').first();
+  verifier(await premiere.locator('.bouton-double-principal').count() === 2, 'Historique : boutons « Fiche du cours » et « Exercice 1 »');
+  await premiere.getByRole('button', { name: /Voir Exercice 1/ }).click();
+  await page.waitForSelector('.fenetre .question');
+  verifier(true, 'le bouton « Exercice 1 » ouvre l’exercice');
+  await page.getByRole('button', { name: 'Fermer' }).click();
+  await premiere.getByRole('button', { name: /Voir Fiche du cours/ }).click();
+  await page.waitForSelector('.fenetre .point');
+  await page.getByRole('button', { name: 'Fermer' }).click();
+  await page.screenshot({ path: photo('10b-historique-resultats'), fullPage: true });
   console.log('historique :', (await page.locator('article.chanson').first().innerText()).replace(/\n+/g, ' | ').slice(0, 200));
   await page.reload();
   await page.getByRole('tab', { name: 'Historique' }).click();

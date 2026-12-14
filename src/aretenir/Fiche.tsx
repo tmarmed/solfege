@@ -3,18 +3,15 @@
 // ensuite), et pour chaque point, les questions où il sert.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { saveFile } from '../socle/navigateur/save';
 import type { SongRecord, SongStorage } from '../socle/types';
 import { useRenommerSupprimer } from '../socle/ui/Actions';
-import { BoutonDouble } from '../socle/ui/BoutonDouble';
 import { ChoixSource, PrisePhoto } from '../socle/ui/ChoixSource';
 import { Confirmation } from '../socle/ui/Confirmation';
-import { InfosMorceau, Libelle } from '../socle/ui/Fichiers';
+import { InfosMorceau, Libelle, useFichiers } from '../socle/ui/Fichiers';
+import { Resultats } from '../socle/ui/Resultats';
 import { IconeCorbeille, IconeCrayon, IconeGauche, IconePhoto } from '../socle/ui/Icones';
 import { Avancement, ErreurCopiable } from '../socle/ui/Travail';
 import type { Progression } from '../socle/ui/Travail';
-import { Visionneuse } from '../socle/ui/Visionneuse';
-import type { OuvertureVisionneuse } from '../socle/ui/Visionneuse';
 import { elementsFiche } from './analyse';
 import type { Exercice, Fiche, Point, Question } from './analyse';
 import { ajouterExercice, changerExercice, chargerFiche, lirePhotos, photosDe, usagesDe } from './cours';
@@ -86,12 +83,10 @@ export function FicheCours({ storage, cours, ficheInitiale, vueInitiale, onChang
   const [vue, setVue] = useState<Vue>(vueInitiale ?? { genre: 'fiche' });
   const [erreur, setErreur] = useState<string | null>(null);
   const [progression, setProgression] = useState<Progression | null>(null);
-  const [visio, setVisio] = useState<OuvertureVisionneuse | null>(null);
-  const [telechargement, setTelechargement] = useState<string | null>(null);
   const [aSupprimer, setASupprimer] = useState<Exercice | null>(null);
   const [action, setAction] = useState(false);
   const photosExercice = useRef<File[]>([]);
-  const fermerVisio = useCallback(() => setVisio(null), []);
+  const fichiers = useFichiers(storage, cours.id, setErreur);
   const fermerSuppression = useCallback(() => setASupprimer(null), []);
   const actions = useRenommerSupprimer({ storage, element: cours, mots: { nom: 'cours', le: 'le cours', ce: 'ce cours' }, onChange, onSupprime });
 
@@ -253,20 +248,6 @@ export function FicheCours({ storage, cours, ficheInitiale, vueInitiale, onChang
 
   // ---------------------------------------------------------------- La fiche du cours
   const photos = photosDe(cours);
-  const telecharger = async (nom: string) => {
-    const f = photos.find((p) => p.name === nom);
-    if (!f) return;
-    setErreur(null);
-    setTelechargement(nom);
-    try {
-      const m = await saveFile(await storage.getFile(cours.id, f), f.name);
-      if (m) setErreur(m);
-    } catch (e) {
-      setErreur(message(e));
-    } finally {
-      setTelechargement(null);
-    }
-  };
   const bloque = actions.occupe;
   return (
     <div className="fiche">
@@ -305,22 +286,20 @@ export function FicheCours({ storage, cours, ficheInitiale, vueInitiale, onChang
       {photos.length > 0 && (
         <>
           <h3 className="aretenir-titre">Photos</h3>
-          <div className="fichiers-boutons">
-            {photos.map((f) => {
+          <Resultats
+            pour={cours.titre}
+            sorties={photos.map((f) => {
               const libelle = f.name.replace(/\.[a-z]+$/i, '');
-              return (
-                <BoutonDouble
-                  key={f.name}
-                  libelle={libelle}
-                  action="voir"
-                  pour={cours.titre}
-                  onOuvrir={() => setVisio({ titre: cours.titre, sousTitre: libelle, mode: 'image', charger: async () => ({ image: await storage.getFile(cours.id, f) }), telecharger: () => telecharger(f.name) })}
-                  onTelecharger={() => void telecharger(f.name)}
-                  occupe={telechargement === f.name}
-                />
-              );
+              return {
+                cle: f.name,
+                libelle,
+                action: 'voir' as const,
+                onOuvrir: () => fichiers.setVisio({ titre: cours.titre, sousTitre: libelle, mode: 'image', charger: async () => ({ image: await fichiers.lire(f) }), telecharger: () => fichiers.telecharger(f) }),
+                onTelecharger: () => void fichiers.telecharger(f),
+                occupe: fichiers.occupe === f.name,
+              };
             })}
-          </div>
+          />
         </>
       )}
 
@@ -331,7 +310,7 @@ export function FicheCours({ storage, cours, ficheInitiale, vueInitiale, onChang
         </button>
       </footer>
       {actions.fenetres}
-      {visio && <Visionneuse ouverture={visio} onFermer={fermerVisio} />}
+      {fichiers.fenetre}
     </div>
   );
 }

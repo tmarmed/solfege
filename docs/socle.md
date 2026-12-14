@@ -16,6 +16,7 @@ jamais ce que le socle fait déjà.
 | Onglet Historique (liste, Actualiser, rafraîchissement, liste vide, en-tête de carte) | `src/socle/ui/Historique.tsx` |
 | Barre d'avancement, erreur détaillée copiable avec « Relancer » | `src/socle/ui/Travail.tsx` |
 | Travaux en cours ou interrompus, texte d'erreur détaillé | `src/socle/navigateur/travaux.ts` |
+| Résultats d'un élément : un bouton par sortie (voir ou écouter, télécharger si possible), visionneuse et téléchargement | `src/socle/ui/Resultats.tsx`, `useFichiers` dans `src/socle/ui/Fichiers.tsx` |
 | Renommer et supprimer un élément (fenêtre du nom, confirmation) | `src/socle/ui/Actions.tsx` |
 | Fenêtre plein écran de l'Historique (« Modifier ») | `src/socle/ui/Fenetre.tsx` |
 | Micro, lecture audio, enregistrement d'un fichier sur l'appareil, journal d'erreurs | `src/socle/navigateur/` |

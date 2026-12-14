@@ -13,12 +13,14 @@ import { EnteteCarte, ListeHistorique, formatDate, useHistorique } from '../socl
 import { IconeCorbeille, IconeCrayon } from '../socle/ui/Icones';
 import { Avancement, ErreurCopiable } from '../socle/ui/Travail';
 import type { Progression } from '../socle/ui/Travail';
-import { relancerCours } from './cours';
+import { Resultats } from '../socle/ui/Resultats';
+import { exercicesDe, relancerCours } from './cours';
 import { FicheCours } from './Fiche';
+import type { Vue } from './Fiche';
 
 export function HistoriqueARetenir({ storage, refreshKey, actif = true, onOuvertureFiche }: PropsEcranHistorique) {
   const etat = useHistorique(storage, refreshKey, actif, (c) => c.statut === 'analyse' && !interrompu(c));
-  const [fenetre, setFenetre] = useState<{ id: string; ajout: boolean } | null>(null);
+  const [fenetre, setFenetre] = useState<{ id: string; vue?: Vue } | null>(null);
   const [occupe, setOccupe] = useState(false);
   const [avis, setAvis] = useState(false);
   const ouvert = fenetre && etat.elements?.find((c) => c.id === fenetre.id);
@@ -41,7 +43,7 @@ export function HistoriqueARetenir({ storage, refreshKey, actif = true, onOuvert
           key={c.id}
           storage={storage}
           cours={c}
-          onOuvrir={(ajout) => { onOuvertureFiche?.(c.id); setFenetre({ id: c.id, ajout }); }}
+          onOuvrir={(vue) => { onOuvertureFiche?.(c.id); setFenetre({ id: c.id, vue }); }}
           onChange={etat.remplacer}
           onSupprime={() => etat.retirer(c.id)}
         />
@@ -53,8 +55,9 @@ export function HistoriqueARetenir({ storage, refreshKey, actif = true, onOuvert
             <section className="nouveau">
               <FicheCours
                 storage={storage}
+                key={`${ouvert.id}-${fenetre.vue?.genre ?? 'fiche'}`}
                 cours={ouvert}
-                vueInitiale={fenetre.ajout ? { genre: 'ajout' } : undefined}
+                vueInitiale={fenetre.vue}
                 onChange={etat.remplacer}
                 onSupprime={() => { setFenetre(null); etat.retirer(ouvert.id); }}
                 onOccupe={setOccupe}
@@ -70,7 +73,8 @@ export function HistoriqueARetenir({ storage, refreshKey, actif = true, onOuvert
 function CarteCours({ storage, cours, onOuvrir, onChange, onSupprime }: {
   storage: SongStorage;
   cours: SongRecord;
-  onOuvrir: (ajout: boolean) => void;
+  /** Ouvre la fiche du cours dans sa fenêtre, sur la vue demandée (la fiche, un exercice, l'ajout d'un exercice). */
+  onOuvrir: (vue?: Vue) => void;
   onChange: (c: SongRecord) => void;
   onSupprime: () => void;
 }) {
@@ -111,6 +115,15 @@ function CarteCours({ storage, cours, onOuvrir, onChange, onSupprime }: {
         <>
           {statut === 'analyse' && cours.etape && <p className="etape">{cours.etape}</p>}
           {pret && <InfosMorceau elements={cours.instruments} instruments={[]} />}
+          {pret && (
+            <Resultats
+              pour={cours.titre}
+              sorties={[
+                { cle: 'fiche', libelle: 'Fiche du cours', action: 'voir', onOuvrir: () => onOuvrir() },
+                ...exercicesDe(cours).map((n) => ({ cle: `E${n}`, libelle: `Exercice ${n}`, action: 'voir' as const, onOuvrir: () => onOuvrir({ genre: 'exercice', id: `E${n}` }) })),
+              ]}
+            />
+          )}
           {statut === 'erreur' && (
             <ErreurCopiable
               texte={erreur ?? (coupe ? 'La lecture a été interrompue (page fermée ou rechargée pendant le travail).' : cours.erreur || 'La lecture du cours a échoué.')}
@@ -121,10 +134,10 @@ function CarteCours({ storage, cours, onOuvrir, onChange, onSupprime }: {
         </>
       )}
       <footer className="chanson-actions">
-        <button type="button" className="bouton bouton-secondaire" onClick={() => onOuvrir(false)} disabled={!pret || enCours || actions.occupe}>
+        <button type="button" className="bouton bouton-secondaire" onClick={() => onOuvrir()} disabled={!pret || enCours || actions.occupe}>
           <IconeCrayon /><Libelle long="Modifier" court="Modifier" />
         </button>
-        <button type="button" className="bouton bouton-secondaire" onClick={() => onOuvrir(true)} disabled={!pret || enCours || actions.occupe}>
+        <button type="button" className="bouton bouton-secondaire" onClick={() => onOuvrir({ genre: 'ajout' })} disabled={!pret || enCours || actions.occupe}>
           <Libelle long="Ajouter un exercice" court="Exercice" />
         </button>
         <button type="button" className="bouton bouton-secondaire bouton-danger-texte" onClick={actions.supprimer} disabled={enCours || actions.occupe} aria-label="Supprimer le cours">

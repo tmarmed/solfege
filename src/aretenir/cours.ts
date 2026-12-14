@@ -11,6 +11,12 @@ import { chargerProximite, lirePages, preparerPhoto } from './lecture';
 export const NOM_FICHE = 'fiche.json';
 export const ficheDe = (c: SongRecord): SongFile | undefined => c.fichiers.find((f) => f.kind === 'analyse' && f.name === NOM_FICHE);
 export const photosDe = (c: SongRecord): SongFile[] => c.fichiers.filter((f) => f.kind === 'image');
+/** Numéros des exercices d'un cours, lus dans le nom de leurs photos (« Exercice 2 - page 1.jpg ») : pas besoin d'ouvrir la fiche. */
+export function exercicesDe(c: SongRecord): number[] {
+  const n = new Set<number>();
+  for (const f of photosDe(c)) { const m = /^Exercice (\d+) - /.exec(f.name); if (m) n.add(Number(m[1])); }
+  return [...n].sort((a, b) => a - b);
+}
 const nettoyer = (nom: string) => nom.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
 
 /** Ce que la lecture des photos a donné, avant tout enregistrement. */
