@@ -6,7 +6,7 @@ import type { PropsEcranHistorique } from '../socle/application';
 import { interrompu } from '../socle/navigateur/travaux';
 import { STATUS_LABEL } from '../socle/types';
 import type { SongRecord, SongStorage } from '../socle/types';
-import { useRenommerSupprimer } from '../socle/ui/Actions';
+import { BoutonRefaire, useRenommerSupprimer } from '../socle/ui/Actions';
 import { EnteteFenetre, Fenetre } from '../socle/ui/Fenetre';
 import { InfosMorceau, Libelle } from '../socle/ui/Fichiers';
 import { EnteteCarte, ListeHistorique, formatDate, useHistorique } from '../socle/ui/Historique';
@@ -14,7 +14,7 @@ import { IconeCorbeille, IconeCrayon } from '../socle/ui/Icones';
 import { Avancement, ErreurCopiable } from '../socle/ui/Travail';
 import type { Progression } from '../socle/ui/Travail';
 import { Resultats } from '../socle/ui/Resultats';
-import { exercicesDe, relancerCours } from './cours';
+import { exercicesDe, photosDe, relancerCours } from './cours';
 import { FicheCours } from './Fiche';
 import type { Vue } from './Fiche';
 
@@ -140,6 +140,12 @@ function CarteCours({ storage, cours, onOuvrir, onChange, onSupprime }: {
         <button type="button" className="bouton bouton-secondaire" onClick={() => onOuvrir({ genre: 'ajout' })} disabled={!pret || enCours || actions.occupe}>
           <Libelle long="Ajouter un exercice" court="Exercice" />
         </button>
+        <BoutonRefaire
+          libelle="Refaire la fiche"
+          onRefaire={() => void relancer()}
+          disabled={enCours || actions.occupe || !photosDe(cours).length}
+          avertissement={{ titre: 'Refaire la fiche ?', texte: 'Les photos du cours et des exercices, déjà enregistrées, sont relues : les points à retenir et les liens avec les questions sont refaits. Les corrections faites à la main sont remplacées.' }}
+        />
         <button type="button" className="bouton bouton-secondaire bouton-danger-texte" onClick={actions.supprimer} disabled={enCours || actions.occupe} aria-label="Supprimer le cours">
           <IconeCorbeille /><Libelle long="Supprimer" court="Supprimer" />
         </button>

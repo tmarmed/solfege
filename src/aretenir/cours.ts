@@ -90,7 +90,8 @@ export async function creerCours(storage: SongStorage, lecture: Lecture, titre: 
   }
 }
 
-/** Relance la lecture d'un cours resté en erreur, à partir de ses photos déjà enregistrées (rien à renvoyer). */
+/** Refait la fiche d'un cours (après une erreur, ou « Refaire ») à partir de ses photos déjà enregistrées :
+ * le cours et ses exercices sont relus, rien n'est à renvoyer. Les corrections faites à la main sont remplacées. */
 export async function relancerCours(storage: SongStorage, cours: SongRecord, avance: (p: Progression) => void): Promise<{ cours: SongRecord; fiche: Fiche }> {
   await storage.prepare?.().catch(() => {});
   let etape = 'ouverture des photos';
@@ -107,8 +108,19 @@ export async function relancerCours(storage: SongStorage, cours: SongRecord, ava
     const tout = textes.join('\n');
     const points = extrairePoints(tout);
     if (points.length === 0) throw new Error('Aucun point à retenir n’a été trouvé sur ces photos.');
+    // Les exercices déjà photographiés sont relus aussi, et reliés aux nouveaux points (« Refaire »).
+    const exercices: Exercice[] = [];
+    const numeros = exercicesDe(cours);
+    for (const [i, n] of numeros.entries()) {
+      etape = `exercice ${n}`;
+      const pagesEx = photosDe(cours).filter((f) => f.name.startsWith(`Exercice ${n} - `)).sort((a, b) => a.name.localeCompare(b.name, 'fr', { numeric: true }));
+      const blobs: Blob[] = [];
+      for (const p of pagesEx) blobs.push(await storage.getFile(cours.id, p));
+      const lus = await lirePages(blobs, (f, message) => avance({ fraction: 0.9 + (0.09 * (i + f)) / numeros.length, message: `Exercice ${n} : ${message}` }));
+      exercices.push(relier(extraireExercice(lus.join('\n'), `E${n}`, `Exercice ${n}`), points, await chargerProximite()));
+    }
     etape = 'enregistrement de la fiche';
-    const fiche: Fiche = { matiere: reconnaitre(tout).matiere, pages: pages.length, points, exercices: [] };
+    const fiche: Fiche = { matiere: reconnaitre(tout).matiere, pages: pages.length, points, exercices };
     const c = await enregistrerFiche(storage, (await storage.listSongs()).find((x) => x.id === cours.id) ?? cours, fiche);
     avance({ fraction: 1, message: 'Terminé' });
     return { cours: c, fiche };

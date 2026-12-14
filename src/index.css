@@ -872,3 +872,7 @@ button.point:hover { border-color: #b9cdf0; }
 .accueil-textes strong { font-size: 1.05rem; }
 .retour-accueil { flex: none; width: 40px; height: 40px; margin-left: -8px; border: 0; border-radius: 10px; background: transparent; color: var(--texte); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 .retour-accueil:hover { background: var(--fond); }
+
+/* Quatre boutons sous une carte (avec « Refaire ») : libellés courts, pour qu'aucun ne soit coupé. */
+.chanson-actions:has(> .bouton:nth-of-type(4)) .libelle-long { display: none; }
+.chanson-actions:has(> .bouton:nth-of-type(4)) .libelle-court { display: inline; }

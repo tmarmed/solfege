@@ -17,6 +17,7 @@ jamais ce que le socle fait déjà.
 | Barre d'avancement, erreur détaillée copiable avec « Relancer » | `src/socle/ui/Travail.tsx` |
 | Travaux en cours ou interrompus, texte d'erreur détaillé | `src/socle/navigateur/travaux.ts` |
 | Résultats d'un élément : un bouton par sortie (voir ou écouter, télécharger si possible), visionneuse et téléchargement | `src/socle/ui/Resultats.tsx`, `useFichiers` dans `src/socle/ui/Fichiers.tsx` |
+| « Refaire » sur chaque carte de l'historique : le travail est refait à partir de ce qui est déjà enregistré (rien à renvoyer), avec une confirmation quand des corrections seraient remplacées | `BoutonRefaire` dans `src/socle/ui/Actions.tsx` (Solfège : nouvelle version ; Balade : lieu refait en 3D ; À retenir : fiche et exercices relus) |
 | Renommer et supprimer un élément (fenêtre du nom, confirmation) | `src/socle/ui/Actions.tsx` |
 | Fenêtre plein écran de l'Historique (« Modifier ») | `src/socle/ui/Fenetre.tsx` |
 | Micro, lecture audio, enregistrement d'un fichier sur l'appareil, journal d'erreurs | `src/socle/navigateur/` |

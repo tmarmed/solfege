@@ -557,6 +557,23 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
     }
   }
 
+  /** « Refaire » (Historique) : nouvelle analyse complète du même morceau, avec les mêmes réglages, en nouvelle version. */
+  async function refaireVersion(c: SongRecord) {
+    if (versionsDe(c).length >= MAX_VERSIONS) { setErreur(`${MAX_VERSIONS} versions au plus : supprimez-en une avant de refaire l’analyse.`); return; }
+    const v = derniereVersion(c);
+    setPhase('analyse');
+    setErreur(null);
+    setProgression({ fraction: 0, message: 'Récupération du morceau original (déjà enregistré)' });
+    try {
+      await storage.prepare?.().catch(() => {});
+      const f = await audioDeVersion(storage, c, v.numero);
+      await lancer({ fichier: f, titre: c.titre, chanson: c, origine: 'analyse refaite', dureeSecondes: v.dureeSecondes, reglages: v.reglages });
+    } catch (e) {
+      setErreur(`Impossible de refaire l’analyse : ${message(e)}`);
+      setPhase('fiche');
+    }
+  }
+
   /** « Appliquer » de « Corriger si besoin » : une nouvelle version, sans refaire l'écoute si l'analyse est gardée. */
   async function relancerReglages(r: Reglages, m: SeparationMode) {
     if (!chanson || !versionVue) return;
@@ -675,6 +692,7 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
       else void demarrerMicro();
     }
     if (ouvrir.action === 'relancer') void relancerVersion(c, derniereVersion(c).numero);
+    if (ouvrir.action === 'refaire') void refaireVersion(c);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ouvrir]);
 

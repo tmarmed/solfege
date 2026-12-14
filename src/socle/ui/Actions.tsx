@@ -7,6 +7,8 @@ import type { SongRecord, SongStorage } from '../types';
 import { texteSuppressionPiece } from '../versions';
 import { Confirmation } from './Confirmation';
 import { FenetreNom } from './FenetreNom';
+import { Libelle } from './Fichiers';
+import { IconeRelancer } from './Icones';
 
 interface Options {
   storage: SongStorage;
@@ -83,4 +85,29 @@ export function useRenommerSupprimer({ storage, element, mots, apresRenommage, o
     </>
   );
   return { renommer: () => setNom(true), supprimer: () => setConfirmation(true), occupe, erreur, fenetres };
+}
+
+/**
+ * « Refaire », sur chaque carte de l'historique, dans toutes les applications : le travail est refait à partir
+ * de ce qui est déjà enregistré (photos, morceau…), sans rien renvoyer. Avec `avertissement`, une confirmation
+ * dit d'abord ce qui sera remplacé.
+ */
+export function BoutonRefaire({ libelle = 'Refaire', onRefaire, disabled, avertissement }: {
+  libelle?: string;
+  onRefaire: () => void;
+  disabled?: boolean;
+  avertissement?: { titre: string; texte: string };
+}) {
+  const [confirmer, setConfirmer] = useState(false);
+  const fermer = useCallback(() => setConfirmer(false), []);
+  return (
+    <>
+      <button type="button" className="bouton bouton-secondaire" onClick={() => (avertissement ? setConfirmer(true) : onRefaire())} disabled={disabled}>
+        <IconeRelancer /><Libelle long={libelle} court="Refaire" />
+      </button>
+      {confirmer && avertissement && (
+        <Confirmation titre={avertissement.titre} texte={avertissement.texte} bouton="Refaire" genre="principal" onConfirmer={() => { setConfirmer(false); onRefaire(); }} onAnnuler={fermer} />
+      )}
+    </>
+  );
 }
