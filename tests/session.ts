@@ -11,7 +11,7 @@ const { chromium } = createRequire(import.meta.url)('playwright') as { chromium:
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Page = any; type Route = any;
 
-const URL_APP = 'http://localhost:5199/';
+const URL_APP = 'http://localhost:5199/?app=solfege';
 const google = new FauxGoogle();
 const jetonsValides = new Set<string>();
 let numero = 0;

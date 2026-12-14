@@ -3,8 +3,13 @@ import { defineConfig, loadEnv } from 'vite'
 import type { Plugin } from 'vite'
 
 // Page d'accueil propre à chaque application du socle (VITE_APPLICATION, voir src/applications.tsx) :
-// titre, description, manifeste et icônes. Solfège garde sa page telle quelle.
+// titre, description, manifeste et icônes. Solfège garde sa page telle quelle ; « atelier » (par défaut) réunit toutes les applications.
 const PAGES: Record<string, { nom: string; description: string; recherche: string }> = {
+  atelier: {
+    nom: 'Atelier',
+    description: 'Atelier : toutes les applications réunies (Solfège, Balade, À retenir).',
+    recherche: 'Page d’accueil qui réunit plusieurs applications : Solfège (partitions d’un morceau ou d’un chant), Balade (une photo devient un lieu en 3D) et À retenir (les points à retenir d’un cours et leur usage dans les exercices).',
+  },
   balade: {
     nom: 'Balade',
     description: 'Balade : transformez une photo en lieu en 3D, où l’on se déplace en marchant avec son téléphone.',
@@ -37,7 +42,7 @@ function pageApplication(application: string): Plugin {
 // Chemins relatifs : le site fonctionne dans un sous-dossier (GitHub Pages).
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
-  const application = (process.env.VITE_APPLICATION ?? env.VITE_APPLICATION ?? 'solfege').trim().toLowerCase()
+  const application = (process.env.VITE_APPLICATION ?? env.VITE_APPLICATION ?? '').trim().toLowerCase() || 'atelier'
   return {
     base: './',
     plugins: [react(), pageApplication(application)],

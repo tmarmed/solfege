@@ -7,7 +7,7 @@ const fs = require('fs');
   const browser = await chromium.launch();
   const page = await browser.newPage();
   page.on('pageerror', (e) => console.log('pageerror:', e.message));
-  await page.goto('http://localhost:5199/?demo');
+  await page.goto('http://localhost:5199/?app=solfege&demo');
   const b64 = await page.evaluate(async (xml) => {
     const { scoreToPdf } = await import('/src/socle/navigateur/render.ts');
     const blob = await scoreToPdf(xml);

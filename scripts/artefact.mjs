@@ -10,14 +10,16 @@ const src = path.join(root, 'dist'), out = path.join(root, 'dist-artefact');
 fs.rmSync(out, { recursive: true, force: true });
 fs.cpSync(src, out, { recursive: true });
 for (const f of fs.readdirSync(path.join(out, 'assets'))) if (f.endsWith('.wasm')) fs.rmSync(path.join(out, 'assets', f));
-// Une compilation = une application du socle (VITE_APPLICATION, voir src/applications.tsx) :
+// Une compilation = une application du socle, ou toutes (atelier) (VITE_APPLICATION, voir src/applications.tsx) :
 // on ne garde que ses modèles d'IA et ses fichiers.
-const application = (process.env.VITE_APPLICATION ?? 'solfege').trim().toLowerCase();
+const application = (process.env.VITE_APPLICATION ?? '').trim().toLowerCase() || 'atelier';
 const FICHIERS = {
   solfege: ['models/htdemucs.onnx', 'models/basic-pitch.onnx', 'exemples', 'manifest.webmanifest', 'favicon.svg', 'apple-touch-icon.png', 'icone-192.png', 'icone-512.png', 'ort'],
   balade: ['models/profondeur.onnx', 'exemples-balade', 'manifest-balade.webmanifest', 'favicon-balade.svg', 'apple-touch-icon-balade.png', 'icone-balade-192.png', 'icone-balade-512.png', 'ort'],
   aretenir: ['models/aretenir', 'ocr', 'exemples-aretenir', 'manifest-aretenir.webmanifest', 'favicon-aretenir.svg', 'apple-touch-icon-aretenir.png', 'icone-aretenir-192.png', 'icone-aretenir-512.png'],
 };
+// L'atelier (par défaut) réunit toutes les applications : il garde tout.
+FICHIERS.atelier = [...Object.values(FICHIERS).flat(), 'manifest-atelier.webmanifest', 'favicon-atelier.svg', 'apple-touch-icon-atelier.png', 'icone-atelier-192.png', 'icone-atelier-512.png'];
 // Les fichiers des autres applications sont retirés (ceux que l'application partage restent).
 const AUTRES = [...new Set(Object.entries(FICHIERS).filter(([a]) => a !== application).flatMap(([, f]) => f))].filter((f) => !FICHIERS[application].includes(f));
 for (const f of AUTRES) fs.rmSync(path.join(out, f), { recursive: true, force: true });

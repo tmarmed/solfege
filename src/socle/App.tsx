@@ -5,7 +5,8 @@ import { DEMO_DISPONIBLE, fetchUserInfo, googleConfigure, isDemoMode, precharger
 import type { EtatSession } from './auth';
 import { createStorage } from './storage';
 import type { UserInfo } from './types';
-import { APPLICATION } from './application';
+import { APPLICATION, ATELIER, ouvrirApplication } from './application';
+import { IconeGauche } from './ui/Icones';
 import { Connexion } from './ui/Connexion';
 import { Logo } from './ui/Logo';
 
@@ -117,6 +118,11 @@ export default function App() {
       <header className="entete">
         <div className="entete-contenu">
           <div className="marque">
+            {ATELIER && (
+              <button type="button" className="retour-accueil" onClick={() => ouvrirApplication(null)} aria-label="Toutes les applications" title="Toutes les applications">
+                <IconeGauche />
+              </button>
+            )}
             <Logo />
             <span className="marque-nom">{APPLICATION.nom}</span>
             {DEMO && <span className="badge-demo">Mode démo</span>}

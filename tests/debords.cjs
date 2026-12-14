@@ -33,7 +33,7 @@ if (require.main === module) (async () => {
   for (const largeur of [320, 360, 375, 390, 430, 768, 1200]) {
     const ctx = await browser.newContext({ viewport: { width: largeur, height: 900 } });
     const page = await ctx.newPage();
-    await page.goto('http://localhost:5199/?demo');
+    await page.goto('http://localhost:5199/?app=solfege&demo');
     if (ZOOM !== 1) await page.addStyleTag({ content: `:root{font-size:${16 * ZOOM}px !important} button,a,label,select,input,span,p,strong{font-size-adjust:none}` });
     const res = {};
     res['Nouveau'] = await page.evaluate(verifier);

@@ -1,6 +1,7 @@
 // Les applications construites sur le socle (src/socle) : une entrée par application.
 // Ajouter une application = un dossier src/<application>/ avec ses deux écrans, plus une entrée ici
-// (voir docs/socle.md). Une compilation publie une seule application : VITE_APPLICATION=<id>.
+// (voir docs/socle.md). Une compilation publie une seule application (VITE_APPLICATION=<id>), ou toutes
+// avec la page d'accueil (VITE_APPLICATION absent ou « atelier »).
 
 import type { Application } from './socle/application';
 
@@ -10,6 +11,7 @@ export const APPLICATIONS = {
     nom: 'Solfège',
     accroche: 'Importez un morceau : Solfège reconnaît les instruments et écrit une partition pour chacun d’eux.',
     rangement: 'Vos partitions et votre historique sont rangés dans votre compte Google. Solfège n’accède qu’aux fichiers qu’il crée lui-même.',
+    accueil: { titre: 'Partitions (Solfège)', texte: 'Donnez un morceau ou chantez-le : chaque instrument reconnu reçoit sa partition (PDF, MusicXML, MIDI).' },
     prefixe: 'solfege',
     dossier: 'Solfège',
     tableur: 'Solfège – Historique',
@@ -34,6 +36,7 @@ export const APPLICATIONS = {
     nom: 'Balade',
     accroche: 'Importez une photo : Balade en fait un lieu en 3D, où l’on se déplace en marchant avec son téléphone.',
     rangement: 'Vos photos, vos lieux en 3D et votre historique sont rangés dans votre compte Google. Balade n’accède qu’aux fichiers qu’il crée lui-même.',
+    accueil: { titre: 'Lieu en 3D (Balade)', texte: 'Une photo devient un lieu en 3D où l’on se promène en marchant avec son téléphone.' },
     prefixe: 'balade',
     dossier: 'Balade',
     tableur: 'Balade – Historique',
@@ -55,6 +58,7 @@ export const APPLICATIONS = {
     nom: 'À retenir',
     accroche: 'Photographiez un cours : À retenir en tire les points à retenir, puis montre pour chaque question d’exercice les points du cours à utiliser.',
     rangement: 'Vos photos, vos fiches et votre historique sont rangés dans votre compte Google. À retenir n’accède qu’aux fichiers qu’il crée lui-même.',
+    accueil: { titre: 'Points à retenir (À retenir)', texte: 'Photographiez un cours : vous obtenez ses points à retenir. Photographiez un exercice : chaque question montre les points du cours à utiliser.' },
     prefixe: 'aretenir',
     dossier: 'À retenir',
     tableur: 'À retenir – Historique',

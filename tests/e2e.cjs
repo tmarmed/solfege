@@ -11,7 +11,7 @@ const path = require('path');
   const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor: 1 });
   page.on('console', (m) => { if (m.type() === 'error' || m.text().includes('Solfège')) console.log('console:', m.text().slice(0, 300)); });
   page.on('pageerror', (e) => console.log('pageerror:', e.message));
-  await page.goto('http://localhost:5199/?demo');
+  await page.goto('http://localhost:5199/?app=solfege&demo');
   await page.setInputFiles('input[type=file]', process.env.FICHIER || path.join(__dirname, 'corpus', `${name}.ogg`));
   // Fenêtre « Nom du morceau » : on garde le nom proposé.
   await page.getByRole('button', { name: 'Garder ce nom' }).click();

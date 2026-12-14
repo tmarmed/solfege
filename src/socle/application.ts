@@ -2,8 +2,9 @@
 // Le socle fournit : la connexion Google, l'en-tête et les onglets Nouveau / Historique, le stockage
 // (historique dans un Google Sheet, fichiers dans le compte Google, mode démo), les composants communs.
 // Chaque application fournit : son nom, son logo, ses deux écrans et ses dossiers (src/applications.tsx).
-// Une compilation publie une seule application : VITE_APPLICATION=balade (par défaut : solfege).
-// En développement, `?app=balade` dans l'adresse choisit l'application.
+// Une compilation publie une seule application (VITE_APPLICATION=balade), ou toutes
+// (VITE_APPLICATION absent ou « atelier ») : une page d'accueil les présente, et l'adresse dit laquelle
+// est ouverte (#solfege, #balade, #aretenir). En développement, `?app=balade` choisit aussi l'application.
 
 import type { ComponentType, ReactNode } from 'react';
 import { APPLICATIONS } from '../applications';
@@ -50,21 +51,45 @@ export interface Application {
   logo: ReactNode;
   /** Les deux écrans, chargés seulement pour l'application publiée. */
   ecrans: { Nouveau: Paresseux<PropsEcranNouveau>; Historique: Paresseux<PropsEcranHistorique> };
+  /** Sa carte sur la page d'accueil : titre et phrase qui dit ce qu'on obtient. */
+  accueil: { titre: string; texte: string };
   /** Facultatif : à faire une fois après la connexion Google (ex. déposer un exemple). */
   premiereConnexion?: (storage: SongStorage, email: string, onChange: () => void) => Promise<void>;
 }
 
 export type IdApplication = keyof typeof APPLICATIONS;
 
-function choisir(): IdApplication {
-  const ids = Object.keys(APPLICATIONS) as IdApplication[];
-  const env = (import.meta.env.VITE_APPLICATION ?? '').trim().toLowerCase() as IdApplication;
-  if (ids.includes(env)) return env;
-  if (import.meta.env.DEV && typeof window !== 'undefined') {
-    const demande = new URLSearchParams(window.location.search).get('app') as IdApplication | null;
-    if (demande && ids.includes(demande)) return demande;
+const IDS = Object.keys(APPLICATIONS) as IdApplication[];
+const SEULE = (import.meta.env.VITE_APPLICATION ?? '').trim().toLowerCase() as IdApplication;
+
+/** Vrai quand ce site présente toutes les applications, avec la page d'accueil. */
+export const ATELIER: boolean = !IDS.includes(SEULE);
+
+/** L'application demandée par l'adresse (#balade ; en développement aussi ?app=balade), ou null. */
+function demandee(): IdApplication | null {
+  if (typeof window === 'undefined') return null;
+  const ancre = window.location.hash.replace(/^#/, '') as IdApplication;
+  if (IDS.includes(ancre)) return ancre;
+  if (import.meta.env.DEV) {
+    const app = new URLSearchParams(window.location.search).get('app') as IdApplication | null;
+    if (app && IDS.includes(app)) return app;
   }
-  return 'solfege';
+  return null;
 }
 
-export const APPLICATION: Application = APPLICATIONS[choisir()];
+const CHOISIE: IdApplication | null = ATELIER ? demandee() : SEULE;
+
+/** Vrai quand il faut montrer la page d'accueil (aucune application choisie). */
+export const ACCUEIL: boolean = ATELIER && CHOISIE === null;
+
+/** L'application ouverte (sur la page d'accueil : la première, sans effet, rien n'y est chargé). */
+export const APPLICATION: Application = APPLICATIONS[CHOISIE ?? 'solfege'];
+
+/** Ouvre une application, ou la page d'accueil (`null`). La page repart de zéro : chaque application a ses réglages. */
+export function ouvrirApplication(id: IdApplication | null): void {
+  const url = new URL(window.location.href);
+  url.searchParams.delete('app');
+  url.hash = id ?? '';
+  window.location.assign(url.href);
+  // Changer seulement l'ancre ne recharge pas la page : on la recharge (voir main.tsx).
+}

@@ -861,3 +861,14 @@ button.point:hover { border-color: #b9cdf0; }
 .fiche > .message, .fiche .resultat-entete > .message { margin: 0; flex: 1; }
 .point-bouton { border: 0; background: none; padding: 6px 0; margin: -6px 0; font: inherit; cursor: pointer; min-width: 0; max-width: 100%; display: inline-flex; }
 .question-boutons { align-items: center; justify-content: space-between; }
+
+/* ---------- Page d'accueil (toutes les applications) ---------- */
+.accueil { display: flex; flex-direction: column; gap: 14px; }
+.accueil-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.accueil-carte { width: 100%; display: flex; align-items: flex-start; gap: 14px; text-align: left; font: inherit; color: inherit; background: var(--carte); border: 1px solid var(--bordure); border-radius: var(--rayon); padding: 16px; cursor: pointer; }
+.accueil-carte:hover { border-color: #b9cdf0; background: #fbfcff; }
+.accueil-carte .logo { flex: none; margin-top: 2px; }
+.accueil-textes { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.accueil-textes strong { font-size: 1.05rem; }
+.retour-accueil { flex: none; width: 40px; height: 40px; margin-left: -8px; border: 0; border-radius: 10px; background: transparent; color: var(--texte); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.retour-accueil:hover { background: var(--fond); }

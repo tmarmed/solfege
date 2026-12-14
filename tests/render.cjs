@@ -7,7 +7,7 @@ const fs = require('fs');
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: Number(width || 1100), height: 800 }, deviceScaleFactor: 1 });
   page.on('pageerror', (e) => console.log('pageerror:', e.message));
-  await page.goto('http://localhost:5199/?demo');
+  await page.goto('http://localhost:5199/?app=solfege&demo');
   await page.evaluate(async (xml) => {
     const { renderScore } = await import('/src/socle/navigateur/render.ts');
     document.body.innerHTML = '<div id="p" style="background:#fff;width:100%"></div>';
