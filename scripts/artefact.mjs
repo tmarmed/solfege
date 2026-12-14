@@ -17,6 +17,11 @@ const FICHIERS = {
   solfege: ['models/htdemucs.onnx', 'models/basic-pitch.onnx', 'exemples', 'manifest.webmanifest', 'favicon.svg', 'apple-touch-icon.png', 'icone-192.png', 'icone-512.png', 'ort'],
   balade: ['models/profondeur.onnx', 'exemples-balade', 'manifest-balade.webmanifest', 'favicon-balade.svg', 'apple-touch-icon-balade.png', 'icone-balade-192.png', 'icone-balade-512.png', 'ort'],
   aretenir: ['models/aretenir', 'ocr', 'exemples-aretenir', 'manifest-aretenir.webmanifest', 'favicon-aretenir.svg', 'apple-touch-icon-aretenir.png', 'icone-aretenir-192.png', 'icone-aretenir-512.png'],
+  // Les services de l'Atelier (src/services) ne sont publiés qu'avec l'atelier.
+  karaoke: ['models/htdemucs.onnx', 'ort'],
+  transcription: ['models/whisper', 'ort'],
+  texte: ['ocr'],
+  detourage: ['models/u2netp.onnx', 'ort'],
 };
 // L'atelier (par défaut) réunit toutes les applications : il garde tout.
 FICHIERS.atelier = [...Object.values(FICHIERS).flat(), 'manifest-atelier.webmanifest', 'favicon-atelier.svg', 'apple-touch-icon-atelier.png', 'icone-atelier-192.png', 'icone-atelier-512.png'];
@@ -109,12 +114,29 @@ function emballer(fichier) {
   fs.writeFileSync(fichier + '.parts.json', JSON.stringify({ parts, sizes, size: taille, encoding: 'wasm', ...(f16 ? { f16 } : {}) }));
   fs.rmSync(fichier);
 }
-for (const f of ['htdemucs.onnx', 'basic-pitch.onnx', 'profondeur.onnx']) {
+// Transcription : WHISPER=aucun (lien Claude, trop petit pour ce modèle) le retire, et l'application le dit ;
+// WHISPER=tiny prend le modèle « tiny », plus léger que « base » (par défaut).
+const whisper = path.join(out, 'models/whisper');
+const modeleVoulu = (process.env.WHISPER ?? '').trim();
+if (fs.existsSync(whisper) && modeleVoulu === 'aucun') {
+  fs.rmSync(whisper, { recursive: true, force: true });
+  fs.mkdirSync(whisper, { recursive: true });
+  fs.writeFileSync(path.join(whisper, 'modele.json'), JSON.stringify({ nom: 'aucun' }));
+} else if (fs.existsSync(whisper) && modeleVoulu && modeleVoulu !== 'base') {
+  const { fichiersWhisper, modeleWhisper } = await import('./whisper.mjs');
+  const dossier = await modeleWhisper(modeleVoulu);
+  fs.rmSync(whisper, { recursive: true, force: true });
+  fs.mkdirSync(whisper, { recursive: true });
+  for (const f of fichiersWhisper(modeleVoulu)) fs.copyFileSync(path.join(dossier, f), path.join(whisper, f));
+  fs.writeFileSync(path.join(whisper, 'modele.json'), JSON.stringify({ nom: modeleVoulu }));
+}
+if (fs.existsSync(whisper)) for (const f of fs.readdirSync(whisper)) if (!f.endsWith('.json')) emballer(path.join(whisper, f));
+for (const f of ['htdemucs.onnx', 'basic-pitch.onnx', 'profondeur.onnx', 'u2netp.onnx']) {
   const model = path.join(out, 'models', f);
   if (fs.existsSync(model)) emballer(model);
 }
-// À retenir : la langue de l'outil de lecture et les vecteurs du vocabulaire (binaires).
-for (const f of ['ocr/fra.traineddata.gz', 'models/aretenir/vecteurs-fr.bin']) {
+// À retenir et Texte d'une photo : les langues de l'outil de lecture, et les vecteurs du vocabulaire (binaires).
+for (const f of ['ocr/fra.traineddata.gz', 'ocr/eng.traineddata.gz', 'ocr/ara.traineddata.gz', 'models/aretenir/vecteurs-fr.bin']) {
   if (fs.existsSync(path.join(out, f))) emballer(path.join(out, f));
 }
 // Lieux en 3D des exemples de Balade (.spz) : même emballage (fichiers binaires refusés tels quels).

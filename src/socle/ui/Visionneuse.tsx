@@ -6,7 +6,8 @@ import { midiToWav } from '../navigateur/playback';
 import { IconeFermer, IconeTelecharger } from './Icones';
 import { renderPages, renderScore } from '../navigateur/render';
 
-export type ModeVisionneuse = 'pdf' | 'musicxml' | 'midi' | 'audio' | 'image';
+/** « pdf » : partition mise en pages ; « document » : un fichier PDF tel quel ; « texte » : un texte à lire et copier. */
+export type ModeVisionneuse = 'pdf' | 'musicxml' | 'midi' | 'audio' | 'image' | 'document' | 'texte';
 
 export interface Contenu {
   /** Partition à afficher (MusicXML). */
@@ -17,12 +18,18 @@ export interface Contenu {
   audio?: Blob;
   /** Photo (Balade). */
   image?: Blob;
+  /** Fichier PDF à afficher tel quel. */
+  document?: Blob;
+  /** Texte à lire. */
+  texte?: string;
 }
 
 export interface OuvertureVisionneuse {
   titre: string;
   sousTitre: string;
   mode: ModeVisionneuse;
+  /** Ce qui est ouvert, si le libellé du mode ne convient pas (« Musique sans la voix »…). */
+  libelle?: string;
   charger: () => Promise<Contenu>;
   telecharger: () => Promise<void>;
 }
@@ -33,6 +40,8 @@ const LIBELLE: Record<ModeVisionneuse, string> = {
   midi: 'MIDI',
   audio: 'Audio d’origine',
   image: 'Photo',
+  document: 'Document',
+  texte: 'Texte',
 };
 
 
@@ -97,6 +106,15 @@ export function Visionneuse({ ouverture, onFermer }: { ouverture: OuvertureVisio
     return () => URL.revokeObjectURL(url);
   }, [contenu]);
 
+  // Document PDF
+  const [urlDocument, setUrlDocument] = useState<string | null>(null);
+  useEffect(() => {
+    if (!contenu?.document) return;
+    const url = URL.createObjectURL(new Blob([contenu.document], { type: 'application/pdf' }));
+    setUrlDocument(url);
+    return () => URL.revokeObjectURL(url);
+  }, [contenu]);
+
   // Audio d'origine
   useEffect(() => {
     if (!contenu?.audio) return;
@@ -106,11 +124,11 @@ export function Visionneuse({ ouverture, onFermer }: { ouverture: OuvertureVisio
   }, [contenu]);
 
   return (
-    <div className="visio" role="dialog" aria-modal="true" aria-label={`${ouverture.titre} — ${ouverture.sousTitre} — ${LIBELLE[ouverture.mode]}`}>
+    <div className="visio" role="dialog" aria-modal="true" aria-label={`${ouverture.titre} — ${ouverture.sousTitre} — ${ouverture.libelle ?? LIBELLE[ouverture.mode]}`}>
       <div className="visio-entete">
         <div className="visio-titres">
           <span className="visio-titre">{ouverture.titre}</span>
-          <span className="visio-sous-titre">{ouverture.sousTitre} · {LIBELLE[ouverture.mode]}</span>
+          <span className="visio-sous-titre">{ouverture.sousTitre} · {ouverture.libelle ?? LIBELLE[ouverture.mode]}</span>
         </div>
         <div className="visio-actions">
           {(ouverture.mode === 'pdf' || ouverture.mode === 'musicxml' || ouverture.mode === 'midi') && contenu?.xml && (
@@ -145,6 +163,8 @@ export function Visionneuse({ ouverture, onFermer }: { ouverture: OuvertureVisio
         )}
         {contenu?.midi && !contenu.xml && <p className="visio-chargement">Lecture du MIDI</p>}
         {urlImage && <img className="visio-image" src={urlImage} alt={ouverture.titre} />}
+        {urlDocument && <iframe className="visio-document" src={urlDocument} title={`${ouverture.titre} — ${ouverture.libelle ?? 'Document'}`} />}
+        {contenu?.texte !== undefined && <pre className="visio-texte" tabIndex={0}>{contenu.texte || '(aucun texte)'}</pre>}
         {urlAudio && (
           <div className="visio-audio">
             <span className="visio-audio-icone" aria-hidden="true">♪</span>

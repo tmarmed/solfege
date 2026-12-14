@@ -5,7 +5,7 @@ import * as ort from 'onnxruntime-node';
 import { analyzeAudio, buildScore } from '../src/solfege/core/pipeline';
 import { toMusicXml } from '../src/solfege/core/musicxml';
 import { toMidi } from '../src/solfege/core/midi';
-import type { OrtModule } from '../src/solfege/core/ort';
+import type { OrtModule } from '../src/socle/ia/ort';
 
 const om = ort as unknown as OrtModule;
 const basicPitch = await om.InferenceSession.create(fs.readFileSync('public/models/basic-pitch.onnx'));

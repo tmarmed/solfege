@@ -21,6 +21,9 @@ jamais ce que le socle fait déjà.
 | Renommer et supprimer un élément (fenêtre du nom, confirmation) | `src/socle/ui/Actions.tsx` |
 | Fenêtre plein écran de l'Historique (« Modifier ») | `src/socle/ui/Fenetre.tsx` |
 | Micro, lecture audio, enregistrement d'un fichier sur l'appareil, journal d'erreurs | `src/socle/navigateur/` |
+| Enregistrer au micro : gros bouton rond (ou ce qui l'empêche), carte « Enregistrement en cours », logique | `src/socle/ui/Micro.tsx` (Solfège, Karaoké, Transcription, Mixage) |
+| Lire le texte d'une photo (Tesseract : français, anglais, arabe) | `src/socle/navigateur/lecture.ts` (À retenir, Texte d'une photo) |
+| Séparer un morceau en 4 pistes (Demucs) et interface ONNX commune | `src/socle/ia/` (Solfège, Karaoké) |
 | Téléchargement d'un modèle d'IA avec progression | `src/socle/modeles.ts` |
 
 ## Les applications
@@ -30,6 +33,7 @@ jamais ce que le socle fait déjà.
 | Solfège | `src/solfege/` | un morceau → une partition par instrument |
 | Balade | `src/balade/` | une photo → un lieu en 3D où l'on se promène |
 | À retenir | `src/aretenir/` | la photo d'un cours → ses points à retenir ; la photo d'un exercice → pour chaque question, les points du cours à utiliser |
+| Karaoké, Transcription, Scanner, Texte d'une photo, Détourage, Livret photo, Mixage | `src/services/` | les services de l'ancien Atelier : des applications simples, décrites dans `catalogue.tsx` (entrées, réglages, textes), avec des écrans communs (`Ecrans.tsx`) et le travail de chacune dans `execution/<service>.ts` |
 
 ## Ajouter une application
 
@@ -39,6 +43,15 @@ jamais ce que le socle fait déjà.
    nom du dossier et du tableur Google, dossier des exemples de la démo, ses deux écrans.
 3. Si elle a sa propre page d'accueil (titre, icônes) : l'ajouter dans `PAGES` de `vite.config.ts`.
 4. La lancer : `?app=<identifiant>` en développement ; `VITE_APPLICATION=<identifiant>` pour publier.
+
+## Ajouter un service simple (des fichiers en entrée, des fichiers en sortie)
+
+1. Le décrire dans `src/services/catalogue.tsx` (entrées, gros bouton rond photo ou micro, réglages, textes).
+2. Écrire son travail dans `src/services/execution/<service>.ts` : il reçoit les fichiers et les réglages,
+   et rend ses fichiers (`nom`, `libelle`, `blob`) et ses informations. Les calculs d'IA vont dans le
+   Web Worker `src/services/travailleur.ts`.
+3. L'ajouter dans `src/applications.tsx` avec `applicationDe(SERVICES.<service>)`, et ses modèles
+   dans `scripts/artefact.mjs`.
 
 ## Règles
 

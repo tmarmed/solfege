@@ -3,7 +3,7 @@
 import * as ort from 'onnxruntime-web/webgpu';
 import { analyzeAudio } from './pipeline';
 import type { Models, RawAnalysis, SeparationMode } from './pipeline';
-import type { OrtModule, OrtSession } from './ort';
+import type { OrtModule, OrtSession } from '../../socle/ia/ort';
 import { fetchModel } from '../../socle/modeles';
 
 export interface AnalyzeRequest {

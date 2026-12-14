@@ -6,7 +6,8 @@ import type { Progression } from '../socle/ui/Travail';
 import type { SongFile, SongRecord, SongStorage } from '../socle/types';
 import { elementsFiche, extraireExercice, extrairePoints, reconnaitre, relier } from './analyse';
 import type { Exercice, Fiche, Genre } from './analyse';
-import { chargerProximite, lirePages, preparerPhoto } from './lecture';
+import { chargerProximite } from './lecture';
+import { lirePages, preparerPhoto } from '../socle/navigateur/lecture';
 
 export const NOM_FICHE = 'fiche.json';
 export const ficheDe = (c: SongRecord): SongFile | undefined => c.fichiers.find((f) => f.kind === 'analyse' && f.name === NOM_FICHE);
