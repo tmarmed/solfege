@@ -50,8 +50,8 @@ export interface InfosScene {
   obstacleM?: number;
   /** Comment l'échelle a été trouvée : « sol » (mesurée sur le sol) ou « defaut ». */
   echelle?: 'sol' | 'defaut';
-  /** Nombre de taches : la photo, le fond prolongé, la marge. */
-  nombre: { photo: number; fond: number; marge: number };
+  /** Nombre de taches : la photo, le fond prolongé, la marge, le décor de secours tout autour. */
+  nombre: { photo: number; fond: number; marge: number; secours?: number };
 }
 
 export interface SceneSplats {
@@ -209,7 +209,7 @@ function maxGlissant(z: Float32Array, largeur: number, hauteur: number, rayon: n
  * (à moins de `rayon` pixels), couleur et distance du fond, propagées pas à pas depuis le fond visible.
  * Renvoie la distance du fond (0 = pas de fond à ajouter) et sa couleur.
  */
-export function fondCache(z: Float32Array, rgba: ImageRgba, rayon: number, ecart = 1.1): { zFond: Float32Array; couleur: Uint8Array } {
+export function fondCache(z: Float32Array, rgba: ImageRgba, rayon: number, ecart = 1.1, rayonBande = rayon): { zFond: Float32Array; couleur: Uint8Array; bande: Uint8Array } {
   const { width: largeur, height: hauteur } = rgba;
   const n = largeur * hauteur;
   // Seuls les vrais bords cachent quelque chose : un point dont un voisin direct est nettement plus
@@ -234,6 +234,10 @@ export function fondCache(z: Float32Array, rgba: ImageRgba, rayon: number, ecart
   const lointain = maxGlissant(sautVers, largeur, hauteur, rayon);
   const aRemplir = new Uint8Array(n);
   for (let i = 0; i < n; i++) if (lointain[i] > z[i] * ecart) aRemplir[i] = 1;
+  // La bande toute proche du bord de l'objet (celle qu'on voit le plus souvent en bougeant).
+  const bande = new Uint8Array(n);
+  if (rayonBande >= rayon) bande.set(aRemplir);
+  else { const pres = maxGlissant(sautVers, largeur, hauteur, rayonBande); for (let i = 0; i < n; i++) if (pres[i] > z[i] * ecart) bande[i] = 1; }
   // Les points du fond collés à l'objet ont une couleur mêlée (moitié objet, moitié fond) : ils ne
   // servent pas de modèle, sinon ils s'étirent en traînées. On part de 2 pixels plus loin.
   const BORD = 2;
@@ -254,9 +258,9 @@ export function fondCache(z: Float32Array, rgba: ImageRgba, rayon: number, ecart
   const connu = new Uint8Array(n);
   for (let i = 0; i < n; i++) connu[i] = exclu[i] ? 0 : 1;
   const rempli = new Uint8Array(n);
+  const vu = new Int32Array(n);
   for (let pas = 0; pas < rayon * 6 + BORD && restants.length; pas++) {
     const nouveaux: { i: number; z: number; r: number; g: number; b: number }[] = [];
-    const suivants: number[] = [];
     for (const i of restants) {
       const u = i % largeur, v = (i - u) / largeur;
       // Un point d'objet ne prend qu'un fond plus lointain que lui ; un point du bord exclu, un voisin
@@ -276,12 +280,23 @@ export function fondCache(z: Float32Array, rgba: ImageRgba, rayon: number, ecart
         }
       }
       if (s > 0) nouveaux.push({ i, z: sz / s, r: sr / s, g: sg / s, b: sb / s });
-      else suivants.push(i);
     }
     for (const x of nouveaux) {
       connu[x.i] = 1; rempli[x.i] = 1; fz[x.i] = x.z; fc[3 * x.i] = x.r; fc[3 * x.i + 1] = x.g; fc[3 * x.i + 2] = x.b;
     }
-    restants = suivants;
+    // Au tour suivant, seuls les voisins des points qui viennent d'être remplis peuvent l'être à leur
+    // tour : inutile de repasser sur tous les autres.
+    const prochains: number[] = [];
+    for (const x of nouveaux) {
+      const u = x.i % largeur, v = (x.i - u) / largeur;
+      for (let dv = -1; dv <= 1; dv++) for (let du = -1; du <= 1; du++) {
+        const uu = u + du, vv = v + dv;
+        if (uu < 0 || uu >= largeur || vv < 0 || vv >= hauteur) continue;
+        const j = vv * largeur + uu;
+        if (exclu[j] && !connu[j] && vu[j] !== pas + 1) { vu[j] = pas + 1; prochains.push(j); }
+      }
+    }
+    restants = prochains;
   }
   // Lissage du fond inventé (sinon la propagation dessine des chevrons) : moyenne sur 7 × 7 entre points
   // inventés de distance proche, deux fois.
@@ -308,7 +323,7 @@ export function fondCache(z: Float32Array, rgba: ImageRgba, rayon: number, ecart
     if (!aRemplir[i] || !rempli[i]) continue;
     zFond[i] = fz[i]; couleur[3 * i] = fc[3 * i]; couleur[3 * i + 1] = fc[3 * i + 1]; couleur[3 * i + 2] = fc[3 * i + 2];
   }
-  return { zFond, couleur };
+  return { zFond, couleur, bande };
 }
 
 /**
@@ -339,6 +354,76 @@ export function objetsElargis(z: Float32Array, largeur: number, hauteur: number,
   return cur;
 }
 
+/** Distance à laquelle est posé le décor de secours (derrière tout, ciel compris), en multiple de `loinM`. */
+export const RECUL_SECOURS = 1.3;
+
+/**
+ * Décor de secours : directions (tout autour de l'appareil) et couleurs. La couleur vient de la photo
+ * débarrassée de ses objets proches (le fond inventé derrière eux), très floutée ; hors de la photo,
+ * c'est le bord le plus proche qui continue (le ciel en haut, le sol en bas), et derrière soi les
+ * bords gauche et droit se fondent l'un dans l'autre.
+ */
+function decorSecours(photo: ImageRgba, zFond: Float32Array, couleurFond: Uint8Array, f: number, cx: number, cy: number): { directions: Float32Array; couleurs: Uint8Array; pas: number } {
+  const { width: L, height: H } = photo;
+  // Fond de la photo en petit (cases de 1/48 du grand côté), puis flouté.
+  const cote = Math.max(4, Math.round(Math.max(L, H) / 48));
+  const gl = Math.ceil(L / cote), gh = Math.ceil(H / cote);
+  let grille = new Float32Array(gl * gh * 3);
+  const compte = new Float32Array(gl * gh);
+  for (let v = 0; v < H; v++) for (let u = 0; u < L; u++) {
+    const i = v * L + u, g = Math.floor(v / cote) * gl + Math.floor(u / cote);
+    const fond = zFond[i] > 0;
+    grille[3 * g] += fond ? couleurFond[3 * i] : photo.data[4 * i];
+    grille[3 * g + 1] += fond ? couleurFond[3 * i + 1] : photo.data[4 * i + 1];
+    grille[3 * g + 2] += fond ? couleurFond[3 * i + 2] : photo.data[4 * i + 2];
+    compte[g]++;
+  }
+  for (let g = 0; g < gl * gh; g++) for (let c = 0; c < 3; c++) grille[3 * g + c] /= compte[g];
+  for (let passe = 0; passe < 2; passe++) {
+    const n = new Float32Array(grille.length);
+    for (let y = 0; y < gh; y++) for (let x = 0; x < gl; x++) {
+      let s = 0, r = 0, g = 0, b = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const xx = Math.min(gl - 1, Math.max(0, x + dx)), yy = Math.min(gh - 1, Math.max(0, y + dy)), j = 3 * (yy * gl + xx);
+        s++; r += grille[j]; g += grille[j + 1]; b += grille[j + 2];
+      }
+      const j = 3 * (y * gl + x);
+      n[j] = r / s; n[j + 1] = g / s; n[j + 2] = b / s;
+    }
+    grille = n;
+  }
+  /** Couleur du fond flouté au point (u, v) de la photo (ramené dans la photo), entre les 4 cases voisines. */
+  const lire = (u: number, v: number): [number, number, number] => {
+    const x = Math.min(gl - 1, Math.max(0, u / cote - 0.5)), y = Math.min(gh - 1, Math.max(0, v / cote - 0.5));
+    const x0 = Math.floor(x), y0 = Math.floor(y), x1 = Math.min(gl - 1, x0 + 1), y1 = Math.min(gh - 1, y0 + 1), fx = x - x0, fy = y - y0;
+    const out: [number, number, number] = [0, 0, 0];
+    for (let c = 0; c < 3; c++) out[c] = (grille[3 * (y0 * gl + x0) + c] * (1 - fx) + grille[3 * (y0 * gl + x1) + c] * fx) * (1 - fy) + (grille[3 * (y1 * gl + x0) + c] * (1 - fx) + grille[3 * (y1 * gl + x1) + c] * fx) * fy;
+    return out;
+  };
+  const PAS = (1.25 * Math.PI) / 180;
+  const nLat = Math.round(Math.PI / PAS), limite = (80 * Math.PI) / 180;
+  const dirs: number[] = [], cols: number[] = [];
+  for (let a = 0; a < nLat; a++) {
+    const phi = -Math.PI / 2 + (a + 0.5) * PAS; // hauteur du regard
+    const nLon = Math.max(1, Math.round((2 * Math.PI * Math.cos(phi)) / PAS));
+    for (let b = 0; b < nLon; b++) {
+      const theta = -Math.PI + ((b + 0.5) * 2 * Math.PI) / nLon; // 0 = droit devant, positif vers la droite
+      dirs.push(Math.cos(phi) * Math.sin(theta), Math.sin(phi), -Math.cos(phi) * Math.cos(theta));
+      const t = Math.min(limite, Math.max(-limite, theta));
+      const v = cy - (f * Math.tan(Math.min(limite, Math.max(-limite, phi)))) / Math.cos(t);
+      let c = lire(cx + f * Math.tan(t), v);
+      // Derrière soi : la gauche et la droite se rejoignent en douceur.
+      const w = Math.min(1, Math.max(0, (Math.abs(theta) - (110 * Math.PI) / 180) / ((70 * Math.PI) / 180)));
+      if (w > 0) {
+        const g = lire(0, v), d = lire(L, v);
+        c = [c[0] * (1 - w) + ((g[0] + d[0]) / 2) * w, c[1] * (1 - w) + ((g[1] + d[1]) / 2) * w, c[2] * (1 - w) + ((g[2] + d[2]) / 2) * w];
+      }
+      cols.push(c[0], c[1], c[2]);
+    }
+  }
+  return { directions: new Float32Array(dirs), couleurs: new Uint8Array(cols.map((x) => Math.round(x))), pas: PAS };
+}
+
 /** Construit le lieu en 3D à partir de la photo (déjà réduite) et de la carte de profondeur. */
 export function construireScene(photo: ImageRgba, carte: CarteProfondeur, options: OptionsScene = {}): SceneSplats {
   const o = { ...DEFAUTS, ...options };
@@ -355,18 +440,29 @@ export function construireScene(photo: ImageRgba, carte: CarteProfondeur, option
   echelle = Math.min(4 * dHaut, Math.max(0.5 * dHaut, echelle));
   const z = objetsElargis(bordsNets(distances(disparite, echelle, o.loinM), L, H), L, H, 1.1, 2);
   const rayonFond = Math.max(2, Math.round(o.bandeFond * grand));
-  const { zFond, couleur: couleurFond } = fondCache(z, photo, rayonFond);
+  // Le fond est inventé sur une bande trois fois plus large que ce qu'on voit d'ordinaire : près du
+  // bord de l'objet à pleine finesse, plus loin une tache sur quatre (on ne le voit qu'aux limites).
+  const { zFond, couleur: couleurFond, bande } = fondCache(z, photo, 3 * rayonFond, 1.1, rayonFond);
+  const PAS_LOIN = 2;
+  const fondGarde = (i: number) => {
+    if (zFond[i] <= 0) return 0;
+    if (bande[i]) return 1;
+    const u = i % L, v = (i - u) / L;
+    return u % PAS_LOIN === 0 && v % PAS_LOIN === 0 ? PAS_LOIN : 0;
+  };
+  const secours = decorSecours(photo, zFond, couleurFond, f, cx, cy);
   const B = Math.round(o.marge * grand);
 
   let nbFond = 0;
-  for (let i = 0; i < zFond.length; i++) if (zFond[i] > 0) nbFond++;
+  for (let i = 0; i < zFond.length; i++) if (fondGarde(i)) nbFond++;
   const nbPhoto = L * H;
   // La marge est faite de taches deux fois plus grosses, une sur deux : elle reste légère.
   const PAS_MARGE = 2;
   const enMarge = (u: number, v: number) => u < 0 || u >= L || v < 0 || v >= H;
   let nbMarge = 0;
   for (let v = -B; v < H + B; v += PAS_MARGE) for (let u = -B; u < L + B; u += PAS_MARGE) if (enMarge(u, v)) nbMarge++;
-  const total = nbPhoto + nbFond + nbMarge;
+  const nbSecours = secours.directions.length / 3;
+  const total = nbPhoto + nbFond + nbMarge + nbSecours;
   const centres = new Float32Array(total * 3), echelles = new Float32Array(total * 3), rotations = new Float32Array(total * 4);
   const couleurs = new Uint8Array(total * 3), opacites = new Float32Array(total);
 
@@ -435,9 +531,10 @@ export function construireScene(photo: ImageRgba, carte: CarteProfondeur, option
   }
   // 2. Le fond prolongé derrière les objets (un peu plus large : il se voit de biais)
   for (let i = 0; i < zFond.length; i++) {
-    if (zFond[i] <= 0) continue;
-    const u = i % L, v = (i - u) / L;
-    ajouter(u, v, zFond[i], couleurFond[3 * i], couleurFond[3 * i + 1], couleurFond[3 * i + 2], 1, 0.8);
+    const pas = fondGarde(i);
+    if (!pas) continue;
+    const u = i % L, v = (i - u) / L, m = (pas - 1) / 2;
+    ajouter(u + m, v + m, zFond[i], couleurFond[3 * i], couleurFond[3 * i + 1], couleurFond[3 * i + 2], 1, 0.8 * pas);
   }
   // 3. La marge autour de la photo : la surface du bord (sol, mur…) est prolongée dans sa propre
   // direction (en disparité, un plan reste un plan), avec les couleurs du bord en miroir, de plus en
@@ -473,6 +570,19 @@ export function construireScene(photo: ImageRgba, carte: CarteProfondeur, option
     }
   }
 
+  // 4. Le décor de secours : une sphère très lointaine, tout autour, aux couleurs floues du fond de
+  // la photo. Où que l'on regarde et où que l'on aille, il n'y a jamais de trou noir.
+  const D = o.loinM * RECUL_SECOURS;
+  for (let j = 0; j < nbSecours; j++) {
+    centres[3 * k] = secours.directions[3 * j] * D; centres[3 * k + 1] = secours.directions[3 * j + 1] * D; centres[3 * k + 2] = secours.directions[3 * j + 2] * D;
+    const s = 0.9 * D * secours.pas;
+    echelles[3 * k] = s; echelles[3 * k + 1] = s; echelles[3 * k + 2] = s;
+    rotations[4 * k + 3] = 1;
+    couleurs[3 * k] = secours.couleurs[3 * j]; couleurs[3 * k + 1] = secours.couleurs[3 * j + 1]; couleurs[3 * k + 2] = secours.couleurs[3 * j + 2];
+    opacites[k] = 1;
+    k++;
+  }
+
   return {
     nombre: total,
     centres, echelles, rotations, couleurs, opacites,
@@ -481,7 +591,7 @@ export function construireScene(photo: ImageRgba, carte: CarteProfondeur, option
       procheM: centile(z, 0.05), medianeM: centile(z, 0.5),
       obstacleM: obstacleDevant(z, L, H, !!parSol),
       echelle: parSol ? 'sol' : 'defaut',
-      nombre: { photo: nbPhoto, fond: nbFond, marge: nbMarge },
+      nombre: { photo: nbPhoto, fond: nbFond, marge: nbMarge, secours: nbSecours },
     },
   };
 }

@@ -88,6 +88,11 @@ Google Drive.
   autour des objets. Sautés si l'appareil est lent (plus de 4 s par passage). Dans `scene.ts` : objets
   élargis de 2 points (plus de contour pointillé laissé sur le fond quand on bouge), fond derrière
   les objets rempli jusqu'au bout (moins de trous), pente régulière du sol non prise pour un bord.
+- Plus de trou noir (14 déc. 2026, `scene.ts`) : le fond inventé derrière les objets va trois fois plus
+  loin (au-delà de la bande proche du bord : une tache sur quatre) ; et un **décor de secours**
+  (`decorSecours`) entoure tout le lieu à 390 m : une sphère aux couleurs floues du fond de la photo
+  (le ciel continue en haut, le sol en bas, gauche et droite se rejoignent derrière). Dans les tests,
+  un point couvert seulement par ce décor compte encore comme « trou » (mesure de la vraie matière).
 - Essayé et **retiré** (14 déc. 2026) : IA de remplissage LaMa (93 Mo) pour peindre derrière les
   objets : bouillie grise dès que la zone est grande, fantôme de l'objet sinon ; pas mieux que le
   fond lissé. Super-résolution non faite : la limite est le nombre de taches (~1 million), pas la

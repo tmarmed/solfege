@@ -73,7 +73,7 @@ function rendu(s: SceneSplats, pos: [number, number, number]): { image: Uint8Arr
     }
   }
   let trous = 0;
-  for (let j = 0; j < L * H; j++) if (zbuf[j] === Infinity) trous++;
+  for (let j = 0; j < L * H; j++) if (zbuf[j] > 350) trous++; // rien, ou seulement le décor de secours (à 390 m)
   return { image: img, trous: trous / (L * H) };
 }
 

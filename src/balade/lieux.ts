@@ -139,7 +139,7 @@ export async function chargerLieu(storage: SongStorage, lieu: SongRecord): Promi
 
 /** Points en 3D, distances : texte séparé par des virgules (comme les infos d'un morceau). */
 export function elementsLieu(i: InfosLieu): string[] {
-  const n = i.nombre.photo + i.nombre.fond + i.nombre.marge;
+  const n = i.nombre.photo + i.nombre.fond + i.nombre.marge + (i.nombre.secours ?? 0);
   return [
     `photo ${i.photo.largeur} × ${i.photo.hauteur}`,
     `${new Intl.NumberFormat('fr-FR').format(n)} points en 3D`,

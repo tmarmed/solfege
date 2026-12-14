@@ -1,1 +1,1 @@
-{"largeur":512,"hauteur":384,"focalePx":384,"procheM":1.4085301160812378,"medianeM":300,"obstacleM":1.490282654762268,"echelle":"defaut","nombre":{"photo":196608,"fond":55362,"marge":56100},"moteur":"wasm","photo":{"largeur":512,"hauteur":384}}
+{"largeur":512,"hauteur":384,"focalePx":384,"procheM":1.4085301160812378,"medianeM":300,"obstacleM":1.490282654762268,"echelle":"defaut","nombre":{"photo":196608,"fond":63518,"marge":56100,"secours":26410},"moteur":"wasm","photo":{"largeur":512,"hauteur":384}}
