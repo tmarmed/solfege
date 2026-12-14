@@ -8,7 +8,8 @@ import type { SongRecord } from '../socle/types';
 import type { PropsEcranNouveau } from '../socle/application';
 import { InfosMorceau } from '../socle/ui/Fichiers';
 import { FenetreNom } from '../socle/ui/FenetreNom';
-import { IconeCube, IconeCrayon, IconePhoto } from '../socle/ui/Icones';
+import { ChoixSource, LigneNom, PrisePhoto } from '../socle/ui/ChoixSource';
+import { IconeCube, IconePhoto } from '../socle/ui/Icones';
 import { ActionsLieu, ApercuLieu, Avancement, ErreurLieu, FichiersLieu, useVisite } from './Lieu';
 import type { ContenuVisite } from './Visite';
 import { elementsLieu, fabriquerLieu, nomPropose } from './lieux';
@@ -25,7 +26,6 @@ export function NouveauBalade({ storage, onSongChanged, onVoirHistorique, ouvert
   const [titre, setTitre] = useState('');
   const [nomOuvert, setNomOuvert] = useState(false);
   const [nomChoisi, setNomChoisi] = useState(false);
-  const [survol, setSurvol] = useState(false);
   const [progression, setProgression] = useState<Progression>({ fraction: 0, message: '' });
   const [erreur, setErreur] = useState<string | null>(null);
   const [lieu, setLieu] = useState<SongRecord | null>(null);
@@ -140,11 +140,7 @@ export function NouveauBalade({ storage, onSongChanged, onVoirHistorique, ouvert
         <div className="resultat-entete">
           <h2 className="titre-section">Photo prête</h2>
         </div>
-        <div className="nom-ligne">
-          <span className="discret">Nom :</span>
-          <strong>{titre}</strong>
-          <button type="button" className="bouton bouton-secondaire" onClick={() => setNomOuvert(true)}><IconeCrayon /> Renommer</button>
-        </div>
+        <LigneNom nom={titre} onRenommer={() => setNomOuvert(true)} />
         {nomChoisi && <p className="message message-succes" role="status">Nom enregistré.</p>}
         <p className="discret petit">{fichier.name}</p>
         {urlPhoto && <img className="lieu-apercu" src={urlPhoto} alt="Photo choisie" />}
@@ -157,36 +153,16 @@ export function NouveauBalade({ storage, onSongChanged, onVoirHistorique, ouvert
     );
   } else {
     contenu = (
-      <section className="carte nouveau">
-        <div className="resultat-entete">
-          <h2 className="titre-section">Nouveau lieu</h2>
-          {onVoirHistorique && <button type="button" className="lien" onClick={onVoirHistorique}>Voir l’historique</button>}
-        </div>
-        <div className="sources">
-          <label
-            className={survol ? 'depot depot-survol' : 'depot'}
-            onDragOver={(e) => { e.preventDefault(); setSurvol(true); }}
-            onDragLeave={() => setSurvol(false)}
-            onDrop={(e) => { e.preventDefault(); setSurvol(false); choisir(e.dataTransfer.files[0]); }}
-          >
-            <input type="file" accept={TYPES_PHOTO} hidden onChange={(e) => { choisir(e.target.files?.[0]); e.target.value = ''; }} />
-            <span className="depot-icone" aria-hidden="true"><IconePhoto taille={30} /></span>
-            <strong>Importer une photo</strong>
-            <span className="discret petit">JPEG, PNG, HEIC — ou glissez la photo ici</span>
-          </label>
-          <span className="sources-ou" aria-hidden="true">ou</span>
-          <div className="source-micro">
-            <label className="micro-rond" aria-label="Prendre une photo">
-              <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { choisir(e.target.files?.[0]); e.target.value = ''; }} />
-              <IconePhoto taille={38} />
-            </label>
-            <strong>Prendre une photo</strong>
-            <span className="discret petit">Tenez le téléphone bien droit, à l’endroit où la visite doit commencer</span>
-          </div>
-        </div>
-        {erreur && <p className="message message-erreur">{erreur}</p>}
+      <ChoixSource
+        titre="Nouveau lieu"
+        onVoirHistorique={onVoirHistorique}
+        depot={{ accept: TYPES_PHOTO, icone: <IconePhoto taille={30} />, titre: 'Importer une photo', aide: 'JPEG, PNG, HEIC — ou glissez la photo ici' }}
+        onFichiers={(f) => choisir(f[0])}
+        second={<PrisePhoto libelle="Prendre une photo" aide="Tenez le téléphone bien droit, à l’endroit où la visite doit commencer" onPhoto={choisir} />}
+        erreur={erreur}
+      >
         <p className="discret petit">La photo est transformée en lieu 3D sur votre appareil. Les meilleures photos : un lieu avec des objets à différentes distances, sans flou. La première fois, un modèle d’intelligence artificielle d’environ 50 Mo est téléchargé une seule fois.</p>
-      </section>
+      </ChoixSource>
     );
   }
 

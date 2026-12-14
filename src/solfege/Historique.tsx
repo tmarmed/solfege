@@ -1,8 +1,9 @@
 // Onglet « Historique » : liste des chansons analysées, avec leurs partitions.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { STATUS_LABEL } from '../socle/types';
 import type { PropsEcranHistorique } from '../socle/application';
+import { EnteteCarte, ListeHistorique, formatDate, useHistorique } from '../socle/ui/Historique';
 import type { SongRecord, SongStorage } from '../socle/types';
 import { derniereVersion, fichiersDeVersion, texteSuppressionPiece, versionAffichee, versionsDe } from '../socle/versions';
 import { Confirmation } from '../socle/ui/Confirmation';
@@ -12,14 +13,6 @@ import { InfosMorceau, Libelle, LigneEcoute, ListeFichiers, elementsInfos } from
 import { IconeCorbeille, IconeCrayon, IconeMicro } from '../socle/ui/Icones';
 
 export type PropsHistorique = PropsEcranHistorique;
-
-const RAFRAICHISSEMENT_MS = 3000;
-
-function formatDate(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-}
 
 function messageDe(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -41,78 +34,24 @@ function rapportErreur(chanson: SongRecord): string {
 export function Historique({ storage, refreshKey, actif = true, onOuvertureFiche }: PropsHistorique) {
   const [fenetre, setFenetre] = useState<{ chanson: SongRecord; action: ActionFiche } | null>(null);
   const ouvrir = (chanson: SongRecord, action: ActionFiche) => { onOuvertureFiche?.(chanson.id); setFenetre({ chanson, action }); };
-  const [chansons, setChansons] = useState<SongRecord[] | null>(null);
-  const [chargement, setChargement] = useState(false);
-  const [erreur, setErreur] = useState<string | null>(null);
-  const enCours = useRef(false);
-
-  const charger = useCallback(
-    async (discret: boolean) => {
-      if (enCours.current) return;
-      enCours.current = true;
-      if (!discret) setChargement(true);
-      try {
-        setChansons(await storage.listSongs());
-        setErreur(null);
-      } catch (e) {
-        // Un rafraîchissement automatique raté ne doit pas masquer la liste déjà affichée.
-        if (!discret) setErreur(messageDe(e));
-      } finally {
-        enCours.current = false;
-        if (!discret) setChargement(false);
-      }
-    },
-    [storage],
-  );
-
-  useEffect(() => {
-    void charger(refreshKey > 0);
-  }, [charger, refreshKey]);
-
-  // Rafraîchissement automatique tant qu'une analyse est en cours.
-  const analyseEnCours = chansons?.some((c) => c.statut === 'analyse') ?? false;
-  useEffect(() => {
-    if (!analyseEnCours || !actif) return;
-    const minuterie = setInterval(() => void charger(true), RAFRAICHISSEMENT_MS);
-    return () => clearInterval(minuterie);
-  }, [analyseEnCours, actif, charger]);
+  const etat = useHistorique(storage, refreshKey, actif, (c) => c.statut === 'analyse');
+  const { charger } = etat;
 
   const supprimer = async (id: string) => {
     await storage.deleteSong(id);
-    setChansons((liste) => liste?.filter((c) => c.id !== id) ?? null);
+    etat.retirer(id);
   };
 
   return (
-    <section className="historique">
-      <div className="titre-section">
-        <h2>Historique</h2>
-        <button type="button" className="bouton bouton-secondaire" onClick={() => void charger(false)} disabled={chargement}>
-          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" className={chargement ? 'tourne' : undefined}>
-            <path fill="currentColor" d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z" />
-          </svg>
-          Actualiser
-        </button>
-      </div>
-
-      {erreur && (
-        <p className="message message-erreur" role="alert">
-          {erreur}
-        </p>
-      )}
-
-      {chansons === null && !erreur && <p className="discret centre">Chargement de l’historique…</p>}
-
-      {chansons !== null && chansons.length === 0 && (
-        <div className="carte vide">
-          <svg viewBox="0 0 24 24" width="40" height="40" aria-hidden="true">
-            <path fill="currentColor" d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z" />
-          </svg>
-          <p className="vide-titre">Aucune chanson pour l’instant</p>
-          <p className="discret">Importez un fichier audio dans l’onglet « Nouveau » : ses partitions apparaîtront ici.</p>
-        </div>
-      )}
-
-      {chansons?.map((chanson) => <Carte key={chanson.id} chanson={chanson} storage={storage} onSupprimer={supprimer} onOuvrir={ouvrir} />)}
+    <ListeHistorique
+      etat={etat}
+      vide={{
+        icone: <svg viewBox="0 0 24 24" width="40" height="40" aria-hidden="true"><path fill="currentColor" d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z" /></svg>,
+        titre: 'Aucune chanson pour l’instant',
+        texte: 'Importez un fichier audio dans l’onglet « Nouveau » : ses partitions apparaîtront ici.',
+      }}
+    >
+      {etat.elements?.map((chanson) => <Carte key={chanson.id} chanson={chanson} storage={storage} onSupprimer={supprimer} onOuvrir={ouvrir} />)}
       {fenetre && (
         <FenetreModification
           storage={storage}
@@ -122,7 +61,7 @@ export function Historique({ storage, refreshKey, actif = true, onOuvertureFiche
           onChange={() => void charger(true)}
         />
       )}
-    </section>
+    </ListeHistorique>
   );
 }
 
@@ -170,19 +109,16 @@ function Carte({ chanson, storage, onSupprimer, onOuvrir }: PropsCarte) {
 
   return (
     <article className="carte chanson">
-      <header className="chanson-entete">
-        <div className="chanson-titres">
-          <h3>{chanson.titre}</h3>
-          <p className="discret petit">
-            {formatDate(chanson.date)}
-            {versions.length > 1 && ` · ${versions.length} versions (affichée : ${derniereRatee ? `la version ${versions.indexOf(versions.find((v) => v.numero === affichee.numero)!) + 1}, la dernière réussie` : 'la dernière'})`}
-          </p>
-        </div>
-        <span className={`statut statut-${aFinaliser ? 'afinaliser' : chanson.statut}`}>
-          {chanson.statut === 'analyse' && <span className="roue" aria-hidden="true" />}
-          {aFinaliser ? `À finaliser · ${versions.length} versions` : STATUS_LABEL[chanson.statut]}
-        </span>
-      </header>
+      <EnteteCarte
+        titre={chanson.titre}
+        sousTitre={<>
+          {formatDate(chanson.date)}
+          {versions.length > 1 && ` · ${versions.length} versions (affichée : ${derniereRatee ? `la version ${versions.indexOf(versions.find((v) => v.numero === affichee.numero)!) + 1}, la dernière réussie` : 'la dernière'})`}
+        </>}
+        statut={aFinaliser ? 'afinaliser' : chanson.statut}
+        libelle={aFinaliser ? `À finaliser · ${versions.length} versions` : STATUS_LABEL[chanson.statut]}
+        roue={chanson.statut === 'analyse'}
+      />
 
       {chanson.statut === 'analyse' && chanson.etape && <p className="etape">{chanson.etape}</p>}
       {chanson.statut === 'erreur' && (

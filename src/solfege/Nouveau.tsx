@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PropsEcranNouveau } from '../socle/application';
+import { ChoixSource, LigneNom } from '../socle/ui/ChoixSource';
 import type { ReactNode } from 'react';
 import { analyze, decodeAudio } from './navigateur/engine';
 import { appareil, journalDebut, journalDetails, journalEfface, journalEtape } from '../socle/navigateur/journal';
@@ -145,7 +146,6 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
   const [progression, setProgression] = useState({ fraction: 0, message: '' });
   const [erreur, setErreur] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
-  const [survol, setSurvol] = useState(false);
   const [visio, setVisio] = useState<OuvertureVisionneuse | null>(null);
   const fermerVisio = useCallback(() => setVisio(null), []);
   const zonePartition = useRef<HTMLDivElement>(null);
@@ -792,11 +792,7 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
         </div>
         {chanson && <p className="message message-info">Il deviendra la version {versions.length + 1} de « {chanson.titre} ». Les versions précédentes sont gardées.</p>}
         {!chanson && (
-          <div className="nom-ligne">
-            <span className="discret">Nom :</span>
-            <strong>{titre}</strong>
-            <button type="button" className="bouton bouton-secondaire" onClick={() => setNomOuvert(true)}><IconeCrayon /> Renommer</button>
-          </div>
+          <LigneNom nom={titre} onRenommer={() => setNomOuvert(true)} />
         )}
         {!chanson && nomChoisi && <p className="message message-succes" role="status">Nom enregistré.</p>}
         {!chanson && nomOuvert && (
@@ -1030,25 +1026,18 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
     const microPossible = !microImpossible();
     const probleme = problemeMicro(micro);
     return (
-      <section className="carte nouveau">
-        <div className="resultat-entete">
-          <h2 className="titre-section">Nouveau morceau</h2>
-          {onVoirHistorique && <button type="button" className="lien" onClick={onVoirHistorique}>Voir l’historique</button>}
-        </div>
-        <div className="sources">
-          <label
-            className={survol ? 'depot depot-survol' : 'depot'}
-            onDragOver={(e) => { e.preventDefault(); setSurvol(true); }}
-            onDragLeave={() => setSurvol(false)}
-            onDrop={(e) => { e.preventDefault(); setSurvol(false); choisir(e.dataTransfer.files[0]); }}
-          >
-            <input type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac" hidden onChange={(e) => choisir(e.target.files?.[0])} />
-            <span className="depot-icone" aria-hidden="true">♪</span>
-            {fichier ? <strong>{fichier.name}</strong> : <strong>Importer un fichier</strong>}
-            <span className="discret petit">{fichier ? `${(fichier.size / 1e6).toFixed(1)} Mo — touchez pour changer` : 'MP3, WAV, M4A, OGG, FLAC — ou glissez le fichier ici'}</span>
-          </label>
-          <span className="sources-ou" aria-hidden="true">ou</span>
-          <div className="source-micro">
+      <ChoixSource
+        titre="Nouveau morceau"
+        onVoirHistorique={onVoirHistorique}
+        depot={{
+          accept: 'audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac',
+          icone: '♪',
+          titre: fichier ? fichier.name : 'Importer un fichier',
+          aide: fichier ? `${(fichier.size / 1e6).toFixed(1)} Mo — touchez pour changer` : 'MP3, WAV, M4A, OGG, FLAC — ou glissez le fichier ici',
+        }}
+        onFichiers={(f) => choisir(f[0])}
+        erreur={erreur}
+        second={<>
             {probleme ? (
               <>
                 <span className="micro-rond micro-rond-bloque" aria-hidden="true">
@@ -1075,11 +1064,10 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
                 )}
               </>
             )}
-          </div>
-        </div>
-        {erreur && <p className="message message-erreur">{erreur}</p>}
+          </>}
+      >
         <p className="discret petit">Le morceau est analysé sur votre appareil. Pour un enregistrement : pièce calme, téléphone posé près de l’instrument ou de la bouche. Lors de la première analyse d’un morceau à plusieurs instruments, un modèle d’environ 170 Mo est téléchargé une seule fois.</p>
-      </section>
+      </ChoixSource>
     );
   }
 }
