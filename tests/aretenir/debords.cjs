@@ -37,7 +37,7 @@ const LARGEURS = [320, 360, 375, 390, 430, 768, 1200];
   await page.getByRole('tab', { name: 'Historique' }).click();
   await page.waitForSelector('article.chanson');
   resultats.push(await passe('Historique'));
-  await page.locator('article.chanson').nth(1).getByRole('button', { name: 'Modifier' }).click();
+  await page.locator('article.chanson').nth(1).getByRole('button', { name: /^Voir Fiche du cours/ }).click();
   await page.waitForSelector('.fenetre .point');
   await page.locator('.fenetre button.point', { hasText: 'Exercice 1' }).click();
   await page.getByRole('button', { name: 'Voir la réponse' }).last().click();

@@ -1,5 +1,6 @@
-// À retenir — onglet « Historique » : la liste des cours. « Modifier » ouvre la fiche du cours dans
-// sa fenêtre (la même fiche que dans l'onglet Nouveau) ; « Ajouter un exercice » l'ouvre sur l'ajout.
+// À retenir — onglet « Historique » : la liste des cours, avec les actions de toutes les applications
+// (Renommer · Refaire · Supprimer). « Fiche du cours » ouvre la fiche dans sa fenêtre (la même que dans
+// l'onglet Nouveau), où l'on ajoute aussi un exercice ; « Exercice N » l'ouvre sur cet exercice.
 
 import { useCallback, useState } from 'react';
 import type { PropsEcranHistorique } from '../socle/application';
@@ -134,11 +135,8 @@ function CarteCours({ storage, cours, onOuvrir, onChange, onSupprime }: {
         </>
       )}
       <footer className="chanson-actions">
-        <button type="button" className="bouton bouton-secondaire" onClick={() => onOuvrir()} disabled={!pret || enCours || actions.occupe}>
-          <IconeCrayon /><Libelle long="Modifier" court="Modifier" />
-        </button>
-        <button type="button" className="bouton bouton-secondaire" onClick={() => onOuvrir({ genre: 'ajout' })} disabled={!pret || enCours || actions.occupe}>
-          <Libelle long="Ajouter un exercice" court="Exercice" />
+        <button type="button" className="bouton bouton-secondaire" onClick={actions.renommer} disabled={enCours || actions.occupe}>
+          <IconeCrayon /><Libelle long="Renommer" court="Renommer" />
         </button>
         <BoutonRefaire
           libelle="Refaire la fiche"
@@ -147,7 +145,7 @@ function CarteCours({ storage, cours, onOuvrir, onChange, onSupprime }: {
           avertissement={{ titre: 'Refaire la fiche ?', texte: 'Les photos du cours et des exercices, déjà enregistrées, sont relues : les points à retenir et les liens avec les questions sont refaits. Les corrections faites à la main sont remplacées.' }}
         />
         <button type="button" className="bouton bouton-secondaire bouton-danger-texte" onClick={actions.supprimer} disabled={enCours || actions.occupe} aria-label="Supprimer le cours">
-          <IconeCorbeille /><Libelle long="Supprimer" court="Supprimer" />
+          <IconeCorbeille /><Libelle long="Supprimer le cours" court="Supprimer" />
         </button>
       </footer>
       {actions.fenetres}
