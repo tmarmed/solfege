@@ -13,9 +13,13 @@ for (const f of fs.readdirSync(path.join(out, 'assets'))) if (f.endsWith('.wasm'
 // Une compilation = une application du socle (VITE_APPLICATION, voir src/applications.tsx) :
 // on ne garde que ses modèles d'IA et ses fichiers.
 const application = (process.env.VITE_APPLICATION ?? 'solfege').trim().toLowerCase();
-const AUTRES = application === 'balade'
-  ? ['models/htdemucs.onnx', 'models/basic-pitch.onnx', 'exemples', 'manifest.webmanifest', 'favicon.svg', 'apple-touch-icon.png', 'icone-192.png', 'icone-512.png']
-  : ['models/profondeur.onnx', 'exemples-balade', 'manifest-balade.webmanifest', 'favicon-balade.svg', 'apple-touch-icon-balade.png', 'icone-balade-192.png', 'icone-balade-512.png'];
+const FICHIERS = {
+  solfege: ['models/htdemucs.onnx', 'models/basic-pitch.onnx', 'exemples', 'manifest.webmanifest', 'favicon.svg', 'apple-touch-icon.png', 'icone-192.png', 'icone-512.png', 'ort'],
+  balade: ['models/profondeur.onnx', 'exemples-balade', 'manifest-balade.webmanifest', 'favicon-balade.svg', 'apple-touch-icon-balade.png', 'icone-balade-192.png', 'icone-balade-512.png', 'ort'],
+  aretenir: ['models/aretenir', 'ocr', 'exemples-aretenir', 'manifest-aretenir.webmanifest', 'favicon-aretenir.svg', 'apple-touch-icon-aretenir.png', 'icone-aretenir-192.png', 'icone-aretenir-512.png'],
+};
+// Les fichiers des autres applications sont retirés (ceux que l'application partage restent).
+const AUTRES = [...new Set(Object.entries(FICHIERS).filter(([a]) => a !== application).flatMap(([, f]) => f))].filter((f) => !FICHIERS[application].includes(f));
 for (const f of AUTRES) fs.rmSync(path.join(out, f), { recursive: true, force: true });
 // Les artefacts ne servent pas les fichiers .onnx ni les binaires quelconques : chaque modèle est
 // emballé dans des modules WebAssembly ne contenant que des données (28 Mo chacun), avec la liste des morceaux.
@@ -45,6 +49,10 @@ function emballer(fichier) {
 for (const f of ['htdemucs.onnx', 'basic-pitch.onnx', 'profondeur.onnx']) {
   const model = path.join(out, 'models', f);
   if (fs.existsSync(model)) emballer(model);
+}
+// À retenir : la langue de l'outil de lecture et les vecteurs du vocabulaire (binaires).
+for (const f of ['ocr/fra.traineddata.gz', 'models/aretenir/vecteurs-fr.bin']) {
+  if (fs.existsSync(path.join(out, f))) emballer(path.join(out, f));
 }
 // Lieux en 3D des exemples de Balade (.spz) : même emballage (fichiers binaires refusés tels quels).
 const dirBalade = path.join(out, 'exemples-balade');

@@ -15,6 +15,13 @@ let suivi: (fraction: number) => void = () => {};
 function ouvrir(): Promise<Worker> {
   return (moteur ??= (async () => {
     const { createWorker } = await import('tesseract.js');
+    // La langue passe par le téléchargement commun des modèles (livrée en morceaux là où l'hébergement
+    // refuse les fichiers binaires, comme sur un lien Claude), puis est déposée là où Tesseract range
+    // ses langues dans le navigateur (idb-keyval, clé « ./fra.traineddata ») : il la lit sans la télécharger.
+    const { get, set } = await import('idb-keyval');
+    if ((await get('./fra.traineddata').catch(() => undefined)) === undefined) {
+      await set('./fra.traineddata', new Uint8Array(await fetchModel(`${base()}ocr/fra.traineddata.gz`, 'Lecture du français', () => {})));
+    }
     return createWorker('fra', 1, {
       workerPath: `${base()}ocr/worker.min.js`,
       corePath: `${base()}ocr/`,
@@ -68,10 +75,11 @@ export function chargerProximite(): Promise<Proximite | undefined> {
   vocabulaire ??= (async () => {
     const dossier = `${base()}models/aretenir/`;
     const [mots, vecteurs] = await Promise.all([
-      fetchModel(`${dossier}mots-fr.txt`, 'Vocabulaire', () => {}),
+      // Texte : servi partout tel quel. Vecteurs : binaires, livrés en morceaux sur un lien Claude.
+      fetch(`${dossier}mots-fr.txt`).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.text(); }),
       fetchModel(`${dossier}vecteurs-fr.bin`, 'Vocabulaire', () => {}),
     ]);
-    return proximiteDe(lireVocabulaire(new TextDecoder().decode(mots), vecteurs));
+    return proximiteDe(lireVocabulaire(mots, vecteurs));
   })();
   return vocabulaire.catch(() => { vocabulaire = null; return undefined; });
 }

@@ -143,6 +143,10 @@ Google Drive.
 - Stockage : un cours = un élément de l'historique ; photos « Cours - page N.jpg » et « Exercice N -
   page M.jpg », fiche dans `fiche.json` (type « analyse »), résumé dans la colonne des instruments.
 - Exemples de la démo : `npx tsx tests/aretenir/exemples.ts` (écrit `public/exemples-aretenir/`).
+- Démo : artefact Claude « À retenir » (slug `5b882d0d-be76-489b-921a-d587eb05a678`). Construire avec
+  `VITE_APPLICATION=aretenir npm run build && VITE_APPLICATION=aretenir node scripts/artefact.mjs`, puis publier
+  `dist-artefact/` (la langue de Tesseract et les vecteurs y sont emballés en `.wasm` ; la langue est déposée
+  dans le cache de Tesseract, idb-keyval, avant de lancer l'outil : voir `src/aretenir/lecture.ts`).
 - Maquette validée : artefact Design « À retenir — maquette » (slug `2a475947-9f9e-429e-8506-0f863dfbcc19`).
 
 ## Livraison
