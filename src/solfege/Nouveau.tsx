@@ -27,7 +27,7 @@ import type { ActionFiche } from './FenetreModification';
 import { InfosMorceau, Libelle, LigneEcoute, ListeFichiers, elementsInfos } from '../socle/ui/Fichiers';
 import { IconeCorbeille, IconeCrayon, IconeDrapeau, IconeFichier, IconeMicro, IconeReglages, IconeRelancer } from '../socle/ui/Icones';
 import { EnteteFenetre } from '../socle/ui/Fenetre';
-import { BoutonMicro, CarteEnregistrement, microImpossible, problemeMicro, temps } from '../socle/ui/Micro';
+import { BoutonMicro, CarteEnregistrement, microImpossible, problemeMicro } from '../socle/ui/Micro';
 import type { EtatMicro } from '../socle/ui/Micro';
 import { FenetreNom } from '../socle/ui/FenetreNom';
 import { Navette } from '../socle/ui/Navette';
