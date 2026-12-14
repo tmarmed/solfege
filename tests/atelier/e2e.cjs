@@ -1,7 +1,7 @@
 // Page d'accueil « Atelier » : les trois applications, chacune s'ouvre sur son écran Nouveau, et le retour ramène à l'accueil.
 // Usage : serveur « npx vite --port 5199 » lancé, puis « node tests/atelier/e2e.cjs ».
 const { chromium } = require('playwright');
-const BASE = 'http://localhost:5199/?demo';
+const BASE = process.env.BASE || 'http://localhost:5199/?demo';
 const ATTENDU = [
   ['Partitions (Solfège)', 'solfege', 'Solfège'],
   ['Lieu en 3D (Balade)', 'balade', 'Balade'],

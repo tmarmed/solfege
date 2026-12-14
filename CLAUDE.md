@@ -149,6 +149,15 @@ Google Drive.
   dans le cache de Tesseract, idb-keyval, avant de lancer l'outil : voir `src/aretenir/lecture.ts`).
 - Maquette validée : artefact Design « À retenir — maquette » (slug `2a475947-9f9e-429e-8506-0f863dfbcc19`).
 
+## Lien Claude de l'Atelier (les trois applications)
+- Artefact « Atelier » (slug `fd36cfb6-5341-4020-8323-7da466ea0049`). Construire avec
+  `npm run build && F16=htdemucs.onnx CHUNK_MB=9 node scripts/artefact.mjs`, puis publier `dist-artefact/`
+  en plusieurs envois (64 Mo au plus par envoi ; le premier en mode « replace »).
+- Limite d'un lien Claude : 256 Mo par version. Tout réuni pèse 300 Mo : `F16=htdemucs.onnx` fait voyager
+  les poids du modèle de séparation en demi-précision (84 Mo au lieu de 167) ; le navigateur les remet sur
+  4 octets (`src/socle/modeles.ts`). Vérifié : même résultat sur « 07_duo_guitare_piano » en mode groupe.
+  Netlify garde le modèle entier (sans `F16`).
+
 ## Livraison
 
 - Dépôt `tmarmed/solfege`, branche `main`. Un push sur `main` publie tout seul sur Netlify
