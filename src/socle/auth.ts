@@ -1,11 +1,16 @@
 // Connexion Google (Google Identity Services, « token client » OAuth 2, sans serveur).
 // En mode démo (pas d'identifiant client ou « ?demo » dans l'adresse), rien de tout cela n'est utilisé.
 
+import { APPLICATION } from './application';
 import type { UserInfo } from './types';
 
 export const CLIENT_ID: string = (import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '').trim();
 
-export const SCOPES = 'https://www.googleapis.com/auth/drive.file openid email profile';
+const SCOPES_SOCLE = 'https://www.googleapis.com/auth/drive.file openid email profile';
+/** Accès demandés à Google : ceux du socle, plus ceux de l'application ouverte (ex. lire un tableur existant). */
+export const SCOPES = [SCOPES_SOCLE, APPLICATION.scopes ?? ''].join(' ').trim();
+/** Accès propres à l'application : un jeton qui ne les a pas (accordé à une autre application) n'est pas gardé. */
+const SCOPES_EXIGES = (APPLICATION.scopes ?? '').split(/\s+/).filter(Boolean);
 
 const CLE_CONNECTE = 'solfege.connecte';
 const CLE_EMAIL = 'solfege.email';
@@ -19,6 +24,7 @@ const MARGE_MS = 5 * 60 * 1000;
 // --- Types minimaux de Google Identity Services ---
 interface ReponseJeton {
   access_token?: string;
+  scope?: string;
   expires_in?: number | string;
   error?: string;
   error_description?: string;
@@ -41,6 +47,15 @@ declare global {
 interface Jeton {
   valeur: string;
   expire: number;
+  /** Accès accordés par Google (absent pour un jeton gardé avant ce champ). */
+  portee?: string;
+}
+
+/** Vrai si le jeton donne les accès propres à l'application. */
+function porteeSuffisante(portee: string | undefined): boolean {
+  if (!SCOPES_EXIGES.length) return true;
+  const accordes = (portee ?? '').split(/\s+/);
+  return SCOPES_EXIGES.every((s) => accordes.includes(s));
 }
 
 /** Vrai si une clé d'API Google est configurée pour ce site. */
@@ -95,6 +110,7 @@ function lireJetonSession(): Jeton | null {
     const brut = localStorage.getItem(CLE_JETON) ?? sessionStorage.getItem(CLE_JETON);
     if (!brut) return null;
     const j = JSON.parse(brut) as Jeton;
+    if (!porteeSuffisante(j.portee)) return null;
     return typeof j.valeur === 'string' && typeof j.expire === 'number' ? j : null;
   } catch {
     return null;
@@ -142,7 +158,7 @@ function messageErreur(type: string): string {
     case 'popup_closed':
       return 'La fenêtre de connexion a été fermée avant la fin.';
     case 'access_denied':
-      return 'Accès refusé. Solfège a besoin de ces autorisations pour enregistrer vos partitions.';
+      return `Accès refusé. ${APPLICATION.nom} a besoin de ces autorisations pour enregistrer votre travail.`;
     default:
       return `Connexion Google impossible (${type}).`;
   }
@@ -162,8 +178,12 @@ function preparerClient(): Promise<void> {
           d?.reject(new Error(reponse.error_description || messageErreur(reponse.error ?? 'inconnue')));
           return;
         }
+        if (reponse.scope !== undefined && !porteeSuffisante(reponse.scope)) {
+          d?.reject(new Error(`Accès incomplet : cochez toutes les autorisations demandées par Google, ${APPLICATION.nom} en a besoin pour lire votre tableau de suivi.`));
+          return;
+        }
         const duree = Number(reponse.expires_in) || 3600;
-        memoriserJeton({ valeur: reponse.access_token, expire: Date.now() + duree * 1000 });
+        memoriserJeton({ valeur: reponse.access_token, expire: Date.now() + duree * 1000, portee: reponse.scope ?? SCOPES });
         localStorage.setItem(CLE_CONNECTE, '1');
         d?.resolve(reponse.access_token);
         // Les appels qui attendaient repartent tout seuls.

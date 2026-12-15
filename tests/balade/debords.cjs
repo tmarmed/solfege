@@ -23,7 +23,7 @@ const LARGEURS = [320, 360, 375, 390, 430, 768, 1200];
   await page.getByRole('button', { name: 'Créer le lieu en 3D' }).click();
   await page.waitForSelector('.bouton-explorer', { timeout: 300000 });
   resultats.push(await passe('Fiche du lieu'));
-  await page.getByRole('tab', { name: 'Historique' }).click();
+  await page.getByRole('tab', { name: 'Suivi' }).click();
   await page.waitForSelector('article.chanson');
   resultats.push(await passe('Historique'));
   let probleme = 0;

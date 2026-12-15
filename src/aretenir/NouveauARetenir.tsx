@@ -177,7 +177,7 @@ export function NouveauARetenir({ storage, onSongChanged, onVoirHistorique, ouve
             </select>
           </label>
         )}
-        {sansCours && <p className="message message-info">Aucun cours dans l’historique : photographiez d’abord le cours. Si ce document est un cours, touchez « Changer ».</p>}
+        {sansCours && <p className="message message-info">Aucun cours dans le suivi : photographiez d’abord le cours. Si ce document est un cours, touchez « Changer ».</p>}
         {erreur && <ErreurCopiable texte={erreur} onRelancer={photos.current.length ? () => void lire(photos.current, lecture) : () => void lancer()} />}
         <button className="bouton bouton-explorer" onClick={() => void lancer()} disabled={genre === 'cours' ? !titre.trim() : !choisi}>
           {genre === 'cours' ? 'Extraire les points à retenir' : 'Relier les questions au cours'}

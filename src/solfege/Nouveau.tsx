@@ -518,7 +518,7 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
       await afficher(idCourant, numero);
       setInfo(versions.length > 1 ? `Nouvelle analyse ajoutée : version ${versions.length}. Les versions précédentes restent accessibles avec ‹.` : null);
       const ok = await enregistrer({ s, id: idCourant, base: nettoyer(l.titre), numero, versions, reglages: reg });
-      if (ok && versions.length === 1) setInfo(enFenetre ? 'Partitions enregistrées.' : 'Partitions enregistrées. Retrouvez-les aussi dans l’onglet Historique.');
+      if (ok && versions.length === 1) setInfo(enFenetre ? 'Partitions enregistrées.' : 'Partitions enregistrées. Retrouvez-les aussi dans l’onglet Suivi.');
       journalEfface(idCourant);
     } catch (e) {
       const brutMessage = message(e);

@@ -21,7 +21,7 @@ const path = require('path');
   await page.screenshot({ path: photo('1-choix') });
 
   // Exemples de l'Historique : fiche, exercice, réponse cachée puis montrée, point
-  await page.getByRole('tab', { name: 'Historique' }).click();
+  await page.getByRole('tab', { name: 'Suivi' }).click();
   await page.waitForSelector('article.chanson');
   await page.screenshot({ path: photo('2-historique'), fullPage: true });
   verifier(await page.locator('article.chanson').count() >= 2, 'deux exemples dans l’Historique');
@@ -76,7 +76,7 @@ const path = require('path');
   verifier(await page.locator('.question').first().locator('.point-etiquette').count() === 1, 'correction enregistrée');
 
   // Historique : le cours y est, avec son résumé ; après rechargement, la fiche se rouvre
-  await page.getByRole('tab', { name: 'Historique' }).click();
+  await page.getByRole('tab', { name: 'Suivi' }).click();
   await page.waitForSelector('article.chanson');
   // Résultats dans l'Historique : un bouton par sortie (la fiche, chaque exercice), comme les partitions de Solfège
   const premiere = page.locator('article.chanson').first();
@@ -91,7 +91,7 @@ const path = require('path');
   await page.screenshot({ path: photo('10b-historique-resultats'), fullPage: true });
   console.log('historique :', (await page.locator('article.chanson').first().innerText()).replace(/\n+/g, ' | ').slice(0, 200));
   await page.reload();
-  await page.getByRole('tab', { name: 'Historique' }).click();
+  await page.getByRole('tab', { name: 'Suivi' }).click();
   await page.waitForSelector('article.chanson');
   await page.locator('article.chanson').first().getByRole('button', { name: 'Modifier' }).click();
   await page.waitForSelector('.fenetre .point');

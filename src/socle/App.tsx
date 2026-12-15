@@ -155,7 +155,7 @@ export default function App() {
               <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
                 <path fill="currentColor" d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6a7 7 0 1 1 2.05 4.95l-1.42 1.42A9 9 0 1 0 13 3zm-1 5v5l4.25 2.52.77-1.28-3.52-2.09V8H12z" />
               </svg>
-              Historique
+              Suivi
             </button>
           </nav>
 
@@ -198,7 +198,7 @@ export default function App() {
         )}
         {DEMO && (
           <p className="message message-info">
-            Mode démo : rien n’est envoyé à Google, l’historique et les fichiers restent dans ce navigateur.
+            Mode démo : rien n’est envoyé à Google, le suivi et les fichiers restent dans ce navigateur.
           </p>
         )}
         <Suspense fallback={<p className="discret centre"><span className="roue" aria-hidden="true" /> Chargement…</p>}>

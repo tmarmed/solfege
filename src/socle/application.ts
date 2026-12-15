@@ -1,5 +1,5 @@
 // Le contrat entre le socle et ses applications.
-// Le socle fournit : la connexion Google, l'en-tête et les onglets Nouveau / Historique, le stockage
+// Le socle fournit : la connexion Google, l'en-tête et les onglets Nouveau / Suivi, le stockage
 // (historique dans un Google Sheet, fichiers dans le compte Google, mode démo), les composants communs.
 // Chaque application fournit : son nom, son logo, ses deux écrans et ses dossiers (src/applications.tsx).
 // Une compilation publie une seule application (VITE_APPLICATION=balade), ou toutes
@@ -20,7 +20,7 @@ export interface PropsEcranNouveau {
   ouvertAilleurs?: string | null;
 }
 
-/** Ce que le socle donne à l'écran « Historique » d'une application. */
+/** Ce que le socle donne à l'écran « Suivi » d'une application (nommé Historique dans le code). */
 export interface PropsEcranHistorique {
   storage: SongStorage;
   /** Change à chaque fois que l'onglet « Nouveau » a modifié un élément. */
@@ -53,6 +53,8 @@ export interface Application {
   ecrans: { Nouveau: Paresseux<PropsEcranNouveau>; Historique: Paresseux<PropsEcranHistorique> };
   /** Sa carte sur la page d'accueil : titre et phrase qui dit ce qu'on obtient. */
   accueil: { titre: string; texte: string };
+  /** Facultatif : accès Google en plus de ceux du socle (séparés par des espaces), ex. lire un tableur existant. */
+  scopes?: string;
   /** Facultatif : à faire une fois après la connexion Google (ex. déposer un exemple). */
   premiereConnexion?: (storage: SongStorage, email: string, onChange: () => void) => Promise<void>;
 }

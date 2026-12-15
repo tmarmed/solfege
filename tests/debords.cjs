@@ -37,7 +37,7 @@ if (require.main === module) (async () => {
     if (ZOOM !== 1) await page.addStyleTag({ content: `:root{font-size:${16 * ZOOM}px !important} button,a,label,select,input,span,p,strong{font-size-adjust:none}` });
     const res = {};
     res['Nouveau'] = await page.evaluate(verifier);
-    await page.click('text=Historique');
+    await page.click('text=Suivi');
     const carte = page.locator('article.chanson', { hasText: 'Ode à la joie' });
     await carte.waitFor();
     res['Historique'] = await page.evaluate(verifier);

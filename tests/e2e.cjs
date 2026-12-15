@@ -26,7 +26,7 @@ const path = require('path');
   const err = await page.locator('.message-erreur').allInnerTexts();
   if (err.length) console.log('ERREUR', err);
   await page.screenshot({ path: path.join(out, `e2e-${name}-${width}.png`), fullPage: true });
-  await page.click('text=Historique');
+  await page.click('text=Suivi');
   await page.waitForTimeout(800);
   await page.screenshot({ path: path.join(out, `e2e-${name}-${width}-hist.png`), fullPage: true });
   await browser.close();

@@ -872,3 +872,39 @@ button.point:hover { border-color: #b9cdf0; }
 .accueil-textes strong { font-size: 1.05rem; }
 .retour-accueil { flex: none; width: 40px; height: 40px; margin-left: -8px; border: 0; border-radius: 10px; background: transparent; color: var(--texte); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 .retour-accueil:hover { background: var(--fond); }
+
+/* --- Tunnel d'étapes (socle, src/socle/ui/Tunnel.tsx) --- */
+.tunnel { display: flex; gap: 6px; flex-wrap: wrap; list-style: none; margin: 0; padding: 10px 16px; background: #fff; border-bottom: 1px solid var(--bordure); }
+.tunnel li { display: contents; }
+.tunnel-compact { padding: 0; background: none; border: 0; }
+.tunnel-etape { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 32px; min-height: 32px; padding: 6px 10px; border-radius: 14px; border: 0; background: var(--fond); color: #1b2330; font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+button.tunnel-etape { cursor: pointer; }
+.tunnel-etape-faite { background: #e6f4ea; color: #188038; }
+.tunnel-etape-active { background: var(--primaire); color: #fff; }
+.tunnel-tete { display: flex; flex-direction: column; gap: 4px; }
+.tunnel-titre { font-size: 20px; font-weight: 800; margin: 0; overflow-wrap: anywhere; }
+.tunnel-tete p { margin: 0; }
+.tunnel-nav { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+.tunnel-nav .lien { min-height: 44px; }
+
+/* --- Recherche de travail (src/recherche) --- */
+.ia { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; background: #ece6fa; color: #43288f; font-size: 0.75rem; font-weight: 700; vertical-align: middle; }
+.recherche-champs { display: flex; flex-direction: column; gap: 10px; }
+.recherche-champs label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.recherche-champ { font: inherit; font-size: 1rem; color: var(--texte); padding: 10px 12px; min-height: 44px; border: 1px solid var(--bordure); border-radius: 10px; background: #fff; width: 100%; box-sizing: border-box; }
+textarea.recherche-champ { min-height: 110px; resize: vertical; }
+.recherche-fiche { display: flex; flex-direction: column; gap: 14px; padding: 16px; max-width: 760px; margin: 0 auto; box-sizing: border-box; width: 100%; }
+.recherche-details { display: grid; grid-template-columns: minmax(0, 9em) minmax(0, 1fr); gap: 6px 12px; margin: 0; }
+.recherche-details dt { color: var(--discret); }
+.recherche-details dd { margin: 0; overflow-wrap: anywhere; }
+.recherche-section { display: flex; flex-direction: column; gap: 8px; }
+.recherche-section h3, .recherche-section h4 { margin: 0; overflow-wrap: anywhere; }
+.recherche-section ul { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 4px; }
+.cv-ajout { background: #e6f4ea; border-radius: 6px; padding: 0 4px; }
+.cv-valide { color: var(--succes); font-weight: 700; }
+.recherche-boutons { display: flex; gap: 8px; flex-wrap: wrap; }
+.recherche-boutons .bouton { flex: 1 1 auto; min-width: 0; }
+.recherche-modeles { display: flex; flex-direction: column; gap: 8px; }
+.recherche-modele { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; border-radius: 12px; background: var(--fond); }
+.recherche-modele strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.recherche-filtres { flex-wrap: wrap; overflow: visible; }

@@ -70,4 +70,28 @@ export const APPLICATIONS = {
       Historique: () => import('./aretenir/HistoriqueARetenir').then((m) => ({ default: m.HistoriqueARetenir })),
     },
   },
+  recherche: {
+    id: 'recherche',
+    nom: 'Recherche de travail',
+    accroche: 'Suivez vos candidatures : triez les offres trouvées chaque matin, adaptez votre CV à chacune avec l’IA, puis préparez l’entretien.',
+    rangement: 'Vos CV et vos préparations sont rangés dans votre compte Google. L’application lit et met à jour votre tableau de suivi des candidatures.',
+    accueil: { titre: 'Candidatures (Recherche de travail)', texte: 'Les offres du jour à trier, un CV adapté à chaque offre avec l’IA, puis le suivi jusqu’à l’entretien.' },
+    prefixe: 'recherche',
+    dossier: 'Recherche de travail',
+    tableur: 'Recherche de travail – Historique',
+    exemples: 'exemples-recherche/',
+    // Lire et mettre à jour le tableau de suivi existant (créé par la tâche planifiée, pas par l'application).
+    scopes: 'https://www.googleapis.com/auth/spreadsheets',
+    // Mallette
+    logo: (
+      <g fill="#fff">
+        <path d="M24 16a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v3h-4v-3h-8v3h-4z" />
+        <rect x="10" y="21" width="44" height="31" rx="5" />
+      </g>
+    ),
+    ecrans: {
+      Nouveau: () => import('./recherche/NouveauRecherche').then((m) => ({ default: m.NouveauRecherche })),
+      Historique: () => import('./recherche/SuiviRecherche').then((m) => ({ default: m.SuiviRecherche })),
+    },
+  },
 } satisfies Record<string, Application>;

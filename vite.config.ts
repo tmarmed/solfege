@@ -7,8 +7,8 @@ import type { Plugin } from 'vite'
 const PAGES: Record<string, { nom: string; description: string; recherche: string }> = {
   atelier: {
     nom: 'Atelier',
-    description: 'Atelier : toutes les applications réunies (Solfège, Balade, À retenir).',
-    recherche: 'Page d’accueil qui réunit plusieurs applications : Solfège (partitions d’un morceau ou d’un chant), Balade (une photo devient un lieu en 3D) et À retenir (les points à retenir d’un cours et leur usage dans les exercices).',
+    description: 'Atelier : toutes les applications réunies (Solfège, Balade, À retenir, Recherche de travail).',
+    recherche: 'Page d’accueil qui réunit plusieurs applications : Solfège (partitions d’un morceau ou d’un chant), Balade (une photo devient un lieu en 3D) À retenir (les points à retenir d’un cours et leur usage dans les exercices) et Recherche de travail (suivi des candidatures, CV adapté à chaque offre par l’IA, préparation d’entretien).',
   },
   balade: {
     nom: 'Balade',

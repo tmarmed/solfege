@@ -34,7 +34,7 @@ const LARGEURS = [320, 360, 375, 390, 430, 768, 1200];
   await page.getByRole('button', { name: 'Annuler' }).click();
   await page.locator('.question .point-bouton').first().click();
   resultats.push(await passe('Un point'));
-  await page.getByRole('tab', { name: 'Historique' }).click();
+  await page.getByRole('tab', { name: 'Suivi' }).click();
   await page.waitForSelector('article.chanson');
   resultats.push(await passe('Historique'));
   await page.locator('article.chanson').nth(1).getByRole('button', { name: 'Modifier' }).click();

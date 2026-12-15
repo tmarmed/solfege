@@ -30,7 +30,7 @@ export function ChoixSource({ titre, onVoirHistorique, depot, onFichiers, second
     <section className="carte nouveau">
       <div className="resultat-entete">
         <h2 className="titre-section">{titre}</h2>
-        {onVoirHistorique && <button type="button" className="lien" onClick={onVoirHistorique}>Voir l’historique</button>}
+        {onVoirHistorique && <button type="button" className="lien" onClick={onVoirHistorique}>Voir le suivi</button>}
       </div>
       <div className="sources">
         <label

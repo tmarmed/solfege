@@ -30,16 +30,24 @@ Google Drive.
 ## Le socle et ses applications (14 déc. 2026)
 
 - **`src/socle/`** : tout ce qui est commun — connexion Google (`auth.ts`), coque avec l'en-tête et
-  les onglets Nouveau / Historique (`App.tsx`), stockage (`storage/` : Google Sheet + fichiers du
+  les onglets Nouveau / Suivi (`App.tsx`), stockage (`storage/` : Google Sheet + fichiers du
   compte Google, mode démo, exemples), versions (`versions.ts`), composants communs (`ui/`), outils du
   navigateur (`navigateur/` : micro, lecture audio, enregistrement de fichiers, journal d'erreurs,
   affichage des partitions), téléchargement des modèles d'IA (`modeles.ts`).
-- **Une application = un dossier** : `src/solfege/`, `src/balade/`, `src/aretenir/`. Elle fournit ses deux écrans
-  (Nouveau, Historique) et se déclare dans **`src/applications.tsx`** (nom, logo, textes, dossiers,
+- **Une application = un dossier** : `src/solfege/`, `src/balade/`, `src/aretenir/`, `src/recherche/`. Elle fournit
+  ses deux écrans (Nouveau, Suivi — nommé `Historique` dans le code) et se déclare dans **`src/applications.tsx`** (nom, logo, textes, dossiers,
   écrans). Le contrat est dans `src/socle/application.ts`.
 - **Règles** : le socle n'importe jamais rien d'une application ; une application n'importe rien
   d'une autre application ; ce qui sert à deux applications monte dans le socle.
 - Ajouter une application : voir `docs/socle.md`.
+- **« Historique » s'appelle « Suivi »** dans toute l'interface (demandé le 15 déc. 2026 : « suivi de ce
+  qu'on est en train de faire »), pour toutes les applications. Dans le code, les noms restent
+  (`Historique`, `useHistorique`, `PropsEcranHistorique`) ; le nom du tableur Google aussi.
+- **Tunnel d'étapes** commun (`src/socle/ui/Tunnel.tsx`), repris du tunnel de l'application Président :
+  pastilles (faites ✓ vert, ouverte en bleu avec son nom), titre « Étape 2/6 · CV », « ‹ Retour » /
+  bouton principal ; version compacte pour les cartes du Suivi.
+- Accès Google propres à une application : champ `scopes` de `src/applications.tsx` (ajouté aux accès du
+  socle ; un jeton qui ne les a pas n'est pas gardé).
 
 ## Écrans (état actuel)
 
@@ -149,6 +157,33 @@ Google Drive.
   dans le cache de Tesseract, idb-keyval, avant de lancer l'outil : voir `src/aretenir/lecture.ts`).
 - Maquette validée : artefact Design « À retenir — maquette » (slug `2a475947-9f9e-429e-8506-0f863dfbcc19`).
 
+## Quatrième application : Recherche de travail (ajoutée le 15 déc. 2026)
+
+- Suivi des candidatures. Lancer : `?app=recherche` ; publier : `VITE_APPLICATION=recherche`. Code : `src/recherche/`.
+- **Source des offres : le tableau Google Sheets existant** « Suivi candidatures CDI », rempli chaque
+  matin par la tâche planifiée Claude « Sourcing CDI » (Décision « À décider »). Son lien est donné une
+  fois dans « Réglages » (onglet Nouveau), gardé sur l'appareil — jamais dans le dépôt. Onglets lus :
+  ceux dont la 1re ligne a « Entreprise », « Poste », « Décision » (« Client direct », « ESN »).
+  Colonnes lues par leur titre ; l'application n'écrit que Décision, Date d'envoi, Réponse, Entretien
+  (jamais Relance S+1/S+2, qui sont calculées), et vérifie la ligne avant d'écrire.
+- Pour lire ce tableau (créé hors de l'application), l'accès Google `spreadsheets` est demandé en plus
+  (`scopes`). Google peut afficher « application non validée » tant qu'elle n'est pas vérifiée.
+- **Tunnel** (6 étapes) et colonne Décision : Offre (« À décider ») → CV (« Retenue ») → Candidature
+  (« CV validé ») → Réponse (« Envoyé » + date, « Relancé ») → Préparation (« Entretien » + date) →
+  Résultat (« Refus », « Offre reçue », « Abandonnée »). Écartée : « Non retenu pour l'instant ».
+  Correspondance dans `src/recherche/offres.ts` (`etapeDe`).
+- **IA (Claude, `src/recherche/ia.ts`)** : lire une offre (outil web fetch, ou texte collé), adapter le CV
+  modèle (PDF) expérience par expérience (Valider / Demander une modification, une version par tour,
+  navette), préparer l'entretien (À retenir / Exercices). Appel direct depuis le navigateur avec la clé
+  Claude de l'utilisateur (Réglages, gardée sur l'appareil), modèle `claude-opus-5-5`, réponses en JSON
+  imposé, modèle de secours en cas de refus (`fallbacks`). L'IA ne doit rien inventer. Tout le reste est
+  du code simple (tableau, tunnel, PDF du CV avec jsPDF).
+- Rangé par l'application (stockage du socle) : « Mes CV modèles » et un dossier par offre suivie (texte de
+  l'offre, versions du CV adapté, « CV adapté.pdf », « Préparation.json ») ; lien par le champ `mesure`.
+- Mode démo : offres et réponses de l'IA inventées (`src/recherche/demo.ts`), CV d'exemple fictif.
+- Test : `node tests/recherche/e2e.cjs` (serveur lancé) — tri, tout le tunnel, débordements 320/390/1280.
+- Maquette validée : artefact Design « Recherche de travail — maquette » (slug `d35b70b9-6da7-4a85-ba47-85276a961315`).
+
 ## Livraison
 
 - Dépôt `tmarmed/solfege`, branche `main`. Un push sur `main` publie tout seul sur Netlify
@@ -177,6 +212,7 @@ Google Drive.
 - À retenir : `npx tsx tests/aretenir/analyse.test.ts` (découpage et liens, sur le texte lu des pages de
   test), `node tests/aretenir/e2e.cjs [maths|geo] [largeur]` et `node tests/aretenir/debords.cjs` (serveur
   lancé). Pages de test : `tests/aretenir/pages/*.html`, photographiées par `node tests/aretenir/photos.cjs`.
+- Recherche de travail : `node tests/recherche/e2e.cjs` (serveur lancé).
 - `node tests/debords.cjs` (et `ZOOM=1.15 node tests/debords.cjs`) : boutons dont le texte sort ou
   est coupé, rangées collées, aux largeurs 320, 360, 375, 390, 430, 768 et 1200 px. Doit répondre
   « rien » partout.

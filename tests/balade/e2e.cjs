@@ -62,7 +62,7 @@ const path = require('path');
   await page.screenshot({ path: path.join(out, `9-visite-regard-${largeur}.png`) });
   await page.getByRole('button', { name: 'Fermer' }).click();
 
-  await page.getByRole('tab', { name: 'Historique' }).click();
+  await page.getByRole('tab', { name: 'Suivi' }).click();
   await page.waitForTimeout(1500);
   await page.screenshot({ path: path.join(out, `10-historique-${largeur}.png`), fullPage: true });
   // Rouvrir depuis l'Historique (lecture du fichier .spz enregistré)
