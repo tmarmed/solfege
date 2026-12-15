@@ -195,6 +195,10 @@ Google Drive.
   (slug `4c64dc38-1b2f-4b6a-acd9-b69ca817135e`). Construire sans `.env.local` (sinon le mode démo
   disparaît) : `npm run build && node scripts/artefact.mjs`, puis republier `index.html` et
   `assets/*` de `dist-artefact/` (retirer les anciens `assets/*`). Voir `docs/publication.md`.
+- **Démo Atelier (toutes les applications)** : artefact Claude « Atelier » (slug `fedafaf9-45bf-448d-8899-145536bd91f6`,
+  https://claude.ai/artifact/YUJCd7KsXCENVNqyZ14YhK). Tout ensemble dépasse 256 Mo : construire sans le modèle de
+  séparation de Solfège, `VITE_SEPARATION=non npm run build && VITE_SEPARATION=non node scripts/artefact.mjs`
+  (Solfège y transcrit sans séparer les instruments, et le dit), puis publier `dist-artefact/` en lots de 60 Mo.
 - Maquettes : artefact Design « Solfège — maquette de l'écran fiche »
   (slug `44f226bf-a65a-46aa-9ffb-e42e0b794356`).
 

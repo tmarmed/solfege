@@ -24,6 +24,8 @@ FICHIERS.atelier = [...Object.values(FICHIERS).flat(), 'manifest-atelier.webmani
 // Les fichiers des autres applications sont retirés (ceux que l'application partage restent).
 const AUTRES = [...new Set(Object.entries(FICHIERS).filter(([a]) => a !== application).flatMap(([, f]) => f))].filter((f) => !FICHIERS[application].includes(f));
 for (const f of AUTRES) fs.rmSync(path.join(out, f), { recursive: true, force: true });
+// VITE_SEPARATION=non : sans le modèle de séparation de Solfège (170 Mo), pour que l'atelier tienne dans un artefact (256 Mo).
+if ((process.env.VITE_SEPARATION ?? '').trim().toLowerCase() === 'non') fs.rmSync(path.join(out, 'models/htdemucs.onnx'), { force: true });
 // Les artefacts ne servent pas les fichiers .onnx ni les binaires quelconques : chaque modèle est
 // emballé dans des modules WebAssembly ne contenant que des données (28 Mo chacun), avec la liste des morceaux.
 const leb = (n) => { const o = []; do { let b = n & 0x7f; n >>>= 7; if (n) b |= 0x80; o.push(b); } while (n); return o; };

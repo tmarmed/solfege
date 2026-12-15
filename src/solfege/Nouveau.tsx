@@ -34,6 +34,9 @@ import type { Reglages } from './Reglages';
 import { Visionneuse } from '../socle/ui/Visionneuse';
 import type { OuvertureVisionneuse } from '../socle/ui/Visionneuse';
 
+/** Faux seulement pour une version publiée sans le modèle de séparation (VITE_SEPARATION=non). */
+const SEPARATION = (import.meta.env.VITE_SEPARATION ?? '').trim().toLowerCase() !== 'non';
+
 export interface PropsNouveau extends PropsEcranNouveau {
   /** Morceau de l'Historique à ouvrir, et ce qu'il faut faire en l'ouvrant. */
   ouvrir?: { chanson: SongRecord; action: ActionFiche } | null;
@@ -434,11 +437,12 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
   }
 
   async function lancer(l: Lancement) {
+    // Version sans le modèle de séparation (démo « Atelier » sur un lien Claude, limitée à 256 Mo) : on transcrit sans séparer.
     // Sur iPhone et iPad, la séparation des instruments demande trop de mémoire : le navigateur coupe
     // la page. En « Automatique », on transcrit donc sans séparer (on peut toujours la forcer).
     const reg: ReglagesVersion = l.reglages ?? { ...reglages, mode };
     const modeChoisi: SeparationMode = reg.mode ?? 'auto';
-    const modeEffectif: SeparationMode = modeChoisi === 'auto' && appareil().ios ? 'solo' : modeChoisi;
+    const modeEffectif: SeparationMode = !SEPARATION ? 'solo' : modeChoisi === 'auto' && appareil().ios ? 'solo' : modeChoisi;
     setPhase('analyse');
     setErreur(null);
     setInfo(null);
@@ -732,7 +736,12 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
         onMode={setMode}
         champs={{ instrument: 'simple' }}
       />
-      {appareil().ios && (
+      {!SEPARATION && (
+        <p className="discret petit">
+          Dans cette démo, la séparation des instruments n’est pas incluse (trop lourde pour ce lien) : le morceau est transcrit sans séparer les instruments.
+        </p>
+      )}
+      {SEPARATION && appareil().ios && (
         <p className="discret petit">
           Sur iPhone et iPad, « Automatique » transcrit sans séparer les instruments : la séparation demande trop de mémoire au
           téléphone, qui risque de couper la page. « Plusieurs instruments » reste possible, à vos risques.
