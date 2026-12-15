@@ -43,9 +43,13 @@ Google Drive.
 - **« Historique » s'appelle « Suivi »** dans toute l'interface (demandé le 15 déc. 2026 : « suivi de ce
   qu'on est en train de faire »), pour toutes les applications. Dans le code, les noms restent
   (`Historique`, `useHistorique`, `PropsEcranHistorique`) ; le nom du tableur Google aussi.
-- **Tunnel d'étapes** commun (`src/socle/ui/Tunnel.tsx`), repris du tunnel de l'application Président :
-  pastilles (faites ✓ vert, ouverte en bleu avec son nom), titre « Étape 2/6 · CV », « ‹ Retour » /
-  bouton principal ; version compacte pour les cartes du Suivi.
+- **Tunnel d'étapes** commun (`src/socle/ui/Tunnel.tsx`), repris de l'assistant de l'application Président
+  (demandé par l'utilisateur : « le même composant ») : `FenetreTunnel` s'ouvre en fenêtre (plein écran
+  sur téléphone, feuille centrée sur fond assombri dès 760 px : `Fenetre feuille`), avec en-tête, rangée
+  de pastilles fixe, puis le contenu qui défile. **Chaque pastille porte l'icône et le NOM de son étape**
+  (faites ✓ vert, ouverte bleu plein, en cours bleu clair, suivantes grises) ; titre « Étape 2/6 · CV »,
+  « ‹ Retour » / bouton principal ; mêmes pastilles en petit sur les cartes du Suivi.
+- `ChoixSource` : la zone « Importer » peut être un bouton (`onClic`, `ouvert`) au lieu d'un choix de fichiers.
 - Accès Google propres à une application : champ `scopes` de `src/applications.tsx` (ajouté aux accès du
   socle ; un jeton qui ne les a pas n'est pas gardé).
 
@@ -172,7 +176,17 @@ Google Drive.
   (« CV validé ») → Réponse (« Envoyé » + date, « Relancé ») → Préparation (« Entretien » + date) →
   Résultat (« Refus », « Offre reçue », « Abandonnée »). Écartée : « Non retenu pour l'instant ».
   Correspondance dans `src/recherche/offres.ts` (`etapeDe`).
-- **IA (Claude, `src/recherche/ia.ts`)** : lire une offre (outil web fetch, ou texte collé), adapter le CV
+- **Onglet Nouveau, de haut en bas** : « Mes CV modèles », « Ajouter des offres » (ChoixSource : « Importer
+  une offre » = lien ou texte lu par l'IA / ou / rond « Chercher maintenant »), « À trier », « Réglages »
+  (lien du tableau, clé Claude, critères de recherche `recherche.criteres`, gardés sur l'appareil).
+- **Jamais de doublon** (`doublonDe` dans `offres.ts`) : même lien (sans https, www, suivi publicitaire,
+  « / » final) ou même entreprise + poste (sans accents ni ponctuation), contre TOUTES les offres du
+  tableau (à trier, suivies, terminées, écartées). Vérifié avant et après la lecture par l'IA, juste avant
+  d'écrire, et pour chaque résultat de « Chercher maintenant » ; l'utilisateur est prévenu de où est l'offre.
+- **CV** : le CV modèle se choisit à tout moment dans l'étape CV (« Adapter avec ce CV » = nouvelle version),
+  même après validation (le CV se revalide, la candidature garde son étape).
+- **IA (Claude, `src/recherche/ia.ts`)** : chercher de nouvelles offres (outil web search, puis tri en JSON
+  imposé ; source « Recherche IA » dans le tableau), lire une offre (outil web fetch, ou texte collé), adapter le CV
   modèle (PDF) expérience par expérience (Valider / Demander une modification, une version par tour,
   navette), préparer l'entretien (À retenir / Exercices). Appel direct depuis le navigateur avec la clé
   Claude de l'utilisateur (Réglages, gardée sur l'appareil), modèle `claude-opus-5-5`, réponses en JSON
@@ -181,7 +195,8 @@ Google Drive.
 - Rangé par l'application (stockage du socle) : « Mes CV modèles » et un dossier par offre suivie (texte de
   l'offre, versions du CV adapté, « CV adapté.pdf », « Préparation.json ») ; lien par le champ `mesure`.
 - Mode démo : offres et réponses de l'IA inventées (`src/recherche/demo.ts`), CV d'exemple fictif.
-- Test : `node tests/recherche/e2e.cjs` (serveur lancé) — tri, tout le tunnel, débordements 320/390/1280.
+- Test : `node tests/recherche/e2e.cjs` (serveur lancé) — ordre de l'onglet, import par lien, doublons
+  refusés, « Chercher maintenant », tri, pastilles nommées, changement de CV, tout le tunnel, débordements 320/390/1280.
 - Maquette validée : artefact Design « Recherche de travail — maquette » (slug `d35b70b9-6da7-4a85-ba47-85276a961315`).
 
 ## Livraison

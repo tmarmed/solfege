@@ -3,12 +3,11 @@
 
 import { useCallback, useState } from 'react';
 import type { PropsEcranHistorique } from '../socle/application';
-import { EnteteFenetre, Fenetre } from '../socle/ui/Fenetre';
 import { EnteteCarte, ListeHistorique, useListe } from '../socle/ui/Historique';
 import { Tunnel } from '../socle/ui/Tunnel';
 import { InfosOffre, LienOffre, sousTitreOffre } from './Commun';
 import { FicheOffre } from './Fiche';
-import { E, ETAPES, estEcartee, etapeDe, statutDe, titreOffre } from './offres';
+import { E, ETAPES, estEcartee, etapeDe, statutDe } from './offres';
 import type { Offre } from './offres';
 import { sourceOffres } from './source';
 
@@ -28,12 +27,7 @@ export function SuiviRecherche({ storage, refreshKey, actif = true }: PropsEcran
   const etat = useListe(lire, refreshKey, actif, jamais);
   const [filtre, setFiltre] = useState<Filtre>('encours');
   const [ouverte, setOuverte] = useState<Offre | null>(null);
-  const [occupe, setOccupe] = useState(false);
-  const [avis, setAvis] = useState(false);
-  const fermer = useCallback(() => {
-    if (occupe) { setAvis(true); return; }
-    setOuverte(null); setAvis(false);
-  }, [occupe]);
+  const fermer = useCallback(() => setOuverte(null), []);
 
   const garde = FILTRES.find((f) => f.cle === filtre)!.garde;
   const visibles = etat.elements?.filter(garde) ?? [];
@@ -74,12 +68,7 @@ export function SuiviRecherche({ storage, refreshKey, actif = true }: PropsEcran
         );
       })}
       {ouverte && source && (
-        <Fenetre libelle={titreOffre(ouverte)} onFermer={fermer}>
-          <EnteteFenetre titre={titreOffre(ouverte)} avis={avis && occupe ? 'Un travail est en cours : attendez la fin avant de fermer.' : null} onFermer={fermer} />
-          <div className="fenetre-corps">
-            <FicheOffre storage={storage} source={source} offre={ouverte} onChange={etat.remplacer} onOccupe={setOccupe} />
-          </div>
-        </Fenetre>
+        <FicheOffre storage={storage} source={source} offre={ouverte} onChange={etat.remplacer} onFermer={fermer} />
       )}
     </ListeHistorique>
   );

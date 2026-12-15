@@ -10,9 +10,13 @@ interface PropsChoix {
   titre: string;
   onVoirHistorique?: () => void;
   /** La zone « Importer » : types de fichiers acceptés, dessin, titre et ligne d'aide. */
-  depot: { accept: string; icone: ReactNode; titre: ReactNode; aide: string; plusieurs?: boolean };
+  depot: { accept?: string; icone: ReactNode; titre: ReactNode; aide: string; plusieurs?: boolean };
   /** Fichiers choisis ou glissés dans la zone. */
-  onFichiers: (fichiers: File[]) => void;
+  onFichiers?: (fichiers: File[]) => void;
+  /** À la place des fichiers : la zone est un bouton (ex. « Importer une offre » ouvre le champ du lien). */
+  onClic?: () => void;
+  /** Zone « Importer » ouverte (bouton enfoncé). */
+  ouvert?: boolean;
   /** Ce qui suit le « ou » : le gros bouton rond de l'application. */
   second: ReactNode;
   erreur?: string | null;
@@ -20,11 +24,11 @@ interface PropsChoix {
   children?: ReactNode;
 }
 
-export function ChoixSource({ titre, onVoirHistorique, depot, onFichiers, second, erreur, children }: PropsChoix) {
+export function ChoixSource({ titre, onVoirHistorique, depot, onFichiers, onClic, ouvert, second, erreur, children }: PropsChoix) {
   const [survol, setSurvol] = useState(false);
   const recevoir = (liste: FileList | null | undefined) => {
     const fichiers = Array.from(liste ?? []);
-    if (fichiers.length) onFichiers(depot.plusieurs ? fichiers : fichiers.slice(0, 1));
+    if (fichiers.length) onFichiers?.(depot.plusieurs ? fichiers : fichiers.slice(0, 1));
   };
   return (
     <section className="carte nouveau">
@@ -33,6 +37,13 @@ export function ChoixSource({ titre, onVoirHistorique, depot, onFichiers, second
         {onVoirHistorique && <button type="button" className="lien" onClick={onVoirHistorique}>Voir le suivi</button>}
       </div>
       <div className="sources">
+        {onClic ? (
+          <button type="button" className={ouvert ? 'depot depot-survol' : 'depot'} aria-expanded={ouvert} onClick={onClic}>
+            <span className="depot-icone" aria-hidden="true">{depot.icone}</span>
+            <strong>{depot.titre}</strong>
+            <span className="discret petit">{depot.aide}</span>
+          </button>
+        ) : (
         <label
           className={survol ? 'depot depot-survol' : 'depot'}
           onDragOver={(e) => { e.preventDefault(); setSurvol(true); }}
@@ -44,6 +55,7 @@ export function ChoixSource({ titre, onVoirHistorique, depot, onFichiers, second
           <strong>{depot.titre}</strong>
           <span className="discret petit">{depot.aide}</span>
         </label>
+        )}
         <span className="sources-ou" aria-hidden="true">ou</span>
         <div className="source-micro">{second}</div>
       </div>

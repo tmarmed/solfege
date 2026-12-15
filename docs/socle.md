@@ -12,9 +12,9 @@ jamais ce que le socle fait déjà.
 | Historique (Google Sheet) et fichiers (compte Google), mode démo, exemples | `src/socle/storage/` |
 | Versions d'un élément, textes de suppression | `src/socle/versions.ts` |
 | Fenêtre du nom, confirmation, bouton double, navette, visionneuse plein écran, icônes | `src/socle/ui/` |
-| Premier écran de « Nouveau » (importer, « ou », gros bouton rond ; prise de photo ; ligne du nom) | `src/socle/ui/ChoixSource.tsx` |
+| Premier écran de « Nouveau » (importer — fichiers ou bouton —, « ou », gros bouton rond ; prise de photo ; ligne du nom) | `src/socle/ui/ChoixSource.tsx` |
 | Onglet Suivi (liste, Actualiser, rafraîchissement, liste vide, en-tête de carte ; `useListe` pour une liste lue ailleurs) | `src/socle/ui/Historique.tsx` |
-| Tunnel d'étapes (pastilles, titre « Étape N/M », Retour / Suivant) | `src/socle/ui/Tunnel.tsx` |
+| Tunnel d'étapes, repris de Président : fenêtre `FenetreTunnel`, pastilles avec icône et nom, titre « Étape N/M », Retour / Suivant | `src/socle/ui/Tunnel.tsx` |
 | Barre d'avancement, erreur détaillée copiable avec « Relancer » | `src/socle/ui/Travail.tsx` |
 | Travaux en cours ou interrompus, texte d'erreur détaillé | `src/socle/navigateur/travaux.ts` |
 | Résultats d'un élément : un bouton par sortie (voir ou écouter, télécharger si possible), visionneuse et téléchargement | `src/socle/ui/Resultats.tsx`, `useFichiers` dans `src/socle/ui/Fichiers.tsx` |

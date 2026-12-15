@@ -3,7 +3,7 @@
 
 import { DECISION, aujourdhui, titreOffre } from './offres';
 import type { ChampEcrit, Offre, SourceOffres } from './offres';
-import type { CvAdapte, Preparation, OffreLue } from './ia';
+import type { CvAdapte, Preparation, OffreLue, OffreTrouvee } from './ia';
 
 const CLE = 'recherche-demo.offres';
 
@@ -47,7 +47,7 @@ export class OffresDemo implements SourceOffres {
   async ajouter(nouvelle: Partial<Offre>, genre: 'client' | 'esn') {
     const l = lire();
     const n = l.length + 1;
-    l.unshift(offre(100 + n, { ...nouvelle, onglet: genre === 'esn' ? 'ESN' : 'Client direct', date: aujourdhui(), source: 'Ajout manuel', decision: DECISION.aDecider }));
+    l.unshift(offre(100 + n, { ...nouvelle, onglet: genre === 'esn' ? 'ESN' : 'Client direct', date: aujourdhui(), source: nouvelle.source || 'Ajout manuel', decision: DECISION.aDecider }));
     garder(l);
   }
 }
@@ -62,6 +62,18 @@ export function offreLueDemo(lien: string, texte: string): OffreLue {
     esn: false, clientFinal: '', note: 15, cvRecommande: 'TECH-LEAD', commentaire: 'Offre d’exemple (mode démo) : Java 21, Spring, encadrement de 4 personnes.',
     texte: texte || `Offre d’exemple lue depuis ${lien || 'le texte collé'} : Tech Lead Java, Spring Boot, Kafka, encadrement d’une équipe de 4 développeurs, revues de code, architecture.`,
   };
+}
+
+/** « Chercher maintenant » en démo : trois offres inventées, dont une déjà dans le tableau (Atelier Nuage). */
+export function offresTrouveesDemo(): OffreTrouvee[] {
+  const o = (x: Partial<OffreTrouvee>): OffreTrouvee => ({
+    entreprise: '', secteur: '', poste: '', lieu: '', teletravail: '', esn: false, clientFinal: '', note: 14, cvRecommande: 'TECH-LEAD', commentaire: '', lien: '', site: 'Exemple', ...x,
+  });
+  return [
+    o({ entreprise: 'Atelier Nuage', secteur: 'Logiciel', poste: 'Tech Lead Java', lieu: 'Lyon', lien: 'https://exemple.fr/offres/atelier-nuage-tech-lead', commentaire: 'Déjà connue : ne doit pas être ajoutée deux fois.' }),
+    o({ entreprise: 'Logistique Alizé', secteur: 'Transport', poste: 'Responsable technique Java', lieu: 'Marseille', teletravail: '2 jours', note: 16, lien: 'https://exemple.fr/offres/alize-responsable-technique', commentaire: 'Offre d’exemple (mode démo) : équipe de 5, Java 21, AWS.' }),
+    o({ entreprise: 'Groupe Cèdre', clientFinal: 'Mutuelle', esn: true, secteur: 'Assurance', poste: 'Architecte Java', lieu: 'Toulouse', teletravail: 'Hybride', note: 15, cvRecommande: 'ARCHITECTE', lien: 'https://exemple.fr/offres/cedre-architecte', commentaire: 'Offre d’exemple (mode démo) : micro-services, Kafka.' }),
+  ];
 }
 
 export const CV_EXEMPLE: CvAdapte = {

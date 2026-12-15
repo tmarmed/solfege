@@ -563,6 +563,7 @@ button {
 /* ——— Onglet Nouveau ——— */
 .nouveau { display: flex; flex-direction: column; gap: 12px; }
 .depot { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 28px 16px; border: 2px dashed var(--bordure); border-radius: 14px; cursor: pointer; text-align: center; background: #fafbfd; }
+button.depot { font: inherit; color: inherit; width: 100%; }
 .depot:hover, .depot-survol { border-color: var(--primaire); background: #eef4fe; }
 .depot-icone { font-size: 34px; line-height: 1; color: var(--primaire); }
 .reglages { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 12px 0; }
@@ -669,7 +670,7 @@ button {
 .fenetre { position: fixed; inset: 0; z-index: 900; background: var(--fond, #f4f6fa); display: flex; flex-direction: column; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 .fenetre-entete { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; background: #fff; border-bottom: 1px solid var(--bordure); }
 .fenetre-titres { display: flex; flex-direction: column; min-width: 0; }
-.fenetre-titre { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fenetre-titre { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1 1 0; min-width: 0; }
 .fenetre-fermer { background: #eef1f5; color: #1b2330; flex-shrink: 0; }
 .fenetre-fermer:hover { background: #e1e6ee; }
 .fenetre-avis { margin: 10px 16px 0; }
@@ -874,13 +875,30 @@ button.point:hover { border-color: #b9cdf0; }
 .retour-accueil:hover { background: var(--fond); }
 
 /* --- Tunnel d'étapes (socle, src/socle/ui/Tunnel.tsx) --- */
-.tunnel { display: flex; gap: 6px; flex-wrap: wrap; list-style: none; margin: 0; padding: 10px 16px; background: #fff; border-bottom: 1px solid var(--bordure); }
+.tunnel { display: flex; gap: 6px; flex-wrap: wrap; list-style: none; margin: 0; padding: 10px 16px; background: #fff; border-bottom: 1px solid var(--bordure); flex-shrink: 0; }
 .tunnel li { display: contents; }
-.tunnel-compact { padding: 0; background: none; border: 0; }
-.tunnel-etape { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 32px; min-height: 32px; padding: 6px 10px; border-radius: 14px; border: 0; background: var(--fond); color: #1b2330; font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.tunnel-compact { padding: 0; background: none; border: 0; gap: 4px; }
+.tunnel-etape { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 6px 10px; border-radius: 14px; border: 0; background: var(--fond); color: #6b7686; font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; max-width: 100%; }
+.tunnel-icone { font-size: 13px; line-height: 1; }
+.tunnel-nom { overflow: hidden; text-overflow: ellipsis; }
 button.tunnel-etape { cursor: pointer; }
+button.tunnel-etape:hover { filter: brightness(0.96); }
 .tunnel-etape-faite { background: #e6f4ea; color: #188038; }
+.tunnel-etape-encours { background: var(--primaire-fond, #e8f0fe); color: var(--primaire); }
 .tunnel-etape-active { background: var(--primaire); color: #fff; }
+.tunnel-compact .tunnel-etape { min-height: 24px; padding: 3px 8px; font-size: 12px; gap: 4px; border-radius: 12px; }
+.tunnel-compact .tunnel-icone { font-size: 11px; }
+.tunnel-corps { display: flex; flex-direction: column; }
+.tunnel-corps > .recherche-fiche { width: 100%; max-width: 880px; margin: 0 auto; }
+.fenetre-fond { background: rgba(20, 28, 40, 0.45); }
+.fenetre-feuille { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--fond, #f4f6fa); animation: feuille-monte 0.22s ease-out; }
+@keyframes feuille-monte { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (min-width: 760px) {
+  .fenetre-fond { align-items: center; justify-content: center; padding: 24px; }
+  .fenetre-feuille { flex: 0 1 auto; width: min(920px, 100%); height: min(860px, calc(100dvh - 48px)); border-radius: 14px; overflow: hidden; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.25); }
+}
+@media (max-width: 759px) { .fenetre-fond { background: var(--fond, #f4f6fa); } }
+@media (prefers-reduced-motion: reduce) { .fenetre-feuille { animation: none; } }
 .tunnel-tete { display: flex; flex-direction: column; gap: 4px; }
 .tunnel-titre { font-size: 20px; font-weight: 800; margin: 0; overflow-wrap: anywhere; }
 .tunnel-tete p { margin: 0; }

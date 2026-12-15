@@ -93,12 +93,12 @@ export function offreDepuisLigne(onglet: string, ligne: number, cellules: unknow
 // --- Le tunnel d'une offre ---
 
 export const ETAPES: EtapeTunnel[] = [
-  { cle: 'offre', nom: 'Offre' },
-  { cle: 'cv', nom: 'CV' },
-  { cle: 'candidature', nom: 'Candidature' },
-  { cle: 'reponse', nom: 'Réponse' },
-  { cle: 'preparation', nom: 'Préparation' },
-  { cle: 'resultat', nom: 'Résultat' },
+  { cle: 'offre', nom: 'Offre', icone: '📄' },
+  { cle: 'cv', nom: 'CV', icone: '📝' },
+  { cle: 'candidature', nom: 'Candidature', icone: '✉️' },
+  { cle: 'reponse', nom: 'Réponse', icone: '📞' },
+  { cle: 'preparation', nom: 'Préparation', icone: '🎯' },
+  { cle: 'resultat', nom: 'Résultat', icone: '🏁' },
 ];
 export const E = { offre: 0, cv: 1, candidature: 2, reponse: 3, preparation: 4, resultat: 5 } as const;
 
@@ -163,4 +163,44 @@ export interface SourceOffres {
   ecrire(o: Offre, champs: Partial<Record<ChampEcrit, string>>): Promise<Offre>;
   /** Ajoute une offre (« Ajouter une offre ») dans l'onglet voulu, avec « À décider ». */
   ajouter(o: Partial<Offre>, onglet: 'client' | 'esn'): Promise<void>;
+}
+
+// --- Doublons ---
+// Une offre déjà dans le tableau (à trier, suivie, terminée ou écartée) n'y est jamais remise :
+// même lien (sans « https:// », « www. », suivi publicitaire ni « / » final), ou même entreprise et même poste
+// (sans accents, majuscules ni ponctuation).
+
+const sansAccents = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '');
+const motsDe = (t: string) => sansAccents(t).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+export function cleLien(lien: string): string {
+  const t = lien.trim();
+  if (!/^https?:\/\//i.test(t)) return '';
+  try {
+    const u = new URL(t);
+    for (const k of [...u.searchParams.keys()]) if (/^(utm_|ref|from|source|trk|tracking)/i.test(k)) u.searchParams.delete(k);
+    u.searchParams.sort();
+    const q = u.searchParams.toString();
+    return `${u.hostname.replace(/^www\./, '').toLowerCase()}${u.pathname.replace(/\/+$/, '')}${q ? `?${q}` : ''}`;
+  } catch {
+    return t.toLowerCase();
+  }
+}
+
+export const cleTitre = (o: Pick<Offre, 'entreprise' | 'poste'>) => (o.entreprise.trim() && o.poste.trim() ? `${motsDe(o.entreprise)}|${motsDe(o.poste)}` : '');
+
+/** L'offre du tableau qui est la même que `o` (même lien, ou même entreprise et même poste), s'il y en a une. */
+export function doublonDe(offres: Offre[], o: Pick<Offre, 'lien' | 'entreprise' | 'poste'>): Offre | undefined {
+  const l = cleLien(o.lien);
+  const t = cleTitre(o);
+  return offres.find((x) => (l && cleLien(x.lien) === l) || (t && cleTitre(x) === t));
+}
+
+/** Où se trouve une offre, pour le dire à l'utilisateur : « dans À trier », « dans le Suivi (étape CV) »… */
+export function ouEst(o: Offre): string {
+  if (estEcartee(o)) return 'parmi les offres écartées';
+  const e = etapeDe(o);
+  if (e === E.offre) return 'dans « À trier »';
+  if (e === E.resultat) return `dans le Suivi (terminée : ${o.decision || o.reponse})`;
+  return `dans le Suivi (étape ${ETAPES[e].nom})`;
 }

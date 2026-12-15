@@ -1,6 +1,7 @@
 // Recherche de travail — la fiche d'une offre : le tunnel en 6 étapes (Offre, CV, Candidature, Réponse,
 // Préparation, Résultat). Elle s'ouvre sur l'étape où en est l'offre ; les étapes faites se rouvrent
 // en touchant leur pastille. Chaque décision est écrite dans le tableau de suivi (colonne Décision…).
+// Elle s'ouvre dans la fenêtre du tunnel du socle (FenetreTunnel), comme l'assistant de Président.
 
 import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -10,7 +11,7 @@ import type { SongRecord, SongStorage } from '../socle/types';
 import { Confirmation } from '../socle/ui/Confirmation';
 import { Navette } from '../socle/ui/Navette';
 import { ErreurCopiable } from '../socle/ui/Travail';
-import { NavTunnel, TitreEtape, Tunnel } from '../socle/ui/Tunnel';
+import { FenetreTunnel, NavTunnel, TitreEtape, Tunnel } from '../socle/ui/Tunnel';
 import { Attente, LienOffre, PastilleIA, messageDe } from './Commun';
 import { CV_EXEMPLE } from './demo';
 import {
@@ -29,7 +30,8 @@ interface Props {
   source: SourceOffres;
   offre: Offre;
   onChange: (o: Offre) => void;
-  onOccupe?: (occupe: boolean) => void;
+  /** Fermer la fenêtre ; refusé (avec un avis) tant qu'un travail est en cours. */
+  onFermer: () => void;
 }
 
 /** Ce qu'une étape reçoit : l'offre, son dossier, et de quoi écrire. */
@@ -46,7 +48,7 @@ interface Ctx {
   occupe: boolean;
 }
 
-export function FicheOffre({ storage, source, offre: initiale, onChange, onOccupe }: Props) {
+export function FicheOffre({ storage, source, offre: initiale, onChange, onFermer }: Props) {
   const [offre, setOffre] = useState(initiale);
   const atteinte = etapeDe(offre);
   const [ouverte, setOuverte] = useState(atteinte);
@@ -55,10 +57,12 @@ export function FicheOffre({ storage, source, offre: initiale, onChange, onOccup
   const [erreur, setErreur] = useState<{ texte: string; relancer: () => void } | null>(null);
 
   useEffect(() => { void trouverDossier(storage, initiale).then(setDossier, () => {}); }, [storage, initiale]);
-  useEffect(() => { onOccupe?.(!!encours); }, [encours, onOccupe]);
+  const [avis, setAvis] = useState(false);
+  const fermer = useCallback(() => { if (encours) setAvis(true); else onFermer(); }, [encours, onFermer]);
 
   const travail = useCallback(async function lancer(texte: string, f: () => Promise<void>): Promise<void> {
     setErreur(null);
+    setAvis(false);
     setEncours(texte);
     try {
       await f();
@@ -82,14 +86,18 @@ export function FicheOffre({ storage, source, offre: initiale, onChange, onOccup
   const Corps = [EtapeOffre, EtapeCv, EtapeCandidature, EtapeReponse, EtapePreparation, EtapeResultat][ouverte];
 
   return (
-    <>
-      <Tunnel etapes={ETAPES} atteinte={atteinte} ouverte={ouverte} onOuvrir={encours ? undefined : (i) => { setErreur(null); setOuverte(i); }} libelle="Avancement de la candidature" />
+    <FenetreTunnel
+      titre={titreOffre(offre)}
+      avis={avis && encours ? 'Un travail est en cours : attendez la fin avant de fermer.' : null}
+      onFermer={fermer}
+      tunnel={<Tunnel etapes={ETAPES} atteinte={atteinte} ouverte={ouverte} onOuvrir={encours ? undefined : (i) => { setErreur(null); setOuverte(i); }} libelle="Avancement de la candidature" />}
+    >
       <div className="recherche-fiche">
         <Corps {...ctx} />
         {encours && <Attente texte={encours} />}
         {erreur && <ErreurCopiable texte={erreur.texte} onRelancer={erreur.relancer} occupe={!!encours} />}
       </div>
-    </>
+    </FenetreTunnel>
   );
 }
 
@@ -139,7 +147,11 @@ function EtapeCv(ctx: Ctx) {
   const [position, setPosition] = useState(0);
   const [version, setVersion] = useState<VersionCv | null>(null);
   const [demande, setDemande] = useState<{ section: string; texte: string } | null>(null);
+  /** CV déjà validé, puis refait à partir d'un autre modèle : il se valide de nouveau (sans changer l'étape). */
+  const [refait, setRefait] = useState(false);
+  const [info, setInfo] = useState<string | null>(null);
   const titre = titreOffre(offre);
+  const dejaValide = etapeDe(offre) > E.cv;
 
   const chargerModeles = useCallback(async () => {
     const m = await modeles(storage);
@@ -173,10 +185,13 @@ function EtapeCv(ctx: Ctx) {
     setColle('');
   });
 
-  const adapter = () => travail('L’IA adapte votre CV à l’offre…', async () => {
+  // Le CV modèle se choisit à tout moment : chaque adaptation donne une nouvelle version (les autres restent).
+  const adapter = () => travail(`L’IA adapte votre CV ${modele?.nom ?? ''} à l’offre…`, async () => {
     if (!modele || !liste?.dossier || !dossier || !texte) return;
     const cv = await adapterCv(await lireModele(storage, liste.dossier, modele), modele.nom, texte, titre);
     setDossier(await enregistrerVersion(storage, dossier, derniere + 1, { cv, valides: [], modele: modele.nom, date: new Date().toISOString() }));
+    setInfo(null);
+    if (dejaValide) setRefait(true);
   });
 
   const valider = (section: string, oui: boolean) => travail('Enregistrement…', async () => {
@@ -202,7 +217,9 @@ function EtapeCv(ctx: Ctx) {
   const finaliser = () => travail('Création du CV en PDF…', async () => {
     if (!dossier || !version) return;
     setDossier(await enregistrerPdf(storage, dossier, await cvEnPdf(version.cv)));
-    await decider({ decision: DECISION.cvValide }, E.candidature);
+    if (!dejaValide) { await decider({ decision: DECISION.cvValide }, E.candidature); return; }
+    setRefait(false);
+    setInfo('CV mis à jour : c’est cette version que « Télécharger le CV » donne maintenant.');
   });
 
   const ajouterExemple = () => travail('Ajout du CV d’exemple…', async () => {
@@ -213,7 +230,7 @@ function EtapeCv(ctx: Ctx) {
   const sections = version ? ['profil', ...version.cv.experiences.map((e) => e.id)] : [];
   const toutValide = !!version && sections.every((s) => version.valides.includes(s));
   const estDerniere = numero === derniere;
-  const dejaValide = etapeDe(offre) > E.cv;
+  const ouvert = !dejaValide || refait;
 
   return (
     <>
@@ -231,7 +248,7 @@ function EtapeCv(ctx: Ctx) {
         </section>
       )}
 
-      {texte !== null && !versions.length && (
+      {texte !== null && (
         <section className="carte recherche-section">
           <h3>CV modèle</h3>
           {liste === null ? <p className="discret">Chargement des CV modèles…</p> : liste.liste.length === 0 ? (
@@ -242,12 +259,17 @@ function EtapeCv(ctx: Ctx) {
           ) : (
             <>
               <label className="recherche-champs">
-                <span className="discret">Modèle de départ{offre.cvRecommande ? ` (conseillé : ${offre.cvRecommande})` : ''}</span>
-                <select className="recherche-champ" value={choisi} onChange={(e) => setChoisi(e.target.value)}>
+                <span className="discret">
+                  {versions.length ? 'Partir d’un autre CV modèle (une nouvelle version est créée, les autres sont gardées)' : 'Modèle de départ'}
+                  {offre.cvRecommande ? ` — conseillé : ${offre.cvRecommande}` : ''}
+                </span>
+                <select className="recherche-champ" value={choisi} onChange={(e) => setChoisi(e.target.value)} disabled={occupe}>
                   {liste.liste.map((m) => <option key={m.nom} value={m.nom}>{m.nom}</option>)}
                 </select>
               </label>
-              <button type="button" className="bouton bouton-explorer" disabled={occupe || !modele} onClick={() => void adapter()}>Adapter mon CV <PastilleIA /></button>
+              <button type="button" className={versions.length ? 'bouton bouton-secondaire' : 'bouton bouton-explorer'} disabled={occupe || !modele} onClick={() => void adapter()}>
+                {versions.length ? 'Adapter avec ce CV' : 'Adapter mon CV'} <PastilleIA />
+              </button>
             </>
           )}
         </section>
@@ -262,7 +284,7 @@ function EtapeCv(ctx: Ctx) {
       {version && (
         <>
           <PartieCv
-            titre="Profil" valide={version.valides.includes('profil')} modifiable={estDerniere && !dejaValide} occupe={occupe}
+            titre="Profil" valide={version.valides.includes('profil')} modifiable={estDerniere && ouvert} occupe={occupe}
             demande={demande?.section === 'profil' ? demande.texte : null} onDemande={(t) => setDemande(t === null ? null : { section: 'profil', texte: t })}
             onValider={(oui) => void valider('profil', oui)} onEnvoyer={(t) => void modifier('profil', t)}
           >
@@ -271,7 +293,7 @@ function EtapeCv(ctx: Ctx) {
           {version.cv.experiences.map((e) => (
             <PartieCv
               key={e.id} titre={`${e.poste} — ${e.entreprise}`} sousTitre={e.periode} valide={version.valides.includes(e.id)}
-              modifiable={estDerniere && !dejaValide} occupe={occupe}
+              modifiable={estDerniere && ouvert} occupe={occupe}
               demande={demande?.section === e.id ? demande.texte : null} onDemande={(t) => setDemande(t === null ? null : { section: e.id, texte: t })}
               onValider={(oui) => void valider(e.id, oui)} onEnvoyer={(t) => void modifier(e.id, t)}
             >
@@ -279,17 +301,19 @@ function EtapeCv(ctx: Ctx) {
               {e.pourquoi && <p className="discret petit"><PastilleIA /> {e.pourquoi}</p>}
             </PartieCv>
           ))}
-          {!estDerniere && !dejaValide && (
+          {!estDerniere && ouvert && (
             <button type="button" className="bouton bouton-secondaire" disabled={occupe} onClick={() => void reprendre()}>Reprendre cette version</button>
           )}
         </>
       )}
 
+      {info && <p className="message message-succes" role="status">{info}</p>}
+
       <NavTunnel onRetour={() => aller(E.offre)}>
-        {dejaValide ? (
-          <button type="button" className="bouton" onClick={() => aller(E.candidature)}>Suivant ›</button>
-        ) : version && estDerniere ? (
+        {ouvert && version && estDerniere ? (
           <button type="button" className="bouton bouton-valider" disabled={occupe || !toutValide} title={toutValide ? undefined : 'Validez d’abord chaque partie'} onClick={() => void finaliser()}>Valider le CV ›</button>
+        ) : dejaValide ? (
+          <button type="button" className="bouton" onClick={() => aller(E.candidature)}>Suivant ›</button>
         ) : null}
       </NavTunnel>
     </>

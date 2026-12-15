@@ -5,7 +5,8 @@ import { useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { IconeFermer } from './Icones';
 
-export function Fenetre({ libelle, onFermer, children }: { libelle: string; onFermer: () => void; children: ReactNode }) {
+/** `feuille` : sur grand écran, une feuille centrée sur un fond assombri (comme l'assistant de Président) ; plein écran sur téléphone. */
+export function Fenetre({ libelle, onFermer, feuille, children }: { libelle: string; onFermer: () => void; feuille?: boolean; children: ReactNode }) {
   useEffect(() => {
     const touche = (e: KeyboardEvent) => { if (e.key === 'Escape') onFermer(); };
     window.addEventListener('keydown', touche);
@@ -18,6 +19,13 @@ export function Fenetre({ libelle, onFermer, children }: { libelle: string; onFe
     return () => { document.body.style.overflow = avant; };
   }, []);
 
+  if (feuille) {
+    return (
+      <div className="fenetre fenetre-fond" role="dialog" aria-modal="true" aria-label={libelle}>
+        <div className="fenetre-feuille">{children}</div>
+      </div>
+    );
+  }
   return <div className="fenetre" role="dialog" aria-modal="true" aria-label={libelle}>{children}</div>;
 }
 
