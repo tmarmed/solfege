@@ -1,5 +1,7 @@
-// Premier écran de l'onglet « Nouveau », commun à toutes les applications : une grande zone
-// « Importer », « ou », puis un gros bouton rond (micro, appareil photo…) fourni par l'application.
+// Premier écran de l'onglet « Nouveau », commun à toutes les applications : une grande zone coupée en
+// deux — « Importer » d'un côté, le gros bouton rond de l'application de l'autre (« Enregistrer » au micro
+// dans Solfège, « Prendre une photo » dans École…) —, puis, si l'application s'en sert, « ou » un lien,
+// et « ou » une saisie libre (sujet, matière, texte collé…). Chaque application montre ce qui lui sert.
 // Aussi : la ligne « Nom : … [Renommer] » de l'écran « prêt ».
 
 import { useState } from 'react';
@@ -19,13 +21,22 @@ interface PropsChoix {
   ouvert?: boolean;
   /** Ce qui suit le « ou » : le gros bouton rond de l'application. */
   second: ReactNode;
+  /** Facultatif : « ou un lien » vers une page. */
+  lien?: { libelle?: string; bouton?: string; onLire: (url: string) => void };
+  /** Facultatif : « ou saisie libre » (sujet, matière, texte collé…). */
+  saisieLibre?: { libelle?: string; aide?: string; exemple?: string; bouton?: string; onEnvoyer: (texte: string) => void };
+  /** Désactive le lien et la saisie libre (travail en cours). */
+  occupe?: boolean;
   erreur?: string | null;
-  /** Texte d'explication sous les deux sources. */
+  /** Texte d'explication sous les sources. */
   children?: ReactNode;
 }
 
-export function ChoixSource({ titre, onVoirHistorique, depot, onFichiers, onClic, ouvert, second, erreur, children }: PropsChoix) {
+export function ChoixSource({ titre, onVoirHistorique, depot, onFichiers, onClic, ouvert, second, lien, saisieLibre, occupe, erreur, children }: PropsChoix) {
   const [survol, setSurvol] = useState(false);
+  const [url, setUrl] = useState('');
+  const [texte, setTexte] = useState('');
+  const urlValide = /^https?:\/\/\S+\.\S+/.test(url.trim());
   const recevoir = (liste: FileList | null | undefined) => {
     const fichiers = Array.from(liste ?? []);
     if (fichiers.length) onFichiers?.(depot.plusieurs ? fichiers : fichiers.slice(0, 1));
@@ -36,7 +47,7 @@ export function ChoixSource({ titre, onVoirHistorique, depot, onFichiers, onClic
         <h2 className="titre-section">{titre}</h2>
         {onVoirHistorique && <button type="button" className="lien" onClick={onVoirHistorique}>Voir le suivi</button>}
       </div>
-      <div className="sources">
+      <div className="sources sources-zone">
         {onClic ? (
           <button type="button" className={ouvert ? 'depot depot-survol' : 'depot'} aria-expanded={ouvert} onClick={onClic}>
             <span className="depot-icone" aria-hidden="true">{depot.icone}</span>
@@ -56,9 +67,28 @@ export function ChoixSource({ titre, onVoirHistorique, depot, onFichiers, onClic
           <span className="discret petit">{depot.aide}</span>
         </label>
         )}
-        <span className="sources-ou" aria-hidden="true">ou</span>
+        <span className="sources-separation" aria-hidden="true" />
         <div className="source-micro">{second}</div>
       </div>
+      {lien && (
+        <div className="source-ligne">
+          <span className="sources-ou-ligne">ou</span>
+          <label className="etiquette-president" htmlFor="source-lien">{lien.libelle ?? 'Un lien vers une page'}</label>
+          <form className="source-lien" onSubmit={(e) => { e.preventDefault(); if (urlValide && !occupe) { lien.onLire(url.trim()); setUrl(''); } }}>
+            <input id="source-lien" className="champ-president" type="url" inputMode="url" placeholder="https://…" value={url} onChange={(e) => setUrl(e.target.value)} />
+            <button type="submit" className="bouton" disabled={!urlValide || occupe}>{lien.bouton ?? 'Lire'}</button>
+          </form>
+        </div>
+      )}
+      {saisieLibre && (
+        <div className="source-ligne">
+          <span className="sources-ou-ligne">ou</span>
+          <label className="etiquette-president" htmlFor="source-saisie">{saisieLibre.libelle ?? 'Saisie libre'}</label>
+          <textarea id="source-saisie" className="champ-president" rows={3} placeholder={saisieLibre.exemple} value={texte} onChange={(e) => setTexte(e.target.value)} />
+          {saisieLibre.aide && <span className="discret petit">{saisieLibre.aide}</span>}
+          <button type="button" className="bouton" disabled={!texte.trim() || occupe} onClick={() => { saisieLibre.onEnvoyer(texte.trim()); setTexte(''); }}>{saisieLibre.bouton ?? 'Envoyer à l’IA'}</button>
+        </div>
+      )}
       {erreur && <p className="message message-erreur">{erreur}</p>}
       {children}
     </section>

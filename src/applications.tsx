@@ -53,21 +53,27 @@ export const APPLICATIONS = {
       Historique: () => import('./balade/HistoriqueBalade').then((m) => ({ default: m.HistoriqueBalade })),
     },
   },
-  aretenir: {
-    id: 'aretenir',
-    nom: 'À retenir',
-    accroche: 'Photographiez un cours : À retenir en tire les points à retenir, puis montre pour chaque question d’exercice les points du cours à utiliser.',
-    rangement: 'Vos photos, vos fiches et votre historique sont rangés dans votre compte Google. À retenir n’accède qu’aux fichiers qu’il crée lui-même.',
-    accueil: { titre: 'Points à retenir (À retenir)', texte: 'Photographiez un cours : vous obtenez ses points à retenir. Photographiez un exercice : chaque question montre les points du cours à utiliser.' },
-    prefixe: 'aretenir',
-    dossier: 'À retenir',
-    tableur: 'À retenir – Historique',
-    exemples: 'exemples-aretenir/',
-    // Marque-page
-    logo: <path d="M20 12h24a2 2 0 0 1 2 2v38l-14-10-14 10V14a2 2 0 0 1 2-2z" fill="#fff" />,
+  ecole: {
+    id: 'ecole',
+    nom: 'École',
+    accroche: 'Donnez un cours (PDF, photo, lien) ou écrivez un sujet : l’IA le découpe en parties et en points à retenir, et vous suivez votre avancement.',
+    rangement: 'Vos cours et votre suivi sont rangés dans votre compte Google. École n’accède qu’aux fichiers qu’il crée lui-même.',
+    accueil: { titre: 'Cours et points à retenir (École)', texte: 'Un PDF, une photo, un lien ou un sujet : l’IA le découpe en parties jusqu’aux formules et définitions à retenir ; vous suivez ce qui est lu, en cours ou finalisé.' },
+    prefixe: 'ecole',
+    dossier: 'École',
+    tableur: 'École – Suivi',
+    exemples: 'exemples-ecole/',
+    ia: true,
+    // Toque d'étudiant
+    logo: (
+      <g fill="#fff">
+        <path d="M32 14 6 26l26 12 20-9.2V42h4V26z" />
+        <path d="M18 35v9c4 4 9 6 14 6s10-2 14-6v-9l-14 6.5z" />
+      </g>
+    ),
     ecrans: {
-      Nouveau: () => import('./aretenir/NouveauARetenir').then((m) => ({ default: m.NouveauARetenir })),
-      Historique: () => import('./aretenir/HistoriqueARetenir').then((m) => ({ default: m.HistoriqueARetenir })),
+      Nouveau: () => import('./ecole/NouveauEcole').then((m) => ({ default: m.NouveauEcole })),
+      Historique: () => import('./ecole/SuiviEcole').then((m) => ({ default: m.SuiviEcole })),
     },
   },
   recherche: {
@@ -82,6 +88,7 @@ export const APPLICATIONS = {
     exemples: 'exemples-recherche/',
     // Lire et mettre à jour le tableau de suivi existant (créé par la tâche planifiée, pas par l'application).
     scopes: 'https://www.googleapis.com/auth/spreadsheets',
+    ia: true,
     // Mallette
     logo: (
       <g fill="#fff">

@@ -1,5 +1,5 @@
-// Recherche de travail — ce qui demande de l'intelligence, confié à Claude (API Anthropic, appelée
-// depuis le navigateur avec la clé de l'utilisateur, gardée sur cet appareil) :
+// Recherche de travail — ce qui demande de l'intelligence, confié à l'IA choisie dans « Mon compte »
+// (module commun du socle, src/socle/ia) ; lire une page et chercher sur le web demandent Claude :
 //   – lire une offre (page web ou texte collé) et remplir sa ligne du tableau ;
 //   – « Chercher maintenant » : chercher sur le web de nouvelles offres selon les critères de l'utilisateur ;
 //   – adapter un CV modèle à une offre, expérience par expérience, puis le modifier à la demande ;
@@ -8,12 +8,13 @@
 // Les réponses suivent un schéma JSON imposé (« structured outputs »). Si le modèle principal refuse
 // une demande, l'API la relance d'elle-même sur un modèle de secours (« fallbacks »).
 
-import Anthropic from '@anthropic-ai/sdk';
+import type Anthropic from '@anthropic-ai/sdk';
 import { isDemoMode } from '../socle/auth';
-import { cleClaude } from './reglages';
+import { clientClaude, contenuClaude, demanderJSON, erreurClaude, lirePageWeb, texteClaude, verifierFinClaude } from '../socle/ia/appel';
+import type { Partie } from '../socle/ia/appel';
 import { CV_EXEMPLE, cvAdapteDemo, offreLueDemo, offresTrouveesDemo, pause, preparationDemo } from './demo';
 
-const MODELE = 'claude-opus-5-5';
+const MODELE = 'claude-opus-5-5'; // pour les outils web, propres à Claude
 
 export interface Experience { id: string; poste: string; entreprise: string; periode: string; points: string[]; ajouts: string[]; pourquoi: string }
 export interface CvAdapte { nom: string; titre: string; contact: string; profil: string; experiences: Experience[]; competences: string[]; formation: string[]; langues: string[] }
@@ -50,107 +51,27 @@ const SCHEMA_TROUVEES = objet({
 
 // --- Appels ---
 
-let client: Anthropic | null = null;
-let cleClient = '';
-function claude(): Anthropic {
-  const cle = cleClaude();
-  if (!cle) throw new Error('Clé Claude manquante : ajoutez-la dans « Réglages » (onglet Nouveau).');
-  if (!client || cle !== cleClient) {
-    // La clé est celle de l'utilisateur, gardée sur son appareil : l'appel direct depuis le navigateur est voulu.
-    client = new Anthropic({ apiKey: cle, dangerouslyAllowBrowser: true });
-    cleClient = cle;
-  }
-  return client;
-}
+type Contenu = Partie[];
 
-function messageErreur(e: unknown): Error {
-  if (e instanceof Anthropic.AuthenticationError) return new Error('Clé Claude refusée : vérifiez-la dans « Réglages ».');
-  if (e instanceof Anthropic.PermissionDeniedError) return new Error(`Claude refuse l’accès avec cette clé (403) : ${e.message}`);
-  if (e instanceof Anthropic.RateLimitError) return new Error('Claude est très demandé en ce moment (limite atteinte) : réessayez dans une minute.');
-  if (e instanceof Anthropic.APIConnectionError) return new Error(`Claude est injoignable (connexion Internet ?) : ${e.message}`);
-  if (e instanceof Anthropic.APIError) return new Error(`Erreur Claude ${e.status ?? ''} : ${e.message}`);
-  return e instanceof Error ? e : new Error(String(e));
-}
+/** Une demande dont la réponse suit `schema` : envoyée à l'IA choisie pour l'application. */
+const demander = <T,>(systeme: string, parties: Contenu, schema: object, effort: 'medium' | 'high', maxTokens = 16000): Promise<T> =>
+  demanderJSON<T>({ systeme, parties, schema, effort, maxTokens });
 
-type Contenu = Anthropic.Beta.Messages.BetaContentBlockParam[];
-type Message = Anthropic.Beta.Messages.BetaMessage;
+const documentPdf = (pdf: Blob, titre: string): Partie => ({ type: 'pdf', donnees: pdf, titre });
 
-function verifierFin(m: Message): void {
-  if (m.stop_reason === 'refusal') throw new Error(`Claude a refusé cette demande${m.stop_details?.explanation ? ` : ${m.stop_details.explanation}` : '.'}`);
-  if (m.stop_reason === 'max_tokens') throw new Error('La réponse de Claude a été coupée (trop longue). Relancez.');
-}
-
-const texteDe = (m: Message) => m.content.map((b) => (b.type === 'text' ? b.text : '')).join('').trim();
-
-/** Une demande dont la réponse suit `schema` ; renvoie l'objet lu. */
-async function demander<T>(system: string, contenu: Contenu, schema: object, effort: 'medium' | 'high', maxTokens = 16000): Promise<T> {
-  try {
-    const flux = claude().beta.messages.stream({
-      model: MODELE,
-      max_tokens: maxTokens,
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-      thinking: { type: 'adaptive' },
-      output_config: { effort, format: { type: 'json_schema', schema: schema as Record<string, unknown> } },
-      system,
-      messages: [{ role: 'user', content: contenu }],
-    });
-    const m = await flux.finalMessage();
-    verifierFin(m);
-    return JSON.parse(texteDe(m)) as T;
-  } catch (e) {
-    if (e instanceof SyntaxError) throw new Error('La réponse de Claude est illisible. Relancez.');
-    throw messageErreur(e);
-  }
-}
-
-async function base64(b: Blob): Promise<string> {
-  const octets = new Uint8Array(await b.arrayBuffer());
-  let s = '';
-  for (let i = 0; i < octets.length; i += 0x8000) s += String.fromCharCode(...octets.subarray(i, i + 0x8000));
-  return btoa(s);
-}
-const documentPdf = async (pdf: Blob, titre: string): Promise<Anthropic.Beta.Messages.BetaContentBlockParam> => ({
-  type: 'document', title: titre, source: { type: 'base64', media_type: 'application/pdf', data: await base64(pdf) },
-});
-
-/** Récupère le texte d'une page d'offre (outil « web fetch » de Claude, exécuté chez Anthropic). */
-async function texteDePage(lien: string): Promise<string> {
-  const messages: Anthropic.Beta.Messages.BetaMessageParam[] = [{
-    role: 'user',
-    content: `Récupère la page ${lien} avec l’outil web_fetch et recopie le texte complet de l’offre d’emploi (entreprise, poste, lieu, missions, profil, conditions), sans commentaire. Si la page est illisible ou ne contient pas d’offre, réponds seulement : ILLISIBLE`,
-  }];
-  try {
-    for (let tour = 0; tour < 4; tour++) {
-      const m = await claude().beta.messages.stream({
-        model: MODELE,
-        max_tokens: 16000,
-        betas: ['server-side-fallback-2026-07-01'],
-        fallbacks: 'default',
-        thinking: { type: 'adaptive' },
-        output_config: { effort: 'medium' },
-        tools: [{ type: 'web_fetch_20260318', name: 'web_fetch', max_uses: 3 }],
-        messages,
-      }).finalMessage();
-      // Travail long côté serveur : on relance pour qu'il continue.
-      if (m.stop_reason === 'pause_turn') { messages.push({ role: 'assistant', content: m.content }); continue; }
-      verifierFin(m);
-      const t = texteDe(m);
-      if (!t || /^ILLISIBLE\b/.test(t)) throw new Error('La page de l’offre n’a pas pu être lue (site fermé aux robots ?). Collez le texte de l’offre à la place.');
-      return t;
-    }
-  } catch (e) {
-    throw messageErreur(e);
-  }
-  throw new Error('La lecture de la page a pris trop de temps. Collez le texte de l’offre à la place.');
-}
+/** Récupère le texte d'une page d'offre (lecture d'une page web, commune au socle). */
+const texteDePage = (lien: string) => lirePageWeb(
+  lien,
+  'Recopie le texte complet de l’offre d’emploi (entreprise, poste, lieu, missions, profil, conditions), sans commentaire. Si la page ne contient pas d’offre, c’est aussi ILLISIBLE.',
+  'La page de l’offre n’a pas pu être lue (site fermé aux robots ?). Collez le texte de l’offre à la place.',
+);
 
 /** Recherche web (outil « web search » de Claude) : renvoie le compte rendu en texte, avec les liens. */
 async function rechercheWeb(consigne: string, contenu: Contenu): Promise<string> {
-  const messages: Anthropic.Beta.Messages.BetaMessageParam[] = [{ role: 'user', content: [...contenu, { type: 'text', text: consigne }] }];
+  const messages: Anthropic.Beta.Messages.BetaMessageParam[] = [{ role: 'user', content: [...(await contenuClaude(contenu)), { type: 'text', text: consigne }] }];
   try {
     for (let tour = 0; tour < 6; tour++) {
-      const m = await claude().beta.messages.stream({
+      const m = await clientClaude().beta.messages.stream({
         model: MODELE,
         max_tokens: 32000,
         betas: ['server-side-fallback-2026-07-01'],
@@ -161,11 +82,11 @@ async function rechercheWeb(consigne: string, contenu: Contenu): Promise<string>
         messages,
       }).finalMessage();
       if (m.stop_reason === 'pause_turn') { messages.push({ role: 'assistant', content: m.content }); continue; }
-      verifierFin(m);
-      return texteDe(m);
+      verifierFinClaude(m);
+      return texteClaude(m);
     }
   } catch (e) {
-    throw messageErreur(e);
+    throw erreurClaude(e);
   }
   throw new Error('La recherche a pris trop de temps. Relancez.');
 }
@@ -189,10 +110,8 @@ export async function lireOffre(lien: string, texteColle: string, modeles: { nom
   if (isDemoMode()) { await pause(1200); return offreLueDemo(lien, texteColle); }
   const texteOffre = texteColle.trim() || (await texteDePage(lien));
   const contenu: Contenu = [];
-  if (modeles[0]) contenu.push(await documentPdf(modeles[0].pdf, `CV ${modeles[0].nom}`));
-  contenu.push({
-    type: 'text',
-    text: `Offre d'emploi${lien ? ` (${lien})` : ''} :\n\n${texteOffre}\n\nRemplis la fiche de cette offre pour mon tableau de suivi.
+  if (modeles[0]) contenu.push(documentPdf(modeles[0].pdf, `CV ${modeles[0].nom}`));
+  contenu.push({ type: 'texte', texte: `Offre d'emploi${lien ? ` (${lien})` : ''} :\n\n${texteOffre}\n\nRemplis la fiche de cette offre pour mon tableau de suivi.
 - note : sur 20, l'adéquation entre l'offre et mon profil${modeles[0] ? ' (le CV joint)' : ''}.
 - cvRecommande : le plus adapté parmi ${modeles.length ? modeles.map((m) => `« ${m.nom} »`).join(', ') : '(aucun modèle : laisse vide)'}.
 - esn : vrai si l'employeur est une ESN ou un cabinet (clientFinal : le client final s'il est connu).
@@ -209,8 +128,8 @@ export async function adapterCv(modele: Blob, nomModele: string, offreTexte: str
   return demander<CvAdapte>(
     `Tu adaptes un CV à une offre d'emploi précise, pour maximiser les chances d'être retenu, en restant strictement fidèle au CV d'origine.\n${REGLES_CV}`,
     [
-      await documentPdf(modele, `CV modèle ${nomModele}`),
-      { type: 'text', text: `Offre : ${offreTitre}\n\n${offreTexte}\n\nAdapte ce CV à cette offre. Recopie tout le CV (nom, titre, contact, profil, expériences, compétences, formation, langues), adapté.` },
+      documentPdf(modele, `CV modèle ${nomModele}`),
+      { type: 'texte', texte: `Offre : ${offreTitre}\n\n${offreTexte}\n\nAdapte ce CV à cette offre. Recopie tout le CV (nom, titre, contact, profil, expériences, compétences, formation, langues), adapté.` },
     ],
     SCHEMA_CV,
     'high',
@@ -222,10 +141,8 @@ export async function modifierCv(cv: CvAdapte, modele: Blob | null, offreTexte: 
   if (isDemoMode()) { await pause(1000); return cvAdapteDemo(cv, offreTitre, { section, texte: demande }); }
   const partie = section === 'profil' ? 'le profil (résumé en tête du CV)' : `l'expérience ${section} (${cv.experiences.find((e) => e.id === section)?.poste ?? ''})`;
   const contenu: Contenu = [];
-  if (modele) contenu.push(await documentPdf(modele, 'CV modèle d’origine'));
-  contenu.push({
-    type: 'text',
-    text: `Offre : ${offreTitre}\n\n${offreTexte}\n\nCV adapté actuel (JSON) :\n${JSON.stringify(cv)}\n\nModifie seulement ${partie}, selon cette demande : « ${demande} ».\nRecopie tout le reste du CV à l'identique (y compris les « ajouts » et « pourquoi » des autres parties).`,
+  if (modele) contenu.push(documentPdf(modele, 'CV modèle d’origine'));
+  contenu.push({ type: 'texte', texte: `Offre : ${offreTitre}\n\n${offreTexte}\n\nCV adapté actuel (JSON) :\n${JSON.stringify(cv)}\n\nModifie seulement ${partie}, selon cette demande : « ${demande} ».\nRecopie tout le reste du CV à l'identique (y compris les « ajouts » et « pourquoi » des autres parties).`,
   });
   return demander<CvAdapte>(`Tu modifies un CV adapté à une offre, à la demande de son auteur.\n${REGLES_CV}`, contenu, SCHEMA_CV, 'high');
 }
@@ -235,9 +152,7 @@ export async function preparerEntretien(cv: CvAdapte | null, offreTexte: string,
   if (isDemoMode()) { await pause(1500); return preparationDemo({ poste: offreTitre, entreprise }); }
   return demander<Preparation>(
     'Tu prépares une personne à un entretien d’embauche. Tu réponds en français, phrases courtes. Tu n’inventes rien sur son parcours.',
-    [{
-      type: 'text',
-      text: `Offre : ${offreTitre} chez ${entreprise}\n\n${offreTexte}\n\n${cv ? `CV envoyé (JSON) :\n${JSON.stringify(cv)}\n\n` : ''}Prépare l'entretien :
+    [{ type: 'texte', texte: `Offre : ${offreTitre} chez ${entreprise}\n\n${offreTexte}\n\n${cv ? `CV envoyé (JSON) :\n${JSON.stringify(cv)}\n\n` : ''}Prépare l'entretien :
 - aRetenir : 3 à 6 rubriques (l'entreprise et son secteur, le poste, mes atouts face à l'offre, mes points faibles et comment y répondre, questions à poser…), chacune avec quelques points courts.
 - exercices : 8 à 12 questions probables (techniques sur les technologies de l'offre, comportementales, sur l'entreprise), chacune avec la réponse attendue, appuyée sur mon CV.`,
     }],
@@ -254,7 +169,7 @@ export async function preparerEntretien(cv: CvAdapte | null, offreTexte: string,
 export async function chercherOffres(criteres: string, modeles: { nom: string; pdf: Blob }[], deja: string[]): Promise<OffreTrouvee[]> {
   if (isDemoMode()) { await pause(1500); return offresTrouveesDemo(); }
   const contenu: Contenu = [];
-  if (modeles[0]) contenu.push(await documentPdf(modeles[0].pdf, `CV ${modeles[0].nom}`));
+  if (modeles[0]) contenu.push(documentPdf(modeles[0].pdf, `CV ${modeles[0].nom}`));
   const compteRendu = await rechercheWeb(
     `Cherche sur le web des offres d'emploi publiées ces derniers jours qui correspondent à ces critères :
 ${criteres.trim() || `(pas de critères : déduis-les du CV joint${modeles[0] ? '' : ' — aucun CV : cherche des postes de cadre en informatique en France'})`}
@@ -267,9 +182,7 @@ Pour chaque offre trouvée (10 au plus, uniquement des offres encore ouvertes, a
   );
   const r = await demander<{ offres: OffreTrouvee[] }>(
     'Tu aides une personne dans sa recherche d’emploi. Tu réponds en français.',
-    [...contenu, {
-      type: 'text',
-      text: `Voici le compte rendu d'une recherche d'offres :\n\n${compteRendu}\n\nRange chaque offre dans la liste, sans en inventer : seulement celles qui ont un lien vers l'annonce.
+    [...contenu, { type: 'texte', texte: `Voici le compte rendu d'une recherche d'offres :\n\n${compteRendu}\n\nRange chaque offre dans la liste, sans en inventer : seulement celles qui ont un lien vers l'annonce.
 - note : sur 20, l'adéquation avec mon profil${modeles[0] ? ' (le CV joint)' : ''}.
 - cvRecommande : le plus adapté parmi ${modeles.length ? modeles.map((m) => `« ${m.nom} »`).join(', ') : '(aucun modèle : laisse vide)'}.
 - esn : vrai si l'employeur est une ESN ou un cabinet.

@@ -10,11 +10,13 @@ interface Props {
   detail?: string;
   onAller: (position: number) => void;
   desactive?: boolean;
+  /** Nom du groupe pour les lecteurs d'écran (« Versions du morceau », « Versions de ce bloc »…). */
+  libelle?: string;
 }
 
-export function Navette({ position, total, detail, onAller, desactive }: Props) {
+export function Navette({ position, total, detail, onAller, desactive, libelle = 'Versions du morceau' }: Props) {
   return (
-    <div className="navette" role="group" aria-label="Versions du morceau">
+    <div className="navette" role="group" aria-label={libelle}>
       <button type="button" className="navette-fleche" aria-label="Version précédente" disabled={desactive || position <= 1} onClick={() => onAller(position - 1)}>
         <IconeGauche />
       </button>

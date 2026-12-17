@@ -14,7 +14,8 @@ const verifier = () => {
     if (el.scrollWidth > el.clientWidth + 1) out.push(`texte dépasse : « ${nom} » (${el.scrollWidth} > ${el.clientWidth})`);
     const carte = el.closest('.carte, .confirmation-boite, article');
     if (carte) { const c = carte.getBoundingClientRect(); if (r.right > c.right + 1 || r.left < c.left - 1) out.push(`sort de la carte : « ${nom} »`); }
-    if (r.right > window.innerWidth + 1) out.push(`sort de l’écran : « ${nom} »`);
+    // Les puces compactes défilent de côté, comme dans Président : elles peuvent sortir de l'écran.
+    if (r.right > window.innerWidth + 1 && !el.closest('.puces-compactes')) out.push(`sort de l’écran : « ${nom} »`);
   }
   for (const t of document.querySelectorAll('.libelle-long, .libelle-court, .bouton-double-principal')) {
     if (!t.offsetParent) continue;

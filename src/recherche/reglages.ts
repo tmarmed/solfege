@@ -1,8 +1,7 @@
-// Recherche de travail — réglages gardés sur l'appareil : le lien du tableau de suivi et la clé Claude.
-// La clé reste sur cet appareil : elle n'est envoyée qu'à Claude, jamais ailleurs.
+// Recherche de travail — réglages gardés sur l'appareil : le lien du tableau de suivi et les critères.
+// L'IA et sa clé se règlent dans « Mon compte » (socle, src/socle/ia).
 
 const CLE_TABLEUR = 'recherche.tableur';
-const CLE_CLAUDE = 'recherche.cleClaude';
 const CLE_CRITERES = 'recherche.criteres';
 
 const lire = (cle: string) => { try { return localStorage.getItem(cle) ?? ''; } catch { return ''; } };
@@ -18,8 +17,6 @@ export function idTableur(lienOuId: string): string {
 
 export const tableur = () => lire(CLE_TABLEUR);
 export const changerTableur = (lien: string) => ecrire(CLE_TABLEUR, idTableur(lien));
-export const cleClaude = () => lire(CLE_CLAUDE);
-export const changerCleClaude = (cle: string) => ecrire(CLE_CLAUDE, cle.trim());
 /** Critères de « Chercher maintenant » (postes, lieux, télétravail, ce qu'il faut éviter…), écrits par l'utilisateur. */
 export const criteres = () => lire(CLE_CRITERES);
 export const changerCriteres = (t: string) => ecrire(CLE_CRITERES, t.trim());

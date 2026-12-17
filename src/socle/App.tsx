@@ -9,6 +9,7 @@ import { APPLICATION, ATELIER, ouvrirApplication } from './application';
 import { IconeGauche } from './ui/Icones';
 import { Connexion } from './ui/Connexion';
 import { Logo } from './ui/Logo';
+import { MonCompte } from './ui/MonCompte';
 
 type Onglet = 'nouveau' | 'historique';
 type Phase = 'chargement' | 'connexion' | 'pret';
@@ -34,6 +35,7 @@ export default function App() {
   const [refreshKey, setRefreshKey] = useState(0);
   /** Morceau ouvert dans la fenêtre de modification de l'Historique : l'onglet Nouveau ne doit plus l'afficher. */
   const [ouvertAilleurs, setOuvertAilleurs] = useState<string | null>(null);
+  const [compteOuvert, setCompteOuvert] = useState(false);
 
   // Google est préparé dès l'ouverture : sa fenêtre pourra s'ouvrir au premier toucher, sans être bloquée.
   useEffect(() => {
@@ -127,64 +129,32 @@ export default function App() {
             <span className="marque-nom">{APPLICATION.nom}</span>
             {DEMO && <span className="badge-demo">Mode démo</span>}
           </div>
-
-          <nav className="onglets" role="tablist" aria-label="Navigation principale">
-            <button
-              type="button"
-              role="tab"
-              id="onglet-nouveau"
-              aria-selected={onglet === 'nouveau'}
-              aria-controls="panneau-nouveau"
-              className="onglet"
-              onClick={() => setOnglet('nouveau')}
-            >
-              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-                <path fill="currentColor" d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />
-              </svg>
-              Nouveau
-            </button>
-            <button
-              type="button"
-              role="tab"
-              id="onglet-historique"
-              aria-selected={onglet === 'historique'}
-              aria-controls="panneau-historique"
-              className="onglet"
-              onClick={() => setOnglet('historique')}
-            >
-              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-                <path fill="currentColor" d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6a7 7 0 1 1 2.05 4.95l-1.42 1.42A9 9 0 1 0 13 3zm-1 5v5l4.25 2.52.77-1.28-3.52-2.09V8H12z" />
-              </svg>
-              Suivi
-            </button>
-          </nav>
-
-          <div className="compte">
-            {utilisateur && (
-              <>
-                {utilisateur.photo ? (
-                  <img className="avatar" src={utilisateur.photo} alt="" referrerPolicy="no-referrer" />
-                ) : (
-                  <span className="avatar avatar-lettre" aria-hidden="true">
-                    {utilisateur.nom.charAt(0).toUpperCase()}
-                  </span>
-                )}
-                <span className="compte-nom" title={utilisateur.email}>
-                  {utilisateur.nom}
-                </span>
-                <button type="button" className="lien" onClick={deconnecter}>
-                  Se déconnecter
-                </button>
-              </>
-            )}
-            {DEMO && googleConfigure() && (
-              <button type="button" className="lien" onClick={quitterDemo}>
-                Quitter la démo
-              </button>
-            )}
-          </div>
+          {/* Comme dans Président : la roue ouvre le compte (profil, IA, déconnexion). */}
+          <button type="button" className="entete-reglages" aria-label="Mon compte" title="Mon compte" onClick={() => setCompteOuvert(true)}>⚙︎</button>
         </div>
+        <h1 className="grand-titre">{onglet === 'nouveau' ? 'Nouveau' : 'Suivi'}</h1>
       </header>
+
+      <nav className="onglets" role="tablist" aria-label="Navigation principale">
+        <button type="button" role="tab" id="onglet-nouveau" aria-selected={onglet === 'nouveau'} aria-controls="panneau-nouveau" className="onglet" onClick={() => setOnglet('nouveau')}>
+          <span className="onglet-icone" aria-hidden="true">＋</span>
+          Nouveau
+        </button>
+        <button type="button" role="tab" id="onglet-historique" aria-selected={onglet === 'historique'} aria-controls="panneau-historique" className="onglet" onClick={() => setOnglet('historique')}>
+          <span className="onglet-icone" aria-hidden="true">✓</span>
+          Suivi
+        </button>
+      </nav>
+
+      {compteOuvert && (
+        <MonCompte
+          utilisateur={utilisateur}
+          demo={DEMO}
+          onFermer={() => setCompteOuvert(false)}
+          onDeconnecter={() => { setCompteOuvert(false); deconnecter(); }}
+          onQuitterDemo={DEMO && googleConfigure() ? quitterDemo : undefined}
+        />
+      )}
 
       <main className="contenu">
         {/* Session expirée : directement la page de connexion, par-dessus l'application (rien n'est perdu dessous). */}
@@ -207,7 +177,7 @@ export default function App() {
           <ECRANS.Nouveau storage={storage} onSongChanged={refresh} onVoirHistorique={() => setOnglet('historique')} ouvertAilleurs={ouvertAilleurs} />
         </div>
         <div role="tabpanel" id="panneau-historique" aria-labelledby="onglet-historique" hidden={onglet !== 'historique'}>
-          <ECRANS.Historique storage={storage} refreshKey={refreshKey} actif={onglet === 'historique'} onOuvertureFiche={setOuvertAilleurs} />
+          <ECRANS.Historique storage={storage} refreshKey={refreshKey} actif={onglet === 'historique'} onOuvertureFiche={setOuvertAilleurs} onVoirNouveau={() => setOnglet('nouveau')} />
         </div>
         </Suspense>
       </main>

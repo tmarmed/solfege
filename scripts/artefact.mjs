@@ -16,7 +16,7 @@ const application = (process.env.VITE_APPLICATION ?? '').trim().toLowerCase() ||
 const FICHIERS = {
   solfege: ['models/htdemucs.onnx', 'models/basic-pitch.onnx', 'exemples', 'manifest.webmanifest', 'favicon.svg', 'apple-touch-icon.png', 'icone-192.png', 'icone-512.png', 'ort'],
   balade: ['models/profondeur.onnx', 'exemples-balade', 'manifest-balade.webmanifest', 'favicon-balade.svg', 'apple-touch-icon-balade.png', 'icone-balade-192.png', 'icone-balade-512.png', 'ort'],
-  aretenir: ['models/aretenir', 'ocr', 'exemples-aretenir', 'manifest-aretenir.webmanifest', 'favicon-aretenir.svg', 'apple-touch-icon-aretenir.png', 'icone-aretenir-192.png', 'icone-aretenir-512.png'],
+  ecole: ['ocr', 'exemples-ecole', 'manifest-ecole.webmanifest', 'favicon-ecole.svg', 'apple-touch-icon-ecole.png', 'icone-ecole-192.png', 'icone-ecole-512.png'],
   recherche: ['exemples-recherche'],
 };
 // L'atelier (par défaut) réunit toutes les applications : il garde tout.
@@ -55,8 +55,8 @@ for (const f of ['htdemucs.onnx', 'basic-pitch.onnx', 'profondeur.onnx']) {
   const model = path.join(out, 'models', f);
   if (fs.existsSync(model)) emballer(model);
 }
-// À retenir : la langue de l'outil de lecture et les vecteurs du vocabulaire (binaires).
-for (const f of ['ocr/fra.traineddata.gz', 'models/aretenir/vecteurs-fr.bin']) {
+// École : la langue de l'outil de lecture des photos (binaire).
+for (const f of ['ocr/fra.traineddata.gz']) {
   if (fs.existsSync(path.join(out, f))) emballer(path.join(out, f));
 }
 // Lieux en 3D des exemples de Balade (.spz) : même emballage (fichiers binaires refusés tels quels).

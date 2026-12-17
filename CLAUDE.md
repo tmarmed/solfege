@@ -34,7 +34,7 @@ Google Drive.
   compte Google, mode démo, exemples), versions (`versions.ts`), composants communs (`ui/`), outils du
   navigateur (`navigateur/` : micro, lecture audio, enregistrement de fichiers, journal d'erreurs,
   affichage des partitions), téléchargement des modèles d'IA (`modeles.ts`).
-- **Une application = un dossier** : `src/solfege/`, `src/balade/`, `src/aretenir/`, `src/recherche/`. Elle fournit
+- **Une application = un dossier** : `src/solfege/`, `src/balade/`, `src/ecole/`, `src/recherche/`. Elle fournit
   ses deux écrans (Nouveau, Suivi — nommé `Historique` dans le code) et se déclare dans **`src/applications.tsx`** (nom, logo, textes, dossiers,
   écrans). Le contrat est dans `src/socle/application.ts`.
 - **Règles** : le socle n'importe jamais rien d'une application ; une application n'importe rien
@@ -49,7 +49,31 @@ Google Drive.
   de pastilles fixe, puis le contenu qui défile. **Chaque pastille porte l'icône et le NOM de son étape**
   (faites ✓ vert, ouverte bleu plein, en cours bleu clair, suivantes grises) ; titre « Étape 2/6 · CV »,
   « ‹ Retour » / bouton principal ; mêmes pastilles en petit sur les cartes du Suivi.
-- `ChoixSource` : la zone « Importer » peut être un bouton (`onClic`, `ouvert`) au lieu d'un choix de fichiers.
+- `ChoixSource` (zone d'entrée commune, 17 déc. 2026) : une grande zone **coupée en deux** — « Importer »
+  | le gros bouton rond de l'application (« Enregistrer » au micro dans Solfège, « Prendre une photo » dans
+  École…) —, puis « ou » un **lien** (`lien`), puis « ou » une **Saisie libre** (`saisieLibre` : sujet,
+  matière, texte collé). Chaque application ne montre que ce qui lui sert. La zone « Importer » peut aussi
+  être un bouton (`onClic`, `ouvert`).
+- **Composants de Président** (17 déc. 2026, demandé : « vraiment les mêmes composants ») : l'application
+  Président (dépôt tmarmed/default, `mobile/`, React Native) est reprise pour le web dans
+  `src/socle/ui/President.tsx`, mêmes couleurs : `Puces` (Chips), `Segments` (Segmented), `CarteSuivi`
+  (TaskItem : bande de couleur, rond ✓, titre, infos, actions), `PetitBouton`, `BoutonFlottant` (+),
+  `FeuilleBas` (bottom sheet), `TitreSection`. La coque l'utilise : grand titre, barre d'onglets en bas,
+  ⚙︎ « Mon compte » en haut à droite. À utiliser pour tout nouvel écran.
+- **Mon compte** (`src/socle/ui/MonCompte.tsx`, ⚙︎ en haut) : le profil et « Se déconnecter », puis **le
+  choix de l'IA**, commun à toutes les applications (`src/socle/ia/`) : « Mes IA » (Claude, DeepSeek,
+  Gemini, chacune avec sa clé), « + Ajouter une IA » (toute IA compatible OpenAI : nom, adresse, modèle,
+  clé ; testée avant d'être ajoutée), « IA par application » (applications avec `ia: true`). Les clés
+  restent sur l'appareil (localStorage `socle.ia.cle.<id>`), aucun serveur. Appels : `demanderJSON` (réponse
+  JSON selon un schéma ; Claude : sorties structurées, PDF et photos lus directement ; les autres : JSON
+  demandé dans la consigne, PDF lus par pdf.js, photos par Tesseract si l'IA ne lit pas les images),
+  `lirePageWeb` (Claude, outil web fetch). DeepSeek et Gemini n'ont pas encore été essayés avec une vraie clé.
+- **Versions d'un bloc** (`src/socle/versionsBloc.ts` + `src/socle/ui/VersionsBloc.tsx`) : le composant
+  commun « Version X sur N » pour UN bloc (un résultat entier ou une seule partie) : demande libre à l'IA
+  pour ce bloc, « Régénérer » (nouvelle version), « Garder cette version », « Supprimer cette version »
+  (confirmations, définitif). 10 versions au plus.
+- **Suivi, règle commune** : toucher l'icône (le rond) d'une carte montre le résultat de l'IA (lecture) ;
+  le bouton « Modifier » ouvre directement la modification ; « Affiner » = une demande à l'IA → nouvelle version.
 - Accès Google propres à une application : champ `scopes` de `src/applications.tsx` (ajouté aux accès du
   socle ; un jeton qui ne les a pas n'est pas gardé).
 
@@ -134,32 +158,33 @@ Google Drive.
 - Démo : artefact Claude « Balade » (slug `37bec61a-8670-4d5f-b1bf-80eec6a510da`). Construire avec
   `VITE_APPLICATION=balade npm run build && VITE_APPLICATION=balade node scripts/artefact.mjs`.
 
-## Troisième application : À retenir (ajoutée le 14 déc. 2026)
+## Troisième application : École (17 déc. 2026, remplace « À retenir »)
 
-- But : aider un élève à relier son cours aux exercices. Photo d'un cours → **points à retenir**
-  (formule, théorème, définition, repère, chiffre… : toutes matières). Photo d'un exercice → pour
-  chaque question, **d'abord les points du cours à utiliser** (seuls ou combinés), la réponse ensuite.
-  On ne détaille pas les acquis des années précédentes.
-- Lancer : `?app=aretenir` en développement, `VITE_APPLICATION=aretenir` pour publier. Code : `src/aretenir/`.
-- **Tout sur l'appareil, sans Claude ni clé** (décision de l'utilisateur ; Claude viendra plus tard,
-  comme amélioration de tout le socle) : lecture du texte par Tesseract (`lecture.ts`, fichiers servis
-  depuis `public/ocr/`, copiés de npm par `scripts/copy-assets.mjs`), puis règles (`analyse.ts`) :
-  reconnaître cours ou exercices et la matière, découper les points (« Théorème… : », « Définition : »,
-  « À retenir : »…), découper les questions numérotées, relier chaque question aux points par les mots
-  communs et le sens des mots (`vocabulaire.ts`, vecteurs français dans `public/models/aretenir/`,
-  refaits par `scripts/vocabulaire.py`, crédits à côté).
-- Limites connues (à dire franchement) : les liens question → points sont des **propositions** (sur les
-  pages de test : 3 justes, 5 en partie justes, 0 faux sur 8), d'où le bouton « Corriger les points » ;
-  **aucune réponse n'est rédigée** par l'application (seuls les exemples de la démo en ont, écrits à la
-  main) ; les PDF ne sont pas lus ; l'écriture manuscrite et les photos floues ne sont pas testées.
-- Stockage : un cours = un élément de l'historique ; photos « Cours - page N.jpg » et « Exercice N -
-  page M.jpg », fiche dans `fiche.json` (type « analyse »), résumé dans la colonne des instruments.
-- Exemples de la démo : `npx tsx tests/aretenir/exemples.ts` (écrit `public/exemples-aretenir/`).
-- Démo : artefact Claude « À retenir » (slug `5b882d0d-be76-489b-921a-d587eb05a678`). Construire avec
-  `VITE_APPLICATION=aretenir npm run build && VITE_APPLICATION=aretenir node scripts/artefact.mjs`, puis publier
-  `dist-artefact/` (la langue de Tesseract et les vecteurs y sont emballés en `.wasm` ; la langue est déposée
-  dans le cache de Tesseract, idb-keyval, avant de lancer l'outil : voir `src/aretenir/lecture.ts`).
-- Maquette validée : artefact Design « À retenir — maquette » (slug `2a475947-9f9e-429e-8506-0f863dfbcc19`).
+- But : importer un cours (PDF, photos, photo prise, **lien**, ou **Saisie libre** : un sujet, une matière ou
+  un texte collé — l'IA rédige alors le cours) ; l'IA choisie dans « Mon compte » le **découpe en blocs**,
+  parties → sous-parties → … (profondeur illimitée), jusqu'aux éléments à retenir. Chaque élément : un
+  **type** (Formule, Définition, Théorème, Propriété, Méthode, Date, Chiffre, Exemple, À retenir), ce qu'il
+  faut retenir, et le **texte d'origine**. « À retenir » (ancienne application, sans IA) est supprimée :
+  l'utilisateur ne tient pas aux anciens cours.
+- Lancer : `?app=ecole` en développement, `VITE_APPLICATION=ecole` pour publier. Code : `src/ecole/`.
+- **Spécialité**, jamais « Domaine » (déjà pris par l'application Président). Filtre « Spécialité » en haut
+  du Suivi (puces de couleur).
+- **Avancement par cours ET par partie** : À lire / En cours / Finalisé (toucher la pastille d'une partie
+  la fait avancer) ; celui du cours se déduit de ses parties. Le plan de l'année (ou sur 5 ans) est dans la
+  feuille de route de Président, pas ici : École montre seulement ce qui est fait, en cours, finalisé.
+- Suivi : segments Tous / À lire / En cours / Finalisé, puces des spécialités, « 🔍 Chercher » (texte +
+  **types cochés**, ex. seulement les formules, dans tous les cours), une `CarteSuivi` par cours, « + ».
+- Fiche d'un cours (`FicheCours.tsx`, la même dans Nouveau et dans le Suivi) : « Résultat » | « Modifier ».
+  En modification : spécialité et versions du cours entier ; **chaque partie ou sous-partie se modifie
+  seule** (feuille du bas : titre, éléments, ajout/suppression, et ses propres versions avec sa demande à
+  l'IA). Les changements faits à la main s'appliquent à la version affichée.
+- Code : `modele.ts` (arbre, renumérotation, avancement, recherche, versions de bloc), `ia.ts` (découpage,
+  régénération d'un bloc ou du cours ; l'IA répond à plat — blocs puis éléments — puis l'arbre est
+  construit), `cours.ts` (stockage : la source — PDF/photos, ou « Source.txt » / « Saisie libre.txt » —
+  et `cours.json` ; la ligne du Suivi garde la spécialité, l'avancement et « x/n parties finalisées · m à
+  retenir »), `demo.ts` (réponses préparées du mode démo), `lecture.ts` (photos, Tesseract en secours).
+- Exemples de la démo : `npx tsx tests/ecole/exemples.ts` (écrit `public/exemples-ecole/`).
+- Maquette validée : artefact Design « École — maquette » (slug `a5c5c17a-1e6b-4f32-adab-542a7d3e1c5e`).
 
 ## Quatrième application : Recherche de travail (ajoutée le 15 déc. 2026)
 
@@ -221,16 +246,17 @@ Google Drive.
 
 - `npm run test:stockage` : stockage Google simulé (Sheet + Drive), versions comprises.
 - `npx tsx tests/session.ts` (serveur lancé, `.env.local` avec l'identifiant client) : rester connecté,
-  jeton expiré (page de connexion directe), déconnexion — contre un faux Google (`tests/fauxGoogle.ts`).
+  jeton expiré (page de connexion directe), déconnexion (dans « Mon compte ») — contre un faux Google (`tests/fauxGoogle.ts`).
 - `npm run test:corpus` : qualité sur les 18 morceaux de `tests/corpus`.
 - `node tests/e2e.cjs <morceau> solo <largeur>` : parcours complet dans Chromium (serveur
   `npx vite --port 5199` lancé avant, page `?demo`).
 - Balade : `npx tsx tests/balade/scene.test.ts` (photo → 3D : fidélité, trous),
   `npx tsx tests/balade/deplacement.test.ts` (pas, bords, joystick), `node tests/balade/e2e.cjs
   [photo] [largeur]` et `node tests/balade/debords.cjs` (serveur `npx vite --port 5199` lancé).
-- À retenir : `npx tsx tests/aretenir/analyse.test.ts` (découpage et liens, sur le texte lu des pages de
-  test), `node tests/aretenir/e2e.cjs [maths|geo] [largeur]` et `node tests/aretenir/debords.cjs` (serveur
-  lancé). Pages de test : `tests/aretenir/pages/*.html`, photographiées par `node tests/aretenir/photos.cjs`.
+- École : `npx tsx tests/ecole/modele.test.ts` (arbre, avancement, recherche, versions) et
+  `node tests/ecole/e2e.cjs [largeur]` (serveur lancé ; débordements vérifiés à chaque écran ; aussi
+  `ZOOM=1.15`).
+- Atelier : `node tests/atelier/e2e.cjs` (page d'accueil, toutes les applications).
 - Recherche de travail : `node tests/recherche/e2e.cjs` (serveur lancé).
 - `node tests/debords.cjs` (et `ZOOM=1.15 node tests/debords.cjs`) : boutons dont le texte sort ou
   est coupé, rangées collées, aux largeurs 320, 360, 375, 390, 430, 768 et 1200 px. Doit répondre

@@ -140,6 +140,8 @@ const historiqueCharge = async (p: Page) => {
   console.log('7. Déconnexion');
   if (await bandeau(page)) await reconnecter(page);
   await page.waitForTimeout(800);
+  // « Se déconnecter » est dans « Mon compte » (⚙︎ en haut).
+  await page.getByRole('button', { name: 'Mon compte' }).click().catch(() => {});
   await page.getByRole('button', { name: /Se déconnecter|Déconnexion/ }).first().click().catch(() => console.log('   (bouton de déconnexion introuvable)'));
   await page.waitForTimeout(800);
   ok(await ecranConnexion(page), 'écran de connexion après « Se déconnecter »');

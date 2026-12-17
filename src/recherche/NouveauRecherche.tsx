@@ -3,7 +3,7 @@
 //   2. « Ajouter des offres » : « Importer une offre » (un lien ou un texte, lu par l'IA) ou « Chercher
 //      maintenant » (l'IA cherche de nouvelles offres sur le web selon vos critères) ;
 //   3. « À trier » : les offres du tableau encore « À décider » (Retenir, Voir l'offre, Écarter) ;
-//   4. « Réglages » : lien du tableau, clé Claude, critères de recherche.
+//   4. « Réglages » : lien du tableau, critères de recherche (l'IA et sa clé : « Mon compte », roue ⚙︎).
 // Jamais de doublon : une offre déjà dans le tableau (à trier, suivie, terminée ou écartée) n'est pas ajoutée.
 
 import { useCallback, useEffect, useState } from 'react';
@@ -23,13 +23,14 @@ import { chercherOffres, lireOffre } from './ia';
 import type { OffreLue } from './ia';
 import { DECISION, E, doublonDe, estEcartee, etapeDe, ouEst, statutDe, titreOffre } from './offres';
 import type { Offre } from './offres';
-import { changerCleClaude, changerCriteres, changerTableur, cleClaude, criteres, idTableur, tableur } from './reglages';
+import { changerCriteres, changerTableur, criteres, idTableur, tableur } from './reglages';
+import { cleIA, iaDeApplication } from '../socle/ia/reglages';
 import { sourceOffres } from './source';
 
 export function NouveauRecherche({ storage, onSongChanged, onVoirHistorique }: PropsEcranNouveau) {
   const [version, setVersion] = useState(0);
   const source = sourceOffres();
-  const reglagesFaits = isDemoMode() || (!!tableur() && !!cleClaude());
+  const reglagesFaits = isDemoMode() || (!!tableur() && !!cleIA(iaDeApplication('recherche').id));
   const change = () => { setVersion((v) => v + 1); onSongChanged(); };
   return (
     <>
@@ -320,14 +321,12 @@ function CvModeles({ storage }: { storage: SongStorage }) {
 
 function Reglages({ premier, ouvert, onChange }: { premier?: boolean; ouvert?: boolean; onChange: () => void }) {
   const [lien, setLien] = useState(tableur() ? `https://docs.google.com/spreadsheets/d/${tableur()}/edit` : '');
-  const [cle, setCle] = useState(cleClaude());
   const [crit, setCrit] = useState(criteres());
   const [info, setInfo] = useState<string | null>(null);
   if (isDemoMode()) return null;
   const lienValide = !!idTableur(lien);
   const enregistrer = () => {
     changerTableur(lien);
-    changerCleClaude(cle);
     changerCriteres(crit);
     setInfo('Réglages enregistrés sur cet appareil.');
     onChange();
@@ -339,11 +338,7 @@ function Reglages({ premier, ouvert, onChange }: { premier?: boolean; ouvert?: b
         <input className="recherche-champ" type="url" placeholder="https://docs.google.com/spreadsheets/d/…" value={lien} onChange={(e) => setLien(e.target.value)} />
         <span className="discret petit">Le tableau que remplit chaque matin la tâche planifiée. Copiez son adresse depuis le navigateur.</span>
       </label>
-      <label>
-        <span>Clé Claude (API Anthropic)</span>
-        <input className="recherche-champ" type="password" autoComplete="off" placeholder="sk-ant-…" value={cle} onChange={(e) => setCle(e.target.value)} />
-        <span className="discret petit">Pour les fonctions marquées <PastilleIA />. Créez-la sur console.anthropic.com (« API Keys »). Elle reste sur cet appareil et n’est envoyée qu’à Claude.</span>
-      </label>
+      <p className="discret petit">IA utilisée : <strong>{iaDeApplication('recherche').nom}</strong>{cleIA(iaDeApplication('recherche').id) ? '' : ' (clé à ajouter)'} — à régler dans « Mon compte » (roue ⚙︎ en haut à droite). « Chercher maintenant » et la lecture d’une page demandent une clé Claude.</p>
       <label>
         <span>Critères pour « Chercher maintenant »</span>
         <textarea className="recherche-champ" placeholder="Ex. : Tech Lead ou architecte Java, Lyon ou télétravail, CDI, plus de 60 k€ ; éviter les entreprises en difficulté financière" value={crit} onChange={(e) => setCrit(e.target.value)} />

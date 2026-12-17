@@ -4,7 +4,7 @@
 // Chaque application fournit : son nom, son logo, ses deux écrans et ses dossiers (src/applications.tsx).
 // Une compilation publie une seule application (VITE_APPLICATION=balade), ou toutes
 // (VITE_APPLICATION absent ou « atelier ») : une page d'accueil les présente, et l'adresse dit laquelle
-// est ouverte (#solfege, #balade, #aretenir). En développement, `?app=balade` choisit aussi l'application.
+// est ouverte (#solfege, #balade, #ecole). En développement, `?app=balade` choisit aussi l'application.
 
 import type { ComponentType, ReactNode } from 'react';
 import { APPLICATIONS } from '../applications';
@@ -29,6 +29,8 @@ export interface PropsEcranHistorique {
   onOuvertureFiche?: (id: string) => void;
   /** Vrai quand l'onglet est affiché (pas de rafraîchissement automatique sinon). */
   actif?: boolean;
+  /** Ouvre l'onglet « Nouveau » (bouton flottant « + »). */
+  onVoirNouveau?: () => void;
 }
 
 type Paresseux<P> = () => Promise<{ default: ComponentType<P> }>;
@@ -55,6 +57,8 @@ export interface Application {
   accueil: { titre: string; texte: string };
   /** Facultatif : accès Google en plus de ceux du socle (séparés par des espaces), ex. lire un tableur existant. */
   scopes?: string;
+  /** Vrai si l'application se sert d'une IA : son choix apparaît dans « Mon compte ». */
+  ia?: boolean;
   /** Facultatif : à faire une fois après la connexion Google (ex. déposer un exemple). */
   premiereConnexion?: (storage: SongStorage, email: string, onChange: () => void) => Promise<void>;
 }

@@ -1,0 +1,226 @@
+// École — le cours découpé par l'IA : un arbre de blocs (parties, sous-parties… aussi profond que le
+// document), et dans chaque bloc les éléments à retenir (formule, définition…) avec leur texte d'origine.
+// Chaque bloc a son avancement (À lire / En cours / Finalisé) et ses versions (composant commun du socle).
+// Ce fichier ne dépend que du socle : il est testé seul (tests/ecole/modele.test.ts).
+
+import { ajouterVersion, premiereVersion } from '../socle/versionsBloc';
+import type { Versionne } from '../socle/versionsBloc';
+
+export const TYPES = ['Formule', 'Définition', 'Théorème', 'Propriété', 'Méthode', 'Date', 'Chiffre', 'Exemple', 'À retenir'] as const;
+export type TypeElement = (typeof TYPES)[number];
+
+export type Statut = 'a_lire' | 'en_cours' | 'finalise';
+export const LIBELLE_STATUT: Record<Statut, string> = { a_lire: 'À lire', en_cours: 'En cours', finalise: 'Finalisé' };
+export const STATUT_SUIVANT: Record<Statut, Statut> = { a_lire: 'en_cours', en_cours: 'finalise', finalise: 'a_lire' };
+
+export interface Element {
+  id: string;
+  type: TypeElement;
+  titre: string;
+  /** Ce qu'il faut retenir (la formule, la phrase…), court. */
+  retenir: string;
+  /** Le passage du texte d'origine d'où il vient. */
+  origine: string;
+  page?: number;
+}
+
+/** Ce que contient un bloc (ce qui change d'une version à l'autre). */
+export interface Contenu { titre: string; elements: Element[]; enfants: Noeud[] }
+
+export interface Noeud extends Contenu {
+  /** « 1 », « 1.2 », « 1.2.3 »… */
+  id: string;
+  statut: Statut;
+  /** Versions de ce bloc (absent tant qu'on ne l'a ni régénéré ni modifié). */
+  historique?: Versionne<Contenu>;
+}
+
+export type GenreSource = 'fichiers' | 'lien' | 'saisie';
+
+export interface Cours {
+  titre: string;
+  specialite: string;
+  source: { genre: GenreSource; detail: string };
+  /** Nom de l'IA qui a fait le découpage. */
+  ia?: string;
+  parties: Noeud[];
+  /** Versions du cours entier. */
+  historique?: Versionne<{ titre: string; parties: Noeud[] }>;
+}
+
+/** Réponse de l'IA, à plat (plus sûr qu'un arbre pour toutes les IA) : les blocs, puis les éléments. */
+export interface DecoupageIA {
+  titre: string;
+  specialite: string;
+  blocs: { id: string; titre: string }[];
+  elements: { bloc: string; type: string; titre: string; retenir: string; origine: string; page: number }[];
+}
+
+const texte = { type: 'string' } as const;
+export const SCHEMA_DECOUPAGE = {
+  type: 'object',
+  properties: {
+    titre: texte,
+    specialite: texte,
+    blocs: { type: 'array', items: { type: 'object', properties: { id: texte, titre: texte }, required: ['id', 'titre'], additionalProperties: false } },
+    elements: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { bloc: texte, type: { type: 'string', enum: [...TYPES] }, titre: texte, retenir: texte, origine: texte, page: { type: 'integer' } },
+        required: ['bloc', 'type', 'titre', 'retenir', 'origine', 'page'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['titre', 'specialite', 'blocs', 'elements'],
+  additionalProperties: false,
+} as const;
+
+const numeros = (id: string) => id.split('.').map((n) => Number(n) || 0);
+function comparerIds(a: string, b: string): number {
+  const x = numeros(a); const y = numeros(b);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] ?? -1) - (y[i] ?? -1); if (d) return d; }
+  return 0;
+}
+const nettoyerId = (id: string) => id.trim().replace(/[^0-9.]/g, '').replace(/\.+/g, '.').replace(/^\.|\.$/g, '');
+const typeValide = (t: string): TypeElement => ((TYPES as readonly string[]).includes(t) ? (t as TypeElement) : 'À retenir');
+
+/**
+ * Construit l'arbre à partir de la réponse à plat. `prefixe` : identifiant du bloc régénéré (ses enfants
+ * deviennent « prefixe.1 »…). Les numéros sont refaits dans l'ordre (1, 2, 3…), quels que soient ceux de l'IA.
+ */
+export function construireArbre(d: Pick<DecoupageIA, 'blocs' | 'elements'>, prefixe = ''): { elementsRacine: Element[]; parties: Noeud[] } {
+  const blocs = new Map<string, Noeud>();
+  const assurer = (id: string, titre = ''): Noeud => {
+    let n = blocs.get(id);
+    if (!n) { n = { id, titre, statut: 'a_lire', elements: [], enfants: [] }; blocs.set(id, n); }
+    else if (titre && !n.titre) n.titre = titre;
+    return n;
+  };
+  for (const b of d.blocs) { const id = nettoyerId(b.id); if (id) assurer(id, b.titre.trim()); }
+  const racine: Element[] = [];
+  let compteur = 0;
+  for (const e of d.elements) {
+    const el: Element = { id: `e${++compteur}`, type: typeValide(e.type), titre: e.titre.trim(), retenir: e.retenir.trim(), origine: e.origine.trim(), ...(e.page > 0 ? { page: e.page } : {}) };
+    const id = nettoyerId(e.bloc);
+    if (id) assurer(id).elements.push(el); else racine.push(el);
+  }
+  // Parents manquants (« 2.1 » sans « 2 ») créés au passage.
+  for (const id of [...blocs.keys()]) {
+    const parties = id.split('.');
+    for (let i = 1; i < parties.length; i++) assurer(parties.slice(0, i).join('.'));
+  }
+  const tries = [...blocs.values()].sort((a, b) => comparerIds(a.id, b.id));
+  const sommets: Noeud[] = [];
+  for (const n of tries) {
+    const parent = n.id.includes('.') ? blocs.get(n.id.slice(0, n.id.lastIndexOf('.'))) : undefined;
+    (parent ? parent.enfants : sommets).push(n);
+  }
+  const renumeroter = (liste: Noeud[], base: string) => liste.forEach((n, i) => {
+    n.id = base ? `${base}.${i + 1}` : String(i + 1);
+    if (!n.titre) n.titre = `Partie ${n.id}`;
+    renumeroter(n.enfants, n.id);
+  });
+  renumeroter(sommets, prefixe);
+  return { elementsRacine: racine, parties: sommets };
+}
+
+/** Le cours tiré de la réponse de l'IA (les éléments hors de tout bloc vont dans un bloc « À retenir »). */
+export function coursDepuisIA(d: DecoupageIA, source: Cours['source'], ia: string, specialiteImposee?: string): Cours {
+  const { elementsRacine, parties } = construireArbre(d);
+  if (elementsRacine.length) parties.unshift({ id: '0', titre: 'À retenir', statut: 'a_lire', elements: elementsRacine, enfants: [] });
+  if (parties.length === 0) throw new Error('L’IA n’a trouvé aucune partie dans ce document. Essayez avec un document plus lisible, ou une autre IA.');
+  renumeroterParties(parties);
+  return { titre: d.titre.trim() || 'Cours', specialite: (specialiteImposee || d.specialite).trim() || 'Autre', source, ia, parties };
+}
+
+function renumeroterSousArbre(n: Noeud, id: string): void {
+  n.id = id;
+  n.enfants.forEach((e, i) => renumeroterSousArbre(e, `${id}.${i + 1}`));
+}
+
+/** Renumérote les parties d'un cours (1, 1.1, 1.2, 2…), dans l'ordre. */
+export function renumeroterParties(parties: Noeud[]): Noeud[] {
+  parties.forEach((p, i) => renumeroterSousArbre(p, String(i + 1)));
+  return parties;
+}
+
+/** Tous les blocs, dans l'ordre de lecture, avec leur profondeur. */
+export function parcourir(parties: Noeud[], profondeur = 0, chemin: string[] = []): { noeud: Noeud; profondeur: number; chemin: string[] }[] {
+  return parties.flatMap((n) => [{ noeud: n, profondeur, chemin }, ...parcourir(n.enfants, profondeur + 1, [...chemin, n.titre])]);
+}
+
+export function trouver(parties: Noeud[], id: string): Noeud | undefined {
+  return parcourir(parties).find((x) => x.noeud.id === id)?.noeud;
+}
+
+/** Remplace le bloc `id` par `f(bloc)` (le reste de l'arbre est recopié tel quel). */
+export function remplacerBloc(parties: Noeud[], id: string, f: (n: Noeud) => Noeud): Noeud[] {
+  return parties.map((n) => (n.id === id ? f(n) : { ...n, enfants: remplacerBloc(n.enfants, id, f) }));
+}
+
+export const nombreElements = (parties: Noeud[]): number => parcourir(parties).reduce((s, x) => s + x.noeud.elements.length, 0);
+
+/** Avancement du cours, tiré de celui de ses parties. */
+export function statutCours(parties: Noeud[]): Statut {
+  if (parties.length && parties.every((p) => p.statut === 'finalise')) return 'finalise';
+  if (parties.some((p) => p.statut !== 'a_lire')) return 'en_cours';
+  return 'a_lire';
+}
+
+/** Contenu d'un bloc, sans les versions de ses sous-blocs (une version ne garde pas les versions). */
+export function contenuDe(n: Contenu): Contenu {
+  const sansHistorique = (x: Noeud): Noeud => ({ id: x.id, titre: x.titre, statut: x.statut, elements: x.elements, enfants: x.enfants.map(sansHistorique) });
+  return { titre: n.titre, elements: n.elements, enfants: n.enfants.map(sansHistorique) };
+}
+
+/** Nouvelle version d'un bloc (la première version, s'il n'en avait pas, est son contenu actuel). */
+export function versionnerBloc(n: Noeud, contenu: Contenu, origine: string): Noeud {
+  const h = n.historique ?? premiereVersion(contenuDe(n));
+  const avant = new Map(parcourir(n.enfants).map((x) => [x.noeud.titre, x.noeud.statut]));
+  // Les sous-blocs gardent leur avancement quand leur titre ne change pas.
+  const garderStatuts = (liste: Noeud[]): Noeud[] => liste.map((x) => ({ ...x, statut: avant.get(x.titre) ?? x.statut, enfants: garderStatuts(x.enfants) }));
+  const c = { ...contenu, enfants: garderStatuts(contenu.enfants) };
+  return { ...n, ...c, historique: ajouterVersion(h, contenuDe(c), origine) };
+}
+
+/** Affiche une autre version d'un bloc. */
+export function appliquerVersion(n: Noeud, h: Versionne<Contenu>): Noeud {
+  const c = h.versions[h.active].contenu;
+  return { ...n, titre: c.titre, elements: c.elements, enfants: c.enfants, historique: h };
+}
+
+/** Résumé gardé dans la ligne du Suivi (affiché sans ouvrir chaque cours). */
+export function resume(c: Cours): { tonalite: string; mesure: string; instruments: string[] } {
+  const n = c.parties.length;
+  const m = nombreElements(c.parties);
+  const finies = c.parties.filter((p) => p.statut === 'finalise').length;
+  return { tonalite: c.specialite, mesure: LIBELLE_STATUT[statutCours(c.parties)], instruments: [`${finies}/${n} partie${n > 1 ? 's' : ''} finalisée${n > 1 ? 's' : ''}`, `${m} à retenir`] };
+}
+
+/** Un élément trouvé par la recherche, avec le chemin de son bloc. */
+export interface Trouve { element: Element; bloc: Noeud; chemin: string[] }
+
+/** Recherche dans un cours : texte (sans accents ni majuscules) et types cochés (aucun coché = tous). */
+export function chercher(c: Cours, texteCherche: string, types: TypeElement[]): Trouve[] {
+  const simple = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const mots = simple(texteCherche).split(/\s+/).filter(Boolean);
+  const out: Trouve[] = [];
+  for (const { noeud, chemin } of parcourir(c.parties)) {
+    for (const e of noeud.elements) {
+      if (types.length && !types.includes(e.type)) continue;
+      const tout = simple(`${e.titre} ${e.retenir} ${e.origine} ${noeud.titre}`);
+      if (mots.every((m) => tout.includes(m))) out.push({ element: e, bloc: noeud, chemin: [...chemin, noeud.titre] });
+    }
+  }
+  return out;
+}
+
+/** Couleur d'une spécialité (toujours la même pour un même nom), comme la couleur d'un domaine dans Président. */
+const COULEURS = ['#1A73E8', '#8E24AA', '#795548', '#00897B', '#E37400', '#C2185B', '#188038', '#5E35B1'];
+export function couleurSpecialite(nom: string): string {
+  let h = 0;
+  for (const ch of nom) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return COULEURS[h % COULEURS.length];
+}

@@ -5,7 +5,7 @@ const BASE = 'http://localhost:5199/?demo';
 const ATTENDU = [
   ['Partitions (Solfège)', 'solfege', 'Solfège'],
   ['Lieu en 3D (Balade)', 'balade', 'Balade'],
-  ['Points à retenir (À retenir)', 'aretenir', 'À retenir'],
+  ['Cours et points à retenir (École)', 'ecole', 'École'],
   ['Candidatures (Recherche de travail)', 'recherche', 'Recherche de travail'],
 ];
 (async () => {
@@ -30,8 +30,8 @@ const ATTENDU = [
       if (new URL(p.url()).hash) throw new Error('Le retour garde l’ancre : ' + p.url());
     }
     // L'adresse avec l'ancre ouvre directement l'application.
-    await p.goto(BASE + '#aretenir');
-    await p.locator('.marque-nom', { hasText: 'À retenir' }).waitFor();
+    await p.goto(BASE + '#ecole');
+    await p.locator('.marque-nom', { hasText: 'École' }).waitFor();
     await p.close();
   }
   await b.close();
