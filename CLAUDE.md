@@ -201,7 +201,9 @@ Google Drive.
   construit), `cours.ts` (stockage : la source — PDF/photos, ou « Source.txt » / « Saisie libre.txt » —
   et `cours.json` ou `exercices.json` ; la ligne du Suivi garde la spécialité, l'avancement et « x/n parties finalisées · m à
   retenir »), `demo.ts` (réponses préparées du mode démo), `lecture.ts` (photos, Tesseract en secours).
-- Exemples de la démo : `npx tsx tests/ecole/exemples.ts` (écrit `public/exemples-ecole/`).
+- Exemples de la démo : `npx tsx tests/ecole/exemples.ts` (écrit `public/exemples-ecole/`). Y figurent aussi deux
+  cours demandés par l'utilisateur, « Forward Deployed Engineer » et « Architecte IA », chacun avec une série
+  d'exercices du simple à l'avancé (`tests/ecole/metiers.ts`).
 - Maquette validée : artefact Design « À l'école — maquette » (tableaux 7 à 10 : matières, exercices) (slug `a5c5c17a-1e6b-4f32-adab-542a7d3e1c5e`).
 
 ## Quatrième application : Recherche de travail (ajoutée le 15 déc. 2026)
