@@ -1052,3 +1052,6 @@ textarea.champ-president { resize: vertical; min-height: 96px; }
 .element-edition-ligne select { flex: 1; min-width: 0; }
 .bouton-icone { flex: none; width: 40px; height: 40px; border-radius: 20px; border: 0; background: none; color: var(--danger); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 .bouton-icone:hover { background: var(--danger-fond); }
+
+/* Petit téléphone : « démo » seul, pour laisser la place au nom de l'application. */
+@media (max-width: 359px) { .badge-demo-mot { display: none; } }

@@ -29,7 +29,7 @@ jamais ce que le socle fait déjà.
 |---|---|---|
 | Solfège | `src/solfege/` | un morceau → une partition par instrument |
 | Balade | `src/balade/` | une photo → un lieu en 3D où l'on se promène |
-| École | `src/ecole/` | un PDF, une photo, un lien ou une saisie libre → l'IA découpe le cours en parties jusqu'à ce qu'il faut retenir ; avancement par partie |
+| À l’école | `src/ecole/` | un PDF, une photo, un lien ou une saisie libre → l'IA découpe le cours en parties jusqu'à ce qu'il faut retenir ; avancement par partie |
 | Recherche de travail | `src/recherche/` | les offres du tableau de suivi → tri, CV adapté par l'IA, candidature, préparation d'entretien |
 
 ## Ajouter une application

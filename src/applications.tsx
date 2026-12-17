@@ -55,13 +55,13 @@ export const APPLICATIONS = {
   },
   ecole: {
     id: 'ecole',
-    nom: 'École',
+    nom: 'À l’école',
     accroche: 'Donnez un cours (PDF, photo, lien) ou écrivez un sujet : l’IA le découpe en parties et en points à retenir, et vous suivez votre avancement.',
-    rangement: 'Vos cours et votre suivi sont rangés dans votre compte Google. École n’accède qu’aux fichiers qu’il crée lui-même.',
-    accueil: { titre: 'Cours et points à retenir (École)', texte: 'Un PDF, une photo, un lien ou un sujet : l’IA le découpe en parties jusqu’aux formules et définitions à retenir ; vous suivez ce qui est lu, en cours ou finalisé.' },
+    rangement: 'Vos cours et votre suivi sont rangés dans votre compte Google. À l’école n’accède qu’aux fichiers qu’elle crée elle-même.',
+    accueil: { titre: 'Cours et points à retenir (À l’école)', texte: 'Un PDF, une photo, un lien ou un sujet : l’IA le découpe en parties jusqu’aux formules et définitions à retenir ; vous suivez ce qui est lu, en cours ou finalisé.' },
     prefixe: 'ecole',
-    dossier: 'École',
-    tableur: 'École – Suivi',
+    dossier: 'À l’école',
+    tableur: 'À l’école – Suivi',
     exemples: 'exemples-ecole/',
     ia: true,
     // Toque d'étudiant

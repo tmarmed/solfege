@@ -7,8 +7,8 @@ import type { Plugin } from 'vite'
 const PAGES: Record<string, { nom: string; description: string; recherche: string }> = {
   atelier: {
     nom: 'Atelier',
-    description: 'Atelier : toutes les applications réunies (Solfège, Balade, École, Recherche de travail).',
-    recherche: 'Page d’accueil qui réunit plusieurs applications : Solfège (partitions d’un morceau ou d’un chant), Balade (une photo devient un lieu en 3D), École (un cours découpé par l’IA en parties et en points à retenir, avec son avancement) et Recherche de travail (suivi des candidatures, CV adapté à chaque offre par l’IA, préparation d’entretien).',
+    description: 'Atelier : toutes les applications réunies (Solfège, Balade, À l’école, Recherche de travail).',
+    recherche: 'Page d’accueil qui réunit plusieurs applications : Solfège (partitions d’un morceau ou d’un chant), Balade (une photo devient un lieu en 3D), À l’école (un cours découpé par l’IA en parties et en points à retenir, avec son avancement) et Recherche de travail (suivi des candidatures, CV adapté à chaque offre par l’IA, préparation d’entretien).',
   },
   balade: {
     nom: 'Balade',
@@ -16,8 +16,8 @@ const PAGES: Record<string, { nom: string; description: string; recherche: strin
     recherche: 'Application qui transforme une photo en lieu en 3D grâce à une intelligence artificielle de profondeur. On importe ou prend une photo, puis on se promène dedans : on regarde en tournant le téléphone, on avance en marchant, et un joystick fait aller à gauche, à droite ou en arrière. Proche d’une visite façon Street View ou d’une photo 3D (Gaussian splatting).',
   },
   ecole: {
-    nom: 'École',
-    description: 'École : importez un cours (PDF, photo, lien) ou écrivez un sujet ; l’IA le découpe en parties et en points à retenir, et vous suivez votre avancement.',
+    nom: 'À l’école',
+    description: 'À l’école : importez un cours (PDF, photo, lien) ou écrivez un sujet ; l’IA le découpe en parties et en points à retenir, et vous suivez votre avancement.',
     recherche: 'Application pour étudier : on donne un cours (PDF, photos, lien vers une page) ou un sujet en saisie libre ; une IA le découpe en parties, sous-parties, jusqu’aux points à retenir (formules, définitions, théorèmes, dates), avec le texte d’origine. On filtre par spécialité, on cherche seulement les formules, on suit ce qui est à lire, en cours ou finalisé, partie par partie.',
   },
 }

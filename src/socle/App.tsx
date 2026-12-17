@@ -127,7 +127,7 @@ export default function App() {
             )}
             <Logo />
             <span className="marque-nom">{APPLICATION.nom}</span>
-            {DEMO && <span className="badge-demo">Mode démo</span>}
+            {DEMO && <span className="badge-demo"><span className="badge-demo-mot">Mode </span>démo</span>}
           </div>
           {/* Comme dans Président : la roue ouvre le compte (profil, IA, déconnexion). */}
           <button type="button" className="entete-reglages" aria-label="Mon compte" title="Mon compte" onClick={() => setCompteOuvert(true)}>⚙︎</button>

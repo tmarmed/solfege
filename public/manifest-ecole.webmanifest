@@ -1,6 +1,6 @@
 {
-  "name": "École",
-  "short_name": "École",
+  "name": "À l’école",
+  "short_name": "À l’école",
   "description": "Vos cours découpés par l'IA en parties et en points à retenir, avec votre avancement",
   "lang": "fr",
   "start_url": "./",

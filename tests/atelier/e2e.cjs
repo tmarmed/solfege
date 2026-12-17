@@ -5,7 +5,7 @@ const BASE = 'http://localhost:5199/?demo';
 const ATTENDU = [
   ['Partitions (Solfège)', 'solfege', 'Solfège'],
   ['Lieu en 3D (Balade)', 'balade', 'Balade'],
-  ['Cours et points à retenir (École)', 'ecole', 'École'],
+  ['Cours et points à retenir (À l’école)', 'ecole', 'À l’école'],
   ['Candidatures (Recherche de travail)', 'recherche', 'Recherche de travail'],
 ];
 (async () => {
@@ -31,7 +31,7 @@ const ATTENDU = [
     }
     // L'adresse avec l'ancre ouvre directement l'application.
     await p.goto(BASE + '#ecole');
-    await p.locator('.marque-nom', { hasText: 'École' }).waitFor();
+    await p.locator('.marque-nom', { hasText: 'À l’école' }).waitFor();
     await p.close();
   }
   await b.close();

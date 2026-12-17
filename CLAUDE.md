@@ -158,7 +158,9 @@ Google Drive.
 - Démo : artefact Claude « Balade » (slug `37bec61a-8670-4d5f-b1bf-80eec6a510da`). Construire avec
   `VITE_APPLICATION=balade npm run build && VITE_APPLICATION=balade node scripts/artefact.mjs`.
 
-## Troisième application : École (17 déc. 2026, remplace « À retenir »)
+## Troisième application : À l’école (17 déc. 2026, remplace « À retenir »)
+
+- **Nom affiché : « À l’école »** (choisi par l'utilisateur le 17 déc. 2026). Dans le code, l'identifiant reste `ecole`.
 
 - But : importer un cours (PDF, photos, photo prise, **lien**, ou **Saisie libre** : un sujet, une matière ou
   un texte collé — l'IA rédige alors le cours) ; l'IA choisie dans « Mon compte » le **découpe en blocs**,
