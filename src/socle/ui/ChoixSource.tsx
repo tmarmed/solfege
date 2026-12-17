@@ -2,7 +2,7 @@
 // deux — « Importer » d'un côté, le gros bouton rond de l'application de l'autre (« Enregistrer » au micro
 // dans Solfège, « Prendre une photo » dans École…) —, puis, si l'application s'en sert, « ou » un lien,
 // et « ou » une saisie libre (sujet, matière, texte collé…). Chaque application montre ce qui lui sert.
-// Aussi : la ligne « Nom : … [Renommer] » de l'écran « prêt ».
+// Aussi, pour l'écran « prêt » : la ligne « Nom : … [Renommer] », et « L'IA a reconnu : … [Changer] ».
 
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -116,6 +116,19 @@ export function LigneNom({ nom, onRenommer }: { nom: string; onRenommer: () => v
       <span className="discret">Nom :</span>
       <strong>{nom}</strong>
       <button type="button" className="bouton bouton-secondaire" onClick={onRenommer}><IconeCrayon /> Renommer</button>
+    </div>
+  );
+}
+
+/** « L'IA a reconnu : … [Changer] » de l'écran « prêt » : ce que l'application a compris du document, et le moyen de le corriger. */
+export function LigneReconnu({ texte, libelleChanger, onChanger }: { texte: ReactNode; libelleChanger: string; onChanger: () => void }) {
+  return (
+    <div className="reconnu">
+      <span className="reconnu-titre">L’IA a reconnu :</span>
+      <div className="reconnu-ligne">
+        <strong>{texte}</strong>
+        <button type="button" className="bouton bouton-secondaire" aria-label={libelleChanger} onClick={onChanger}>Changer</button>
+      </div>
     </div>
   );
 }

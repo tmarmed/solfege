@@ -1,7 +1,7 @@
 // École — mode démo : réponses de l'IA préparées à l'avance (aucune clé, aucun envoi), et les cours
 // d'exemple du Suivi (public/exemples-ecole/, refaits par « npx tsx tests/ecole/exemples.ts »).
 
-import type { Contenu, DecoupageIA } from './modele';
+import type { Contenu, DecoupageIA, ExercicesIA, PointCours } from './modele';
 import type { Source } from './ia';
 
 export const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -84,9 +84,41 @@ export function decoupageDemo(source: Source): DecoupageIA {
   return MECANIQUE;
 }
 
+/** Reconnaissance préparée : « exercice » dans le nom du fichier ou dans la saisie → des exercices. */
+export function reconnaissanceDemo(source: Source): { sorte: 'cours' | 'exercices'; specialite: string; titre: string } {
+  const texte = source.genre === 'fichiers' ? source.fichiers.map((f) => f.name).join(' ') : source.genre === 'lien' ? source.lien : source.texte;
+  if (/exercice|exo|série|serie|devoir/i.test(texte)) return { sorte: 'exercices', specialite: 'Physique', titre: 'Mouvements' };
+  const d = decoupageDemo(source);
+  return { sorte: 'cours', specialite: d.specialite, titre: d.titre };
+}
+
+/** Série d'exercices préparée, reliée aux points de « Mécanique du point » s'il est dans le Suivi. */
+export const MOUVEMENTS: Omit<ExercicesIA, 'questions'> & { questions: (Omit<ExercicesIA['questions'][number], 'points'> & { points: string[] })[] } = {
+  titre: 'Mouvements',
+  specialite: 'Physique',
+  exercices: [
+    { id: '1', titre: 'Le manège', enonce: 'Un enfant assis sur un manège tourne à 3 m du centre, à vitesse constante : un tour en 6 s.' },
+    { id: '2', titre: 'La chute d’une bille', enonce: 'Une bille de 20 g tombe sans vitesse initiale d’une hauteur de 5 m. On néglige les frottements (g ≈ 9,81 m/s²).' },
+  ],
+  questions: [
+    { exercice: '1', texte: 'Calculer la vitesse de l’enfant.', points: ['Vitesse angulaire'], reponse: 'ω = 2π / 6 ≈ 1,05 rad/s, donc v = ω × R ≈ 1,05 × 3 ≈ 3,1 m/s.' },
+    { exercice: '1', texte: 'Calculer son accélération. Vers où est-elle dirigée ?', points: ['Accélération centripète', 'Deuxième loi de Newton'], reponse: 'a = v² / R ≈ 3,1² / 3 ≈ 3,3 m/s², dirigée vers le centre du manège.' },
+    { exercice: '2', texte: 'Calculer l’énergie potentielle de la bille au départ.', points: ['Énergie potentielle de pesanteur'], reponse: 'Ep = m g z = 0,020 × 9,81 × 5 ≈ 0,98 J.' },
+    { exercice: '2', texte: 'En déduire sa vitesse en arrivant au sol.', points: ['Conservation de l’énergie mécanique', 'Énergie cinétique'], reponse: 'L’énergie mécanique se conserve : ½ m v² = m g z, donc v = √(2 g z) = √(2 × 9,81 × 5) ≈ 9,9 m/s.' },
+  ],
+};
+
+/** Les identifiants (« P3 ») des points dont le titre est cité dans la série préparée. */
+export function exercicesDemo(points: Map<string, PointCours>): ExercicesIA {
+  const parTitre = new Map([...points].map(([id, p]) => [p.titre, id]));
+  return { ...MOUVEMENTS, questions: MOUVEMENTS.questions.map((q) => ({ ...q, points: q.points.map((t) => parTitre.get(t)).filter((x): x is string => !!x) })) };
+}
+
 let compteur = 0;
 /** Régénération préparée : le bloc est repris, avec un élément qui montre la demande. */
 export function regenerationDemo(c: Contenu, demande: string): Contenu {
+  if (c.question) return { ...c, question: { ...c.question, reponse: `${c.question.reponse}\n(Version régénérée en démo — demande : ${demande || 'aucune'}.)` } };
+  if (c.enonce !== undefined) return { ...c, enonce: `${c.enonce} (Version régénérée en démo — demande : ${demande || 'aucune'}.)` };
   return {
     ...c,
     elements: [...c.elements, {

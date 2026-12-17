@@ -1,6 +1,7 @@
 // École, de bout en bout dans Chromium, en mode démo (serveur lancé avant : npx vite --port 5199).
-// Suivi (exemples, filtres, spécialités, recherche par type) → résultat → modifier une seule partie
-// (demande à l'IA, « Version 2 sur 2 ») → saisie libre → cours créé. Débordements vérifiés à chaque écran.
+// Suivi par matière → recherche par type → une matière (cours + exercices) → série (points, réponse
+// cachée, corriger les points) → « Où il sert » → modifier une seule partie (« Version 2 sur 2 ») →
+// exercices importés et reliés au cours → saisie libre → cours créé. Débordements vérifiés à chaque écran.
 // Captures dans tests/out/ecole/. Usage : node tests/ecole/e2e.cjs [largeur]   (ZOOM=1.15 : texte agrandi)
 const { chromium } = require('playwright');
 const path = require('path');
@@ -24,23 +25,21 @@ const { verifier: debords } = require('../debords.cjs');
   };
 
   await page.goto(process.env.ADRESSE || 'http://localhost:5199/?app=ecole&demo');
-  await page.waitForSelector('text=Nouveau cours');
+  await page.waitForSelector('text=Nouveau document');
   verifier(await page.locator('#source-lien').count() === 1 && await page.locator('#source-saisie').count() === 1, 'zone commune : importer | photo, lien, saisie libre');
   await ecran('1-nouveau');
 
-  // Suivi : exemples, filtres, spécialités
+  // Suivi par matière : une carte par matière, filtre d'avancement
   await page.getByRole('tab', { name: 'Suivi' }).click();
-  await page.waitForSelector('.carte-suivi');
-  verifier(await page.locator('.carte-suivi').count() === 3, 'trois cours d’exemple');
-  await ecran('2-suivi');
+  await page.waitForSelector('.carte-groupe');
+  verifier(await page.locator('.carte-groupe').count() === 3, 'trois matières (Histoire, Mathématiques, Physique)');
+  verifier((await page.locator('.carte-groupe', { hasText: 'Physique' }).innerText()).includes('1 série d’exercices'), 'Physique : 1 cours et 1 série d’exercices');
+  await ecran('2-matieres');
   await page.getByRole('button', { name: 'Finalisé', exact: true }).click();
-  verifier(await page.locator('.carte-suivi').count() === 1, 'filtre « Finalisé » : un cours');
+  verifier(await page.locator('.carte-groupe').count() === 1, 'filtre « Finalisé » : une matière');
   await page.getByRole('button', { name: 'Tous', exact: true }).click();
-  await page.getByRole('button', { name: 'Mathématiques', exact: true }).click();
-  verifier(await page.locator('.carte-suivi').count() === 1, 'puce « Mathématiques » : un cours');
-  await page.getByRole('button', { name: 'Toutes spécialités' }).click();
 
-  // Recherche : cocher « Formule »
+  // Recherche : cocher « Formule », dans tous les cours
   await page.getByRole('button', { name: '🔍 Chercher' }).click();
   await page.getByLabel('Formule').check();
   await page.waitForSelector('text=/\\d+ résultats/');
@@ -50,29 +49,54 @@ const { verifier: debords } = require('../debords.cjs');
   await ecran('3-recherche');
   await page.getByRole('button', { name: '🔍 Chercher' }).click();
 
-  // Le rond ouvre le résultat (lecture)
+  // Une matière : ses cours et ses séries d'exercices
+  await page.locator('.carte-groupe', { hasText: 'Physique' }).click();
+  await page.waitForSelector('.entete-groupe');
+  verifier(await page.locator('.carte-suivi').count() === 2, 'Physique : deux documents');
+  await page.getByRole('button', { name: 'Exercices', exact: true }).click();
+  verifier(await page.locator('.carte-suivi').count() === 1, '« Exercices » : une série');
+  await page.getByRole('button', { name: 'Tout', exact: true }).click();
+  await ecran('4-matiere');
+
+  // La série : d'abord les points du cours, la réponse cachée
+  await page.getByRole('button', { name: 'Voir le résultat de « Exemple 4 — Mouvements »' }).click();
+  await page.waitForSelector('.fenetre .question-ecole');
+  verifier(await page.locator('.fenetre .question-ecole').count() === 4, 'quatre questions');
+  verifier(await page.locator('.fenetre .reponse-ecole').count() === 0, 'réponses cachées au départ');
+  verifier((await page.locator('.fenetre .question-ecole').nth(1).locator('.point-ecole').count()) === 2, 'question 2 : deux points du cours');
+  await page.locator('.fenetre .question-ecole').nth(1).getByRole('button', { name: 'Voir la réponse' }).click();
+  verifier(await page.locator('.fenetre .reponse-ecole').count() === 1, 'une réponse montrée à la demande');
+  const st = page.locator('.fenetre .statut-ecole').nth(2);
+  const avant = await st.innerText();
+  await st.click();
+  verifier((await st.innerText()) !== avant, `avancement d’une question : ${avant} → ${await st.innerText()}`);
+  await ecran('5-serie');
+  // Corriger les points : retirer un point
+  await page.locator('.fenetre .question-ecole').nth(1).getByRole('button', { name: 'Corriger les points' }).click();
+  await page.waitForSelector('.feuille-bas');
+  await page.getByRole('button', { name: 'Retirer le point « Deuxième loi de Newton »' }).click();
+  await ecran('6-corriger');
+  await page.locator('.feuille-bas').getByRole('button', { name: 'Fermer' }).click();
+  verifier((await page.locator('.fenetre .question-ecole').nth(1).locator('.point-ecole').count()) === 1, 'point retiré de la question');
+  await page.locator('.fenetre-entete').getByRole('button', { name: 'Fermer' }).click();
+
+  // Le cours : « Où il sert »
   await page.getByRole('button', { name: 'Voir le résultat de « Exemple 1 — Mécanique du point »' }).click();
-  await page.waitForSelector('.fenetre .bloc-ecole');
-  verifier(await page.locator('.fenetre [role=tab][aria-selected=true], .fenetre [aria-pressed=true]').first().innerText().then((t) => t.includes('Résultat')), 'ouvert sur « Résultat »');
-  const statut = page.locator('.fenetre .statut-ecole').nth(1);
-  const avant = await statut.innerText();
-  await statut.click();
-  verifier((await statut.innerText()) !== avant, `avancement d’une sous-partie : ${avant} → ${await statut.innerText()}`);
-  await ecran('4-resultat');
-  await page.getByRole('button', { name: 'Fermer' }).click();
+  await page.waitForSelector('.fenetre summary:has-text("Où il sert")');
+  verifier(await page.locator('.fenetre summary', { hasText: 'Où il sert' }).count() >= 3, 'les points utilisés montrent « Où il sert »');
+  await page.locator('.fenetre-entete').getByRole('button', { name: 'Fermer' }).click();
 
   // « Modifier » ouvre directement la modification ; une seule partie, avec sa demande à l'IA
   await page.getByRole('button', { name: 'Modifier « Exemple 1 — Mécanique du point »' }).click();
   await page.waitForSelector('.fenetre .bloc-ecole-edition');
-  await ecran('5-modifier');
+  await ecran('7-modifier');
   await page.getByRole('button', { name: 'Modifier « Énergie »' }).click();
   await page.waitForSelector('.feuille-bas');
-  verifier(await page.locator('.feuille-bas .navette, .feuille-bas [aria-label^="Versions de"]').count() > 0, 'versions dans la feuille de la partie');
   await page.locator('.feuille-bas textarea').first().fill('ajoute les unités');
   await page.locator('.feuille-bas').getByRole('button', { name: 'Régénérer' }).click();
   await page.waitForSelector('.feuille-bas >> text=Version 2 sur 2');
   verifier(true, 'Version 2 sur 2 après la demande');
-  await ecran('6-partie');
+  await ecran('8-partie');
   await page.locator('.feuille-bas').getByRole('button', { name: 'Supprimer cette version' }).click();
   await page.getByRole('button', { name: 'Supprimer la version' }).click();
   await page.waitForSelector('.feuille-bas >> text=Version 1 sur 1');
@@ -80,16 +104,34 @@ const { verifier: debords } = require('../debords.cjs');
   await page.locator('.feuille-bas').getByRole('button', { name: 'Fermer' }).click();
   await page.locator('.fenetre-entete').getByRole('button', { name: 'Fermer' }).click();
 
-  // Saisie libre → cours créé et affiché
+  // Nouveau : des exercices reconnus, « Changer », puis reliés au cours de la matière
   await page.getByRole('tab', { name: 'Nouveau' }).click();
+  await page.setInputFiles('.depot input[type=file]', { name: 'Exercices énergie.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([255, 216, 255, 217]) });
+  await page.waitForSelector('text=L’IA a reconnu');
+  verifier(await page.locator('.reconnu', { hasText: 'Des exercices' }).count() === 1, 'reconnu : des exercices');
+  await page.getByRole('button', { name: 'Changer : c’est un cours' }).click();
+  verifier(await page.locator('.reconnu', { hasText: 'Un cours' }).count() === 1, '« Changer » : un cours');
+  await page.getByRole('button', { name: 'Changer : ce sont des exercices' }).click();
+  await ecran('9-pret');
+  await page.getByRole('button', { name: 'Trouver les points de chaque question' }).click();
+  await page.waitForSelector('text=Les exercices sont prêts', { timeout: 20000 });
+  verifier(await page.locator('.question-ecole .point-ecole').count() >= 4, 'questions reliées aux points du cours');
+  await ecran('10-exercices-crees');
+
+  // Saisie libre → cours créé et affiché
+  await page.getByRole('button', { name: 'Nouveau document' }).click();
   await page.fill('#source-saisie', 'la Révolution française');
   await page.getByRole('button', { name: 'Envoyer à l’IA' }).click();
+  await page.waitForSelector('text=L’IA a reconnu');
+  await page.getByRole('button', { name: 'Découper le cours avec l’IA' }).click();
   await page.waitForSelector('text=Le cours est découpé', { timeout: 20000 });
   verifier(await page.locator('.fiche-ecole-titre').innerText() === 'La Révolution française', 'titre repris de la saisie libre');
-  await ecran('7-cree');
+  await ecran('11-cours-cree');
   await page.getByRole('tab', { name: 'Suivi' }).click();
-  await page.waitForFunction(() => document.querySelectorAll('.carte-suivi').length === 4);
-  verifier(true, 'le nouveau cours est dans le Suivi');
+  // Le Suivi est resté sur la matière ouverte (Physique).
+  verifier(await page.locator('.entete-groupe', { hasText: 'Physique' }).isVisible(), 'le Suivi garde la matière ouverte');
+  await page.waitForFunction(() => document.querySelectorAll('.carte-suivi').length === 3);
+  verifier(true, 'la nouvelle série est dans Physique');
 
   await browser.close();
   if (erreurs.length) { console.error('Erreurs :\n' + erreurs.join('\n')); process.exit(1); }

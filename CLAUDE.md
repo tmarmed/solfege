@@ -72,6 +72,12 @@ Google Drive.
   commun « Version X sur N » pour UN bloc (un résultat entier ou une seule partie) : demande libre à l'IA
   pour ce bloc, « Régénérer » (nouvelle version), « Garder cette version », « Supprimer cette version »
   (confirmations, définitif). 10 versions au plus.
+- **Regrouper, plusieurs sortes d'éléments** (17 déc. 2026, « c'est un changement qui touche le socle, fais-le
+  partout ») : `src/socle/ui/Groupes.tsx` — `ListeGroupes` (une carte par groupe : nom, une ligne par sorte
+  d'élément « 📘 2 cours », « ✏️ 1 série d'exercices », barre d'avancement) et `EnteteGroupe` (page d'un
+  groupe, retour « Toutes les … »). D'habitude une application n'a qu'une sorte d'élément et pas de
+  groupes : elle ne s'en sert pas et rien ne change. À l'école en a deux (cours, exercices), groupés par
+  matière. Dans `ChoixSource.tsx` : `LigneReconnu` (« L'IA a reconnu : … [Changer] ») pour l'écran « prêt ».
 - **Suivi, règle commune** : toucher l'icône (le rond) d'une carte montre le résultat de l'IA (lecture) ;
   le bouton « Modifier » ouvre directement la modification ; « Affiner » = une demande à l'IA → nouvelle version.
 - Accès Google propres à une application : champ `scopes` de `src/applications.tsx` (ajouté aux accès du
@@ -169,24 +175,34 @@ Google Drive.
   faut retenir, et le **texte d'origine**. « À retenir » (ancienne application, sans IA) est supprimée :
   l'utilisateur ne tient pas aux anciens cours.
 - Lancer : `?app=ecole` en développement, `VITE_APPLICATION=ecole` pour publier. Code : `src/ecole/`.
-- **Spécialité**, jamais « Domaine » (déjà pris par l'application Président). Filtre « Spécialité » en haut
-  du Suivi (puces de couleur).
+- **Matière** (affichée « Matière » ; dans le code et la colonne : spécialité/`tonalite`), jamais « Domaine »
+  (déjà pris par l'application Président).
+- **Deux sortes de documents** (17 déc. 2026, repris de l'ancienne « À retenir ») : les **cours** (`cours.json`)
+  et les **séries d'exercices** (`exercices.json`). Une seule zone d'import : l'IA reconnaît cours ou
+  exercices, et la matière (« L'IA a reconnu : … [Changer] »). Pour une série : exercices (titre, énoncé)
+  → questions ; pour chaque question, l'IA cherche **les points à utiliser dans tous les cours de la
+  matière** (P1, P2… → `PointCours` : cours, élément, chemin), et rédige une réponse, cachée derrière « Voir
+  la réponse ». « Corriger les points » (✕ / « + Ajouter un point du cours… »). Dans un cours, chaque
+  élément montre « ✏️ Où il sert (n) ». L'avancement d'une série se compte par question.
 - **Avancement par cours ET par partie** : À lire / En cours / Finalisé (toucher la pastille d'une partie
   la fait avancer) ; celui du cours se déduit de ses parties. Le plan de l'année (ou sur 5 ans) est dans la
   feuille de route de Président, pas ici : École montre seulement ce qui est fait, en cours, finalisé.
-- Suivi : segments Tous / À lire / En cours / Finalisé, puces des spécialités, « 🔍 Chercher » (texte +
-  **types cochés**, ex. seulement les formules, dans tous les cours), une `CarteSuivi` par cours, « + ».
+- Suivi **par matière** : segments Tous / À lire / En cours / Finalisé, « Mes matières » (`ListeGroupes`) ;
+  la page d'une matière : segments Tout / Cours / Exercices, sections « Cours (n) » et « Séries
+  d'exercices (n) », une `CarteSuivi` par document, « + ». « 🔍 Chercher » (texte + **types cochés**, ex.
+  seulement les formules ; dans les cours de la matière ouverte, sinon dans tous).
 - Fiche d'un cours (`FicheCours.tsx`, la même dans Nouveau et dans le Suivi) : « Résultat » | « Modifier ».
   En modification : spécialité et versions du cours entier ; **chaque partie ou sous-partie se modifie
   seule** (feuille du bas : titre, éléments, ajout/suppression, et ses propres versions avec sa demande à
   l'IA). Les changements faits à la main s'appliquent à la version affichée.
-- Code : `modele.ts` (arbre, renumérotation, avancement, recherche, versions de bloc), `ia.ts` (découpage,
+- Code : `modele.ts` (arbre, renumérotation, avancement, recherche, versions de bloc, points, questions),
+  `ia.ts` (reconnaissance cours/exercices, découpage, exercices,
   régénération d'un bloc ou du cours ; l'IA répond à plat — blocs puis éléments — puis l'arbre est
   construit), `cours.ts` (stockage : la source — PDF/photos, ou « Source.txt » / « Saisie libre.txt » —
-  et `cours.json` ; la ligne du Suivi garde la spécialité, l'avancement et « x/n parties finalisées · m à
+  et `cours.json` ou `exercices.json` ; la ligne du Suivi garde la spécialité, l'avancement et « x/n parties finalisées · m à
   retenir »), `demo.ts` (réponses préparées du mode démo), `lecture.ts` (photos, Tesseract en secours).
 - Exemples de la démo : `npx tsx tests/ecole/exemples.ts` (écrit `public/exemples-ecole/`).
-- Maquette validée : artefact Design « École — maquette » (slug `a5c5c17a-1e6b-4f32-adab-542a7d3e1c5e`).
+- Maquette validée : artefact Design « À l'école — maquette » (tableaux 7 à 10 : matières, exercices) (slug `a5c5c17a-1e6b-4f32-adab-542a7d3e1c5e`).
 
 ## Quatrième application : Recherche de travail (ajoutée le 15 déc. 2026)
 

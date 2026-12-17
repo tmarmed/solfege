@@ -57,3 +57,6 @@ jamais ce que le socle fait déjà.
   petit bouton, bouton « + », feuille du bas.
 - Zone d'entrée commune `ChoixSource` : Importer | bouton rond, puis `lien`, puis `saisieLibre`.
 - Versions d'un bloc : `VersionsBloc` (« Version X sur N », demande à l'IA, régénérer).
+- Groupes et plusieurs sortes d'éléments : `ListeGroupes` / `EnteteGroupe` (`src/socle/ui/Groupes.tsx`) ;
+  « L'IA a reconnu : … [Changer] » : `LigneReconnu` (`ChoixSource.tsx`). Une application à une seule sorte
+  d'élément et sans groupes n'en a pas besoin.

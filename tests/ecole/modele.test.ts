@@ -1,8 +1,8 @@
 // École — le modèle, sans navigateur : npx tsx tests/ecole/modele.test.ts
 // Arbre construit à partir de la réponse à plat de l'IA, renumérotation, avancement, recherche, versions.
 
-import { MECANIQUE } from '../../src/ecole/demo';
-import { appliquerVersion, chercher, construireArbre, contenuDe, coursDepuisIA, nombreElements, parcourir, remplacerBloc, resume, statutCours, trouver, versionnerBloc } from '../../src/ecole/modele';
+import { MECANIQUE, exercicesDemo } from '../../src/ecole/demo';
+import { appliquerVersion, avancement, exercicesDepuisIA, pointsDesCours, questionsDe, usagesDansSerie, chercher, construireArbre, contenuDe, coursDepuisIA, nombreElements, parcourir, remplacerBloc, resume, statutCours, trouver, versionnerBloc } from '../../src/ecole/modele';
 import { allerA } from '../../src/socle/versionsBloc';
 
 let echecs = 0;
@@ -46,6 +46,25 @@ ok(v2.historique!.versions.length === 2 && v2.historique!.active === 1, 'version
 ok(v2.enfants.every((e) => e.statut === 'en_cours'), 'avancement des sous-parties gardé');
 const v1 = appliquerVersion(v2, allerA(v2.historique!, 0));
 ok(v1.titre === 'Cinématique' && v1.historique!.versions.length === 2, 'retour à la version 1');
+
+// 5. Exercices : points des cours numérotés, questions reliées, avancement par question, « Où il sert ».
+const points = pointsDesCours([{ id: 'c1', cours }]);
+ok(points.size === 11 && points.get('P1')?.titre === 'Vitesse instantanée', '11 points numérotés P1…');
+const ex = exercicesDepuisIA({
+  exercices: [{ id: '1', titre: 'Manège', enonce: 'Un manège…' }],
+  questions: [
+    { exercice: '1', texte: 'Vitesse ?', points: ['p4', 'P99'], reponse: 'v = ωR' },
+    { exercice: '2', texte: 'Sans exercice déclaré', points: [], reponse: '' },
+  ],
+}, points);
+ok(ex.length === 2 && ex[0].enfants[0].id === '1.1', `exercices et questions numérotés (${ex.map((e) => e.id)})`);
+ok(ex[0].enfants[0].question!.points.length === 1 && ex[0].enfants[0].question!.points[0].titre === 'Vitesse angulaire', 'point « p4 » retrouvé, « P99 » inconnu ignoré');
+const serie = { sorte: 'exercices' as const, titre: 'Série', specialite: 'Physique', source: { genre: 'saisie' as const, detail: '' }, parties: exercicesDepuisIA(exercicesDemo(points), points) };
+ok(questionsDe(serie.parties).length === 4, '4 questions dans la série de démo');
+ok(avancement(serie) === 'a_lire' && resume(serie).instruments.join(' · ') === '2 exercices · 0/4 questions finalisées', `résumé de la série (${resume(serie).instruments.join(' · ')})`);
+const usages = usagesDansSerie('c1', serie, 's1');
+const centripete = [...points.values()].find((p) => p.titre === 'Accélération centripète')!;
+ok(usages.get(centripete.element)?.[0].chemin === 'Le manège › Question 2', `« Où il sert » (${usages.get(centripete.element)?.[0].chemin})`);
 
 if (echecs) { console.error(`${echecs} échec(s)`); process.exit(1); }
 console.log('École (modèle) : tout est bon');

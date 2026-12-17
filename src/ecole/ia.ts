@@ -1,5 +1,8 @@
 // École — ce que fait l'IA (celle choisie dans « Mon compte », module commun du socle) :
+// – reconnaître un document : un cours ou des exercices, et sa matière ;
 // – découper un cours (PDF, photos, page web, saisie libre) en blocs, jusqu'aux éléments à retenir ;
+// – découper une série d'exercices en exercices et questions, chaque question reliée aux points des
+//   cours de la matière (d'abord les points, puis la réponse) ;
 // – régénérer un seul bloc, ou le cours entier, selon une demande libre (nouvelle version).
 // En mode démo : réponses préparées (demo.ts), aucune clé utilisée.
 
@@ -8,10 +11,10 @@ import { demanderJSON, lirePageWeb } from '../socle/ia/appel';
 import type { Partie } from '../socle/ia/appel';
 import { cleIA, iaDeApplication } from '../socle/ia/reglages';
 import type { Progression } from '../socle/ui/Travail';
-import { decoupageDemo, pause, regenerationDemo } from './demo';
+import { decoupageDemo, exercicesDemo, pause, reconnaissanceDemo, regenerationDemo } from './demo';
 import { lirePhoto, preparerPhoto } from './lecture';
-import { SCHEMA_DECOUPAGE, construireArbre, contenuDe, renumeroterParties } from './modele';
-import type { Contenu, Cours, DecoupageIA, Noeud } from './modele';
+import { SCHEMA_DECOUPAGE, SCHEMA_EXERCICES, construireArbre, contenuDe, exercicesDepuisIA, renumeroterParties } from './modele';
+import type { Contenu, Cours, DecoupageIA, ExercicesIA, Noeud, PointCours, Sorte } from './modele';
 
 export type Source =
   | { genre: 'fichiers'; fichiers: File[] }
@@ -46,39 +49,96 @@ async function texteDeLien(lien: string): Promise<string> {
 
 const estPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
 
-/** Découpe le cours ; renvoie aussi le texte de la source quand il n'y a pas de fichier à ranger (lien, saisie). */
-export async function decouper(source: Source, avance: (p: Progression) => void): Promise<{ decoupage: DecoupageIA; texteSource?: string; ia: string }> {
+/** La source prête à être envoyée à l'IA (photos préparées, page lue) : gardée entre la reconnaissance et le découpage. */
+export interface SourcePrete { parties: Partie[]; texteSource?: string }
+
+export async function preparer(source: Source, avance: (p: Progression) => void): Promise<SourcePrete> {
   if (isDemoMode()) {
-    avance({ fraction: 0.3, message: 'L’IA lit le cours (démo)' });
-    await pause(1200);
-    avance({ fraction: 0.9, message: 'Découpage en parties (démo)' });
-    return { decoupage: decoupageDemo(source), texteSource: source.genre === 'saisie' ? source.texte : source.genre === 'lien' ? `Page : ${source.lien}` : undefined, ia: 'l’IA (démo)' };
+    return { parties: [], texteSource: source.genre === 'saisie' ? source.texte : source.genre === 'lien' ? `Page : ${source.lien}` : undefined };
   }
-  const ia = iaDeApplication('ecole');
   const parties: Partie[] = [];
-  let texteSource: string | undefined;
   if (source.genre === 'fichiers') {
     for (let i = 0; i < source.fichiers.length; i++) {
       const f = source.fichiers[i];
-      avance({ fraction: 0.05 + 0.2 * (i / source.fichiers.length), message: `Préparation de ${f.name}` });
+      avance({ fraction: 0.05 + 0.3 * (i / source.fichiers.length), message: `Préparation de ${f.name}` });
       parties.push(estPdf(f) ? { type: 'pdf', donnees: f, titre: f.name } : { type: 'image', donnees: await preparerPhoto(f), titre: `Page ${i + 1}` });
     }
-    parties.push({ type: 'texte', texte: 'Découpe ce cours.' });
-  } else if (source.genre === 'lien') {
-    avance({ fraction: 0.1, message: 'Lecture de la page' });
-    texteSource = await texteDeLien(source.lien);
-    parties.push({ type: 'texte', texte: `Cours lu sur ${source.lien} :\n\n${texteSource}\n\nDécoupe ce cours.` });
-  } else {
-    texteSource = source.texte;
-    parties.push({
-      type: 'texte',
-      texte: `Saisie libre de l'utilisateur :\n« ${source.texte} »\n\nSi c'est un sujet, une matière ou une question : rédige d'abord toi-même un vrai cours, complet et bien structuré, sur ce sujet (au niveau indiqué, sinon fin de lycée), puis découpe-le ; « origine » cite alors ton propre cours, et tu peux y mettre ce qui est juste et reconnu. Si c'est le texte d'un cours : découpe-le tel quel, sans rien inventer.`,
-    });
+    return { parties };
   }
-  avance({ fraction: 0.3, message: `${ia.nom} lit et découpe le cours` });
-  const decoupage = await demanderJSON<DecoupageIA>({ systeme: SYSTEME, parties, schema: SCHEMA_DECOUPAGE, effort: 'medium', maxTokens: 32000 }, (photo) => lirePhoto(photo));
+  if (source.genre === 'lien') {
+    avance({ fraction: 0.15, message: 'Lecture de la page' });
+    const texteSource = await texteDeLien(source.lien);
+    return { parties: [{ type: 'texte', texte: `Document lu sur ${source.lien} :\n\n${texteSource}` }], texteSource };
+  }
+  return { parties: [{ type: 'texte', texte: `Saisie libre de l'utilisateur :\n« ${source.texte} »` }], texteSource: source.texte };
+}
+
+export interface Reconnu { sorte: Sorte; specialite: string; titre: string }
+const SCHEMA_RECONNU = {
+  type: 'object',
+  properties: { sorte: { type: 'string', enum: ['cours', 'exercices'] }, specialite: { type: 'string' }, titre: { type: 'string' } },
+  required: ['sorte', 'specialite', 'titre'],
+  additionalProperties: false,
+} as const;
+
+/** Reconnaît ce qu'est le document : un cours ou des exercices, sa matière, un titre. */
+export async function reconnaitre(source: Source, prete: SourcePrete, matieres: string[]): Promise<Reconnu> {
+  if (isDemoMode()) { await pause(700); return reconnaissanceDemo(source); }
+  const r = await demanderJSON<Reconnu>({
+    systeme: 'Tu regardes un document envoyé par un élève ou un étudiant, et tu dis ce que c’est.',
+    parties: [...prete.parties, { type: 'texte', texte: `Est-ce un cours (ou un sujet à apprendre), ou des exercices (des questions à résoudre) ? Une saisie libre qui donne seulement un sujet est un cours. « specialite » : la matière, en un ou deux mots${matieres.length ? ` ; reprends exactement l’une de celles-ci si elle convient : ${matieres.join(', ')}` : ''}. « titre » : un titre court.` }],
+    schema: SCHEMA_RECONNU,
+    maxTokens: 1000,
+  }, (photo) => lirePhoto(photo));
+  return { sorte: r.sorte === 'exercices' ? 'exercices' : 'cours', specialite: r.specialite.trim(), titre: r.titre.trim() };
+}
+
+/** Découpe un cours ; renvoie aussi le nom de l'IA. */
+export async function decouper(source: Source, prete: SourcePrete, avance: (p: Progression) => void): Promise<{ decoupage: DecoupageIA; ia: string }> {
+  if (isDemoMode()) {
+    avance({ fraction: 0.4, message: 'L’IA lit le cours (démo)' });
+    await pause(1200);
+    avance({ fraction: 0.9, message: 'Découpage en parties (démo)' });
+    return { decoupage: decoupageDemo(source), ia: 'l’IA (démo)' };
+  }
+  const ia = iaDeApplication('ecole');
+  const consigne = source.genre === 'saisie'
+    ? 'Si c’est un sujet, une matière ou une question : rédige d’abord toi-même un vrai cours, complet et bien structuré, sur ce sujet (au niveau indiqué, sinon fin de lycée), puis découpe-le ; « origine » cite alors ton propre cours, et tu peux y mettre ce qui est juste et reconnu. Si c’est le texte d’un cours : découpe-le tel quel, sans rien inventer.'
+    : 'Découpe ce cours.';
+  avance({ fraction: 0.4, message: `${ia.nom} lit et découpe le cours` });
+  const decoupage = await demanderJSON<DecoupageIA>({ systeme: SYSTEME, parties: [...prete.parties, { type: 'texte', texte: consigne }], schema: SCHEMA_DECOUPAGE, effort: 'medium', maxTokens: 32000 }, (photo) => lirePhoto(photo));
   avance({ fraction: 0.95, message: 'Rangement du cours' });
-  return { decoupage, texteSource, ia: ia.nom };
+  return { decoupage, ia: ia.nom };
+}
+
+const SYSTEME_EXERCICES = `Tu aides un élève ou un étudiant à faire ses exercices. Tu découpes une série en exercices, puis chaque exercice en ses questions, dans l'ordre.
+Pour chaque question, tu donnes D'ABORD les points du cours qui servent à y répondre : leurs identifiants (« P3 », « P12 »…) pris dans la liste des points des cours de la matière ; aucun point si rien ne convient (n'invente pas d'identifiant). Puis la réponse attendue, rédigée, juste, avec les étapes et les unités ; courte quand la question l'est.
+« exercices » : « id » = « 1 », « 2 »… ; « titre » court ; « enonce » = le texte commun de l'exercice, recopié (vide s'il n'y en a pas). « questions » : « exercice » = l'id de son exercice ; « texte » = la question recopiée.
+Écris dans la langue du document.`;
+
+/** La liste des points envoyée à l'IA : « P3 — Formule « Vitesse angulaire » : v = ω × R (Mécanique du point › Cinématique) ». */
+const listePoints = (points: Map<string, PointCours>) =>
+  points.size ? [...points].map(([id, p]) => `${id} — ${p.type} « ${p.titre} » : ${p.retenir} (${p.coursTitre} › ${p.chemin})`).join('\n') : '(aucun cours de cette matière dans le Suivi pour l’instant)';
+
+/** Découpe une série d'exercices et relie chaque question aux points des cours de la matière. */
+export async function decouperExercices(prete: SourcePrete, points: Map<string, PointCours>, avance: (p: Progression) => void): Promise<{ exercices: ExercicesIA; ia: string }> {
+  if (isDemoMode()) {
+    avance({ fraction: 0.4, message: 'L’IA lit les exercices (démo)' });
+    await pause(1200);
+    avance({ fraction: 0.9, message: 'Points du cours pour chaque question (démo)' });
+    return { exercices: exercicesDemo(points), ia: 'l’IA (démo)' };
+  }
+  const ia = iaDeApplication('ecole');
+  avance({ fraction: 0.4, message: `${ia.nom} lit les exercices et cherche les points du cours` });
+  const exercices = await demanderJSON<ExercicesIA>({
+    systeme: SYSTEME_EXERCICES,
+    parties: [...prete.parties, { type: 'texte', texte: `Points des cours de la matière :\n${listePoints(points)}\n\nDécoupe cette série d’exercices.` }],
+    schema: SCHEMA_EXERCICES,
+    effort: 'medium',
+    maxTokens: 32000,
+  }, (photo) => lirePhoto(photo));
+  avance({ fraction: 0.95, message: 'Rangement des exercices' });
+  return { exercices, ia: ia.nom };
 }
 
 /** Un bloc à plat, avec des identifiants relatifs (« 1 », « 1.2 »…) : ce qu'on envoie à l'IA pour le refaire. */
@@ -99,9 +159,30 @@ const consigneRegeneration = (quoi: string, demande: string) =>
   `${demande ? `Demande de l'utilisateur pour ${quoi} : « ${demande} ».` : `Refais ${quoi} au mieux (découpage plus clair, éléments à retenir plus justes).`}
 Réponds avec ${quoi} en entier, refait : « titre » = son titre, « blocs » = ses sous-blocs (identifiants relatifs « 1 », « 1.1 »… sous ce bloc), « elements » = tous ses éléments (« bloc » vide pour ceux qui sont directement dans ce bloc). Garde ce qui est juste et que la demande ne change pas. « specialite » : laisse la même.`;
 
-/** Régénère un bloc (et ses sous-blocs) selon la demande ; renvoie son nouveau contenu. */
-export async function regenererBloc(cours: Cours, bloc: Noeud, demande: string): Promise<Contenu> {
+/** Régénère un bloc (et ses sous-blocs) selon la demande ; renvoie son nouveau contenu. `points` : ceux des cours de la matière (exercices). */
+export async function regenererBloc(cours: Cours, bloc: Noeud, demande: string, points: Map<string, PointCours> = new Map()): Promise<Contenu> {
   if (isDemoMode()) { await pause(900); return regenerationDemo(contenuDe(bloc), demande); }
+  if (cours.sorte === 'exercices') {
+    const actuel = bloc.question
+      ? { exercices: [{ id: '1', titre: 'Exercice', enonce: '' }], questions: [{ exercice: '1', texte: bloc.question.texte, points: [], reponse: bloc.question.reponse }] }
+      : { exercices: [{ id: '1', titre: bloc.titre, enonce: bloc.enonce ?? '' }], questions: bloc.enfants.filter((q) => q.question).map((q) => ({ exercice: '1', texte: q.question!.texte, points: [], reponse: q.question!.reponse })) };
+    const d = await demanderJSON<ExercicesIA>({
+      systeme: SYSTEME_EXERCICES,
+      parties: [{ type: 'texte', texte: `Points des cours de la matière :\n${listePoints(points)}\n\n${bloc.question ? 'Une question' : 'Un exercice'} de la série « ${cours.titre} » (${cours.specialite}), actuellement (JSON) :\n${JSON.stringify(actuel)}\n\n${demande ? `Demande de l'utilisateur : « ${demande} ».` : 'Refais-le au mieux.'} Réponds avec ${bloc.question ? 'cette seule question' : 'cet exercice et toutes ses questions'}, refait, en gardant ce qui est juste ; « specialite » : la même.` }],
+      schema: SCHEMA_EXERCICES,
+      effort: 'medium',
+      maxTokens: 16000,
+    });
+    const [ex] = exercicesDepuisIA(d, points);
+    if (!ex) throw new Error('L’IA n’a rien renvoyé pour ce bloc. Réessayez, ou précisez la demande.');
+    if (bloc.question) {
+      const q = ex.enfants[0]?.question;
+      if (!q) throw new Error('L’IA n’a pas renvoyé la question. Réessayez.');
+      return { titre: bloc.titre, elements: [], enfants: [], question: q };
+    }
+    const renum = (liste: Noeud[]) => liste.map((q, i) => ({ ...q, id: `${bloc.id}.${i + 1}` }));
+    return { titre: ex.titre || bloc.titre, elements: [], enfants: renum(ex.enfants), enonce: ex.enonce ?? '' };
+  }
   const d = await demanderJSON<DecoupageIA>({
     systeme: SYSTEME,
     parties: [{ type: 'texte', texte: `Cours « ${cours.titre} » (${cours.specialite}). Bloc « ${bloc.titre} », contenu actuel (JSON) :\n${JSON.stringify({ titre: bloc.titre, specialite: cours.specialite, ...aPlat(bloc) })}\n\n${consigneRegeneration('ce bloc', demande)}` }],
@@ -114,11 +195,27 @@ export async function regenererBloc(cours: Cours, bloc: Noeud, demande: string):
 }
 
 /** Régénère le cours entier selon la demande ; renvoie son nouveau titre et ses parties. */
-export async function regenererCours(cours: Cours, demande: string): Promise<{ titre: string; parties: Noeud[] }> {
+export async function regenererCours(cours: Cours, demande: string, points: Map<string, PointCours> = new Map()): Promise<{ titre: string; parties: Noeud[] }> {
   if (isDemoMode()) {
     await pause(900);
     const c = regenerationDemo({ titre: cours.titre, elements: [], enfants: cours.parties }, demande);
     return { titre: c.titre, parties: c.enfants };
+  }
+  if (cours.sorte === 'exercices') {
+    const actuel = {
+      exercices: cours.parties.map((e) => ({ id: e.id, titre: e.titre, enonce: e.enonce ?? '' })),
+      questions: cours.parties.flatMap((e) => e.enfants.filter((q) => q.question).map((q) => ({ exercice: e.id, texte: q.question!.texte, points: [], reponse: q.question!.reponse }))),
+    };
+    const d = await demanderJSON<ExercicesIA>({
+      systeme: SYSTEME_EXERCICES,
+      parties: [{ type: 'texte', texte: `Points des cours de la matière :\n${listePoints(points)}\n\nSérie « ${cours.titre} » (${cours.specialite}), actuellement (JSON) :\n${JSON.stringify(actuel)}\n\n${demande ? `Demande de l'utilisateur : « ${demande} ».` : 'Refais-la au mieux.'} Réponds avec toute la série, refaite, en gardant ce qui est juste ; « specialite » : la même.` }],
+      schema: SCHEMA_EXERCICES,
+      effort: 'medium',
+      maxTokens: 32000,
+    });
+    const parties = exercicesDepuisIA(d, points);
+    if (!parties.length) throw new Error('L’IA n’a renvoyé aucun exercice. Réessayez, ou précisez la demande.');
+    return { titre: d.titre.trim() || cours.titre, parties };
   }
   const d = await demanderJSON<DecoupageIA>({
     systeme: SYSTEME,

@@ -1,7 +1,8 @@
-// École — onglet « Suivi », avec les composants de Président : filtre d'avancement (Tous / À lire /
-// En cours / Finalisé), puces des spécialités, recherche (texte + types cochés, dans tous les cours),
-// une carte par cours. Le rond ou la carte ouvrent le résultat de l'IA (lecture) ; « Modifier » ouvre
-// directement la modification. Le bouton « + » mène à l'onglet Nouveau.
+// À l'école — onglet « Suivi », rangé par matière (composant commun du socle, Groupes.tsx) : une carte
+// par matière, puis, dans une matière, ses cours et ses séries d'exercices (Tout / Cours / Exercices),
+// chacun sur une carte de Président. Filtre d'avancement (Tous / À lire / En cours / Finalisé) et
+// recherche (texte + types cochés) en haut. Le rond ou la carte ouvrent le résultat de l'IA (lecture) ;
+// « Modifier » ouvre directement la modification. Le bouton « + » mène à l'onglet Nouveau.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PropsEcranHistorique } from '../socle/application';
@@ -11,32 +12,54 @@ import { useRenommerSupprimer } from '../socle/ui/Actions';
 import { EnteteFenetre, Fenetre } from '../socle/ui/Fenetre';
 import { ListeHistorique, formatDate, useHistorique } from '../socle/ui/Historique';
 import { IconeCorbeille } from '../socle/ui/Icones';
-import { BoutonFlottant, CarteSuivi, PetitBouton, Puces, Segments } from '../socle/ui/President';
+import { EnteteGroupe, ListeGroupes } from '../socle/ui/Groupes';
+import type { Groupe } from '../socle/ui/Groupes';
+import { BoutonFlottant, CarteSuivi, PetitBouton, Segments, TitreSection } from '../socle/ui/President';
 import { ErreurCopiable } from '../socle/ui/Travail';
-import { chargerCours, fichierCours } from './cours';
+import { chargerCours, fichierCours, sorteDe } from './cours';
 import { CarteElement, FicheCours } from './FicheCours';
 import type { Mode } from './FicheCours';
-import { LIBELLE_STATUT, TYPES, chercher, couleurSpecialite } from './modele';
-import type { Cours, Statut, Trouve, TypeElement } from './modele';
+import { LIBELLE_STATUT, SORTES, TYPES, chercher, couleurSpecialite } from './modele';
+import type { Cours, Sorte, Statut, Trouve, TypeElement } from './modele';
 
 type Filtre = 'tous' | Statut;
-const TOUTES = '__toutes__';
+type Vue = 'tout' | Sorte;
 const statutDe = (c: SongRecord): Statut => (Object.keys(LIBELLE_STATUT) as Statut[]).find((s) => LIBELLE_STATUT[s] === c.mesure) ?? 'a_lire';
 const enCours = (c: SongRecord) => c.statut === 'analyse' && !interrompu(c);
+const fini = (c: SongRecord) => c.statut === 'termine' && !!fichierCours(c);
+const matiereDe = (c: SongRecord) => c.tonalite?.trim() || 'Autre';
+/** « 2/4 parties finalisées » → 0,5 (lu dans la ligne du Suivi, sans ouvrir le document). */
+function partDe(c: SongRecord): number {
+  const m = /(\d+)\/(\d+)/.exec(c.instruments.join(' '));
+  return m && Number(m[2]) ? Number(m[1]) / Number(m[2]) : statutDe(c) === 'finalise' ? 1 : 0;
+}
 
 export function SuiviEcole({ storage, refreshKey, actif = true, onOuvertureFiche, onVoirNouveau }: PropsEcranHistorique) {
   const etat = useHistorique(storage, refreshKey, actif, enCours);
   const [filtre, setFiltre] = useState<Filtre>('tous');
-  const [specialite, setSpecialite] = useState(TOUTES);
+  const [matiere, setMatiere] = useState<string | null>(null);
+  const [vue, setVue] = useState<Vue>('tout');
   const [recherche, setRecherche] = useState(false);
   const [fenetre, setFenetre] = useState<{ id: string; mode: Mode } | null>(null);
   const [occupe, setOccupe] = useState(false);
   const [avis, setAvis] = useState(false);
 
   const tous = etat.elements ?? [];
-  const specialites = [...new Set(tous.map((c) => c.tonalite ?? '').filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
-  const dansSpecialite = (c: SongRecord) => specialite === TOUTES || c.tonalite === specialite;
-  const visibles = tous.filter((c) => dansSpecialite(c) && (filtre === 'tous' || (c.statut === 'termine' && statutDe(c) === filtre)));
+  const garde = (c: SongRecord) => fini(c) && (filtre === 'tous' || statutDe(c) === filtre);
+  const inacheves = tous.filter((c) => !fini(c));
+  const matieres = [...new Set(tous.filter(fini).map(matiereDe))].sort((a, b) => a.localeCompare(b, 'fr'));
+  const groupes: Groupe[] = matieres
+    .map((m) => {
+      const docs = tous.filter((c) => matiereDe(c) === m && garde(c));
+      const lignes = SORTES.map((so) => {
+        const n = docs.filter((c) => sorteDe(c) === so.id).length;
+        return n ? `${so.icone} ${n} ${so.id === 'cours' ? 'cours' : n > 1 ? 'séries d’exercices' : 'série d’exercices'}` : '';
+      }).filter(Boolean);
+      const tousDocs = tous.filter((c) => matiereDe(c) === m && fini(c));
+      return { cle: m, nom: m, couleur: couleurSpecialite(m), lignes, part: tousDocs.length ? tousDocs.reduce((t, c) => t + partDe(c), 0) / tousDocs.length : 0, n: docs.length };
+    })
+    .filter((g) => g.n > 0);
+  const dansMatiere = matiere ? tous.filter((c) => matiereDe(c) === matiere && garde(c)) : [];
 
   const ouvert = fenetre && tous.find((c) => c.id === fenetre.id);
   const ouvrir = (id: string, mode: Mode) => { onOuvertureFiche?.(id); setFenetre({ id, mode }); };
@@ -46,13 +69,30 @@ export function SuiviEcole({ storage, refreshKey, actif = true, onOuvertureFiche
     setAvis(false);
   }, [occupe]);
 
+  const carte = (c: SongRecord) => {
+    const so = SORTES.find((x) => x.id === sorteDe(c))!;
+    return (
+      <CarteSuivi
+        key={c.id}
+        couleur={couleurSpecialite(matiereDe(c))}
+        fini={statutDe(c) === 'finalise'}
+        onRond={() => ouvrir(c.id, 'resultat')}
+        libelleRond={`Voir le résultat de « ${c.titre} »`}
+        titre={<>{so.icone} {c.titre}</>}
+        infos={<>{LIBELLE_STATUT[statutDe(c)]}{c.instruments.length ? ` · ${c.instruments.join(' · ')}` : ''}</>}
+        onOuvrir={() => ouvrir(c.id, 'resultat')}
+        actions={<PetitBouton libelle={`Modifier « ${c.titre} »`} onClick={() => ouvrir(c.id, 'modifier')}>Modifier</PetitBouton>}
+      />
+    );
+  };
+
   return (
     <ListeHistorique
       etat={etat}
       vide={{
         icone: <svg viewBox="0 0 64 64" width="44" height="44" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="4" strokeLinejoin="round"><path d="M4 24 32 12l28 12-28 12z" /><path d="M16 30v12c0 4 8 8 16 8s16-4 16-8V30" /></svg>,
-        titre: 'Aucun cours pour l’instant',
-        texte: 'Importez un PDF, des photos, un lien ou une saisie libre dans l’onglet « Nouveau » : l’IA le découpera en parties à retenir.',
+        titre: 'Rien pour l’instant',
+        texte: 'Importez un cours ou des exercices (PDF, photos, lien ou saisie libre) dans l’onglet « Nouveau » : ils seront rangés ici par matière.',
       }}
       entete={
         <div className="suivi-ecole-filtres">
@@ -62,48 +102,53 @@ export function SuiviEcole({ storage, refreshKey, actif = true, onOuvertureFiche
             value={filtre}
             onChange={setFiltre}
           />
-          {specialites.length > 0 && (
-            <Puces
-              compact
-              libelle="Spécialité"
-              options={[{ value: TOUTES, label: 'Toutes spécialités' }, ...specialites.map((s) => ({ value: s, label: s, color: couleurSpecialite(s) }))]}
-              value={specialite}
-              onChange={setSpecialite}
-            />
-          )}
           <button type="button" className={recherche ? 'bouton' : 'bouton bouton-secondaire'} aria-expanded={recherche} onClick={() => setRecherche(!recherche)}>🔍 Chercher</button>
           {recherche && (
             <Recherche
               storage={storage}
-              cours={tous.filter((c) => c.statut === 'termine' && fichierCours(c) && dansSpecialite(c))}
+              cours={tous.filter((c) => fini(c) && sorteDe(c) === 'cours' && (!matiere || matiereDe(c) === matiere))}
               onOuvrir={(id) => ouvrir(id, 'resultat')}
             />
           )}
         </div>
       }
     >
-      {tous.length > 0 && visibles.length === 0 && <p className="discret centre">Aucun cours ici.</p>}
-      <div className="liste-suivi">
-        {visibles.map((c) => (c.statut === 'termine' && fichierCours(c)
-          ? (
-            <CarteSuivi
-              key={c.id}
-              couleur={couleurSpecialite(c.tonalite ?? '')}
-              fini={statutDe(c) === 'finalise'}
-              onRond={() => ouvrir(c.id, 'resultat')}
-              libelleRond={`Voir le résultat de « ${c.titre} »`}
-              titre={c.titre}
-              infos={<>{c.tonalite} · {LIBELLE_STATUT[statutDe(c)]}{c.instruments.length ? ` · ${c.instruments.join(' · ')}` : ''}</>}
-              onOuvrir={() => ouvrir(c.id, 'resultat')}
-              actions={<PetitBouton libelle={`Modifier « ${c.titre} »`} onClick={() => ouvrir(c.id, 'modifier')}>Modifier</PetitBouton>}
-            />
-          )
-          : <CarteInachevee key={c.id} storage={storage} element={c} onChange={etat.remplacer} onSupprime={() => etat.retirer(c.id)} />))}
-      </div>
-      {onVoirNouveau && <BoutonFlottant libelle="Nouveau cours" onClick={onVoirNouveau} />}
+      {inacheves.length > 0 && (
+        <div className="liste-suivi">
+          {inacheves.map((c) => <CarteInachevee key={c.id} storage={storage} element={c} onChange={etat.remplacer} onSupprime={() => etat.retirer(c.id)} />)}
+        </div>
+      )}
+      {matiere === null ? (
+        <>
+          {tous.length > 0 && groupes.length === 0 && <p className="discret centre">Rien ici.</p>}
+          {groupes.length > 0 && <ListeGroupes titre="Mes matières" nomGroupe="Matière" groupes={groupes} onOuvrir={(m) => { setMatiere(m); setVue('tout'); }} />}
+        </>
+      ) : (
+        <>
+          <EnteteGroupe nom={matiere} couleur={couleurSpecialite(matiere)} libelleRetour="Toutes les matières" onRetour={() => setMatiere(null)} />
+          <Segments
+            libelle="Sorte"
+            options={[{ value: 'tout' as Vue, label: 'Tout' }, ...SORTES.map((so) => ({ value: so.id as Vue, label: so.id === 'cours' ? 'Cours' : 'Exercices' }))]}
+            value={vue}
+            onChange={setVue}
+          />
+          {SORTES.filter((so) => vue === 'tout' || vue === so.id).map((so) => {
+            const liste = dansMatiere.filter((c) => sorteDe(c) === so.id);
+            return (
+              <section key={so.id} className="groupe-sorte" aria-label={so.pluriel}>
+                <TitreSection>{so.pluriel} ({liste.length})</TitreSection>
+                {liste.length === 0
+                  ? <p className="discret petit">{so.id === 'cours' ? 'Aucun cours ici.' : 'Aucune série d’exercices ici.'}</p>
+                  : <div className="liste-suivi">{liste.map(carte)}</div>}
+              </section>
+            );
+          })}
+        </>
+      )}
+      {onVoirNouveau && <BoutonFlottant libelle="Nouveau document" onClick={onVoirNouveau} />}
       {ouvert && fenetre && (
         <Fenetre libelle={`« ${ouvert.titre} »`} onFermer={fermer}>
-          <EnteteFenetre titre="Cours" avis={avis && occupe ? 'Un enregistrement est en cours : attendez la fin avant de fermer.' : null} onFermer={fermer} />
+          <EnteteFenetre titre={sorteDe(ouvert) === 'exercices' ? 'Exercices' : 'Cours'} avis={avis && occupe ? 'Un enregistrement est en cours : attendez la fin avant de fermer.' : null} onFermer={fermer} />
           <div className="fenetre-corps">
             <section className="nouveau">
               <FicheCours

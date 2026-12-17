@@ -1,6 +1,9 @@
 // École — le cours découpé par l'IA : un arbre de blocs (parties, sous-parties… aussi profond que le
 // document), et dans chaque bloc les éléments à retenir (formule, définition…) avec leur texte d'origine.
 // Chaque bloc a son avancement (À lire / En cours / Finalisé) et ses versions (composant commun du socle).
+// Deux sortes de documents, rangés par matière : un COURS (parties → éléments à retenir) et une SÉRIE
+// D'EXERCICES (exercices → questions ; chaque question a les points du cours à utiliser et sa réponse).
+// Les deux sont le même arbre de blocs : mêmes avancements, mêmes versions, même fiche.
 // Ce fichier ne dépend que du socle : il est testé seul (tests/ecole/modele.test.ts).
 
 import { ajouterVersion, premiereVersion } from '../socle/versionsBloc';
@@ -24,8 +27,36 @@ export interface Element {
   page?: number;
 }
 
+/** Un point d'un cours de la matière, recopié dans la question qui s'en sert (affiché sans rouvrir le cours). */
+export interface PointCours {
+  /** Identifiant du cours dans le Suivi, et de l'élément dans ce cours. */
+  cours: string;
+  element: string;
+  coursTitre: string;
+  /** « Cinématique › Mouvement circulaire » : où il est dans le cours. */
+  chemin: string;
+  type: TypeElement;
+  titre: string;
+  retenir: string;
+}
+
+/** Une question d'exercice : son texte, les points du cours à utiliser (d'abord), et la réponse (cachée). */
+export interface Question {
+  texte: string;
+  points: PointCours[];
+  reponse: string;
+}
+
 /** Ce que contient un bloc (ce qui change d'une version à l'autre). */
-export interface Contenu { titre: string; elements: Element[]; enfants: Noeud[] }
+export interface Contenu {
+  titre: string;
+  elements: Element[];
+  enfants: Noeud[];
+  /** Exercices : l'énoncé d'un exercice. */
+  enonce?: string;
+  /** Exercices : le bloc est une question. */
+  question?: Question;
+}
 
 export interface Noeud extends Contenu {
   /** « 1 », « 1.2 », « 1.2.3 »… */
@@ -36,8 +67,15 @@ export interface Noeud extends Contenu {
 }
 
 export type GenreSource = 'fichiers' | 'lien' | 'saisie';
+export type Sorte = 'cours' | 'exercices';
+export const SORTES: { id: Sorte; nom: string; pluriel: string; icone: string }[] = [
+  { id: 'cours', nom: 'Cours', pluriel: 'Cours', icone: '📘' },
+  { id: 'exercices', nom: 'Série d’exercices', pluriel: 'Séries d’exercices', icone: '✏️' },
+];
 
 export interface Cours {
+  /** Absent : un cours (fichiers d'avant les exercices). */
+  sorte?: Sorte;
   titre: string;
   specialite: string;
   source: { genre: GenreSource; detail: string };
@@ -171,8 +209,9 @@ export function statutCours(parties: Noeud[]): Statut {
 
 /** Contenu d'un bloc, sans les versions de ses sous-blocs (une version ne garde pas les versions). */
 export function contenuDe(n: Contenu): Contenu {
-  const sansHistorique = (x: Noeud): Noeud => ({ id: x.id, titre: x.titre, statut: x.statut, elements: x.elements, enfants: x.enfants.map(sansHistorique) });
-  return { titre: n.titre, elements: n.elements, enfants: n.enfants.map(sansHistorique) };
+  const extra = (x: Contenu) => ({ ...(x.enonce !== undefined ? { enonce: x.enonce } : {}), ...(x.question ? { question: x.question } : {}) });
+  const sansHistorique = (x: Noeud): Noeud => ({ id: x.id, titre: x.titre, statut: x.statut, elements: x.elements, enfants: x.enfants.map(sansHistorique), ...extra(x) });
+  return { titre: n.titre, elements: n.elements, enfants: n.enfants.map(sansHistorique), ...extra(n) };
 }
 
 /** Nouvelle version d'un bloc (la première version, s'il n'en avait pas, est son contenu actuel). */
@@ -188,11 +227,32 @@ export function versionnerBloc(n: Noeud, contenu: Contenu, origine: string): Noe
 /** Affiche une autre version d'un bloc. */
 export function appliquerVersion(n: Noeud, h: Versionne<Contenu>): Noeud {
   const c = h.versions[h.active].contenu;
-  return { ...n, titre: c.titre, elements: c.elements, enfants: c.enfants, historique: h };
+  return { ...n, titre: c.titre, elements: c.elements, enfants: c.enfants, enonce: c.enonce, question: c.question, historique: h };
 }
+
+/** Les questions d'une série d'exercices (les blocs qui portent une question), dans l'ordre. */
+export const questionsDe = (parties: Noeud[]): Noeud[] => parcourir(parties).map((x) => x.noeud).filter((n) => n.question);
+
+/** Avancement d'un document : celui de ses parties (cours) ou de ses questions (exercices). */
+export function avancement(c: Cours): Statut {
+  return c.sorte === 'exercices' ? statutCours(questionsDe(c.parties)) : statutCours(c.parties);
+}
+
+/** Part finalisée (0 à 1) : parties d'un cours, questions d'une série. */
+export function partFinalisee(c: Pick<Cours, 'sorte' | 'parties'>): number {
+  const liste = c.sorte === 'exercices' ? questionsDe(c.parties) : c.parties;
+  return liste.length ? liste.filter((p) => p.statut === 'finalise').length / liste.length : 0;
+}
+
+const pluriel = (n: number, mot: string, motPluriel = `${mot}s`) => `${n} ${n > 1 ? motPluriel : mot}`;
 
 /** Résumé gardé dans la ligne du Suivi (affiché sans ouvrir chaque cours). */
 export function resume(c: Cours): { tonalite: string; mesure: string; instruments: string[] } {
+  if (c.sorte === 'exercices') {
+    const qs = questionsDe(c.parties);
+    const fin = qs.filter((q) => q.statut === 'finalise').length;
+    return { tonalite: c.specialite, mesure: LIBELLE_STATUT[avancement(c)], instruments: [pluriel(c.parties.length, 'exercice'), `${fin}/${qs.length} question${qs.length > 1 ? 's' : ''} finalisée${qs.length > 1 ? 's' : ''}`] };
+  }
   const n = c.parties.length;
   const m = nombreElements(c.parties);
   const finies = c.parties.filter((p) => p.statut === 'finalise').length;
@@ -223,4 +283,79 @@ export function couleurSpecialite(nom: string): string {
   let h = 0;
   for (const ch of nom) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return COULEURS[h % COULEURS.length];
+}
+
+/** Les points de tous les cours d'une matière, numérotés « P1 », « P2 »… pour l'IA. */
+export function pointsDesCours(cours: { id: string; cours: Cours }[]): Map<string, PointCours> {
+  const out = new Map<string, PointCours>();
+  for (const { id, cours: c } of cours) {
+    for (const { noeud, chemin } of parcourir(c.parties)) {
+      for (const e of noeud.elements) {
+        out.set(`P${out.size + 1}`, { cours: id, element: e.id, coursTitre: c.titre, chemin: [...chemin, noeud.titre].join(' › '), type: e.type, titre: e.titre, retenir: e.retenir });
+      }
+    }
+  }
+  return out;
+}
+
+/** Réponse de l'IA pour une série d'exercices, à plat : les exercices, puis les questions. */
+export interface ExercicesIA {
+  titre: string;
+  specialite: string;
+  exercices: { id: string; titre: string; enonce: string }[];
+  questions: { exercice: string; texte: string; points: string[]; reponse: string }[];
+}
+
+export const SCHEMA_EXERCICES = {
+  type: 'object',
+  properties: {
+    titre: texte,
+    specialite: texte,
+    exercices: { type: 'array', items: { type: 'object', properties: { id: texte, titre: texte, enonce: texte }, required: ['id', 'titre', 'enonce'], additionalProperties: false } },
+    questions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { exercice: texte, texte, points: { type: 'array', items: texte }, reponse: texte },
+        required: ['exercice', 'texte', 'points', 'reponse'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['titre', 'specialite', 'exercices', 'questions'],
+  additionalProperties: false,
+} as const;
+
+/** Construit les blocs d'une série : un bloc par exercice (avec son énoncé), un sous-bloc par question. */
+export function exercicesDepuisIA(d: Pick<ExercicesIA, 'exercices' | 'questions'>, points: Map<string, PointCours>): Noeud[] {
+  const parId = new Map<string, Noeud>();
+  const liste: Noeud[] = [];
+  const assurer = (id: string, titre = '', enonce = ''): Noeud => {
+    const cle = id.trim() || String(liste.length + 1);
+    let n = parId.get(cle);
+    if (!n) { n = { id: cle, titre, statut: 'a_lire', elements: [], enfants: [], enonce }; parId.set(cle, n); liste.push(n); }
+    return n;
+  };
+  for (const e of d.exercices) assurer(e.id, e.titre.trim(), e.enonce.trim());
+  for (const q of d.questions) {
+    const ex = assurer(q.exercice);
+    const pts = [...new Set(q.points.map((p) => p.trim().toUpperCase()))].map((p) => points.get(p)).filter((p): p is PointCours => !!p);
+    ex.enfants.push({ id: '', titre: `Question ${ex.enfants.length + 1}`, statut: 'a_lire', elements: [], enfants: [], question: { texte: q.texte.trim(), points: pts, reponse: q.reponse.trim() } });
+  }
+  liste.forEach((n, i) => { if (!n.titre) n.titre = `Exercice ${i + 1}`; });
+  return renumeroterParties(liste);
+}
+
+/** Les points d'une série reliés à un cours : pour chaque élément du cours, les questions qui s'en servent (« Où il sert »). */
+export function usagesDansSerie(coursId: string, serie: Cours, serieId: string): Map<string, { serie: string; serieTitre: string; chemin: string }[]> {
+  const out = new Map<string, { serie: string; serieTitre: string; chemin: string }[]>();
+  for (const { noeud, chemin } of parcourir(serie.parties)) {
+    for (const p of noeud.question?.points ?? []) {
+      if (p.cours !== coursId) continue;
+      const l = out.get(p.element) ?? [];
+      l.push({ serie: serieId, serieTitre: serie.titre, chemin: [...chemin, noeud.titre].join(' › ') });
+      out.set(p.element, l);
+    }
+  }
+  return out;
 }

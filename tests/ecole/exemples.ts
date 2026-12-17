@@ -2,8 +2,8 @@
 // préparés de src/ecole/demo.ts : npx tsx tests/ecole/exemples.ts
 
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { MECANIQUE, REVOLUTION, SUITES } from '../../src/ecole/demo';
-import { coursDepuisIA, resume } from '../../src/ecole/modele';
+import { MECANIQUE, REVOLUTION, SUITES, exercicesDemo } from '../../src/ecole/demo';
+import { coursDepuisIA, exercicesDepuisIA, pointsDesCours, resume } from '../../src/ecole/modele';
 import type { Cours, Noeud, Statut } from '../../src/ecole/modele';
 
 const DOSSIER = new URL('../../public/exemples-ecole/', import.meta.url);
@@ -19,17 +19,23 @@ const suites = coursDepuisIA(SUITES, { genre: 'saisie', detail: 'les suites num�
 exemples.push({ cle: 'suites', titre: 'Exemple 2 — Suites numériques', date: '2026-12-15T18:00:00.000Z', cours: suites });
 const revolution = coursDepuisIA(REVOLUTION, { genre: 'lien', detail: 'https://fr.wikipedia.org/wiki/Révolution_française' }, 'Claude');
 marquer(revolution.parties, ['finalise', 'finalise', 'finalise']);
+const points = pointsDesCours([{ id: 'exemple-mecanique', cours: mecanique }]);
+const serie: Cours = { sorte: 'exercices', titre: 'Mouvements', specialite: 'Physique', source: { genre: 'fichiers', detail: 'Exercices mouvements.jpg' }, ia: 'Claude', parties: exercicesDepuisIA(exercicesDemo(points), points) };
+serie.parties[0].enfants[0].statut = 'finalise';
+serie.parties[0].statut = 'en_cours';
+exemples.push({ cle: 'mouvements', titre: 'Exemple 4 — Mouvements', date: '2026-12-16T18:00:00.000Z', cours: serie });
 exemples.push({ cle: 'revolution', titre: 'Exemple 3 — La Révolution française', date: '2026-12-14T10:00:00.000Z', cours: revolution });
 
 const index = exemples.map(({ cle, titre, date, cours }) => {
-  writeFileSync(new URL(`${cle}.cours.json`, DOSSIER), JSON.stringify({ ...cours, titre: titre.replace(/^Exemple \d — /, '') }));
+  const nom = cours.sorte === 'exercices' ? 'exercices.json' : 'cours.json';
+  writeFileSync(new URL(`${cle}.${nom}`, DOSSIER), JSON.stringify({ sorte: 'cours', ...cours, titre: titre.replace(/^Exemple \d — /, '') }));
   return {
     id: `exemple-${cle}`,
     titre,
     date,
     statut: 'termine',
     ...resume(cours),
-    fichiers: [{ name: 'cours.json', kind: 'analyse', fileId: `exemple-${cle}|analyse|${cle}.cours.json` }],
+    fichiers: [{ name: nom, kind: 'analyse', fileId: `exemple-${cle}|analyse|${cle}.${nom}` }],
   };
 });
 writeFileSync(new URL('index.json', DOSSIER), JSON.stringify(index));
