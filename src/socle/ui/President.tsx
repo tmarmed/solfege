@@ -62,7 +62,7 @@ export function CarteSuivi({ couleur, fini, onRond, libelleRond, titre, infos, o
   actions?: ReactNode;
   children?: ReactNode;
 }) {
-  const rond = <span className={fini ? 'carte-suivi-rond carte-suivi-rond-fini' : 'carte-suivi-rond'} aria-hidden={!onRond}>{fini ? '✓' : ''}</span>;
+  const rond = <Rond fini={fini} cache={!onRond} />;
   const corps = (
     <>
       <span className="carte-suivi-titre">{titre}</span>
@@ -79,6 +79,20 @@ export function CarteSuivi({ couleur, fini, onRond, libelleRond, titre, infos, o
       </div>
       {children}
     </article>
+  );
+}
+
+/** Rond de Président : vide, ou vert avec une coche quand c'est fait. */
+export function Rond({ fini, cache = true }: { fini?: boolean; cache?: boolean }) {
+  return <span className={fini ? 'carte-suivi-rond carte-suivi-rond-fini' : 'carte-suivi-rond'} aria-hidden={cache}>{fini ? '✓' : ''}</span>;
+}
+
+/** Bouton discret, juste une petite icône (ex. le crayon « Modifier » qu'on utilise peu). `actif` : enfoncé. */
+export function BoutonDiscret({ libelle, onClick, actif, children }: { libelle: string; onClick: () => void; actif?: boolean; children: ReactNode }) {
+  return (
+    <button type="button" className="bouton-discret" aria-label={libelle} title={libelle} aria-pressed={actif === undefined ? undefined : actif} onClick={onClick}>
+      {children}
+    </button>
   );
 }
 

@@ -84,6 +84,30 @@ const { verifier: debords } = require('../debords.cjs');
   await page.getByRole('button', { name: 'Voir le résultat de « Exemple 1 — Mécanique du point »' }).click();
   await page.waitForSelector('.fenetre summary:has-text("Où il sert")');
   verifier(await page.locator('.fenetre summary', { hasText: 'Où il sert' }).count() >= 3, 'les points utilisés montrent « Où il sert »');
+  // « Retenu » sur un point, la fiche mémoire, le crayon discret « Modifier »
+  const fen = page.locator('.fenetre');
+  const totalPoints = await fen.locator('.bouton-retenu').count();
+  await fen.locator('.bouton-retenu').first().click();
+  verifier(await fen.locator('.bouton-retenu').first().getAttribute('aria-pressed') === 'true', 'un point marqué « Retenu »');
+  verifier((await fen.locator('.retenus-ecole-compte').innerText()).includes(`1 sur ${totalPoints}`), `compteur : 1 sur ${totalPoints}`);
+  verifier((await fen.locator('.retenus-partie').first().innerText()).startsWith('1/'), 'compte de la partie');
+  await fen.getByRole('button', { name: '🗂️ Fiche mémoire' }).click();
+  verifier(await fen.locator('.ligne-memoire').count() === totalPoints, `fiche mémoire : ${totalPoints} lignes`);
+  await fen.getByRole('button', { name: 'À revoir', exact: true }).click();
+  verifier(await fen.locator('.ligne-memoire').count() === totalPoints - 1, '« À revoir » : sans le point retenu');
+  await fen.locator('.ligne-memoire-rond').first().click();
+  verifier(await fen.locator('.ligne-memoire').count() === totalPoints - 2, 'coché dans la fiche : il quitte « À revoir »');
+  await fen.getByRole('button', { name: 'Retenus', exact: true }).click();
+  verifier(await fen.locator('.ligne-memoire').count() === 2, '« Retenus » : les deux points');
+  await ecran('6b-fiche-memoire');
+  await fen.getByRole('button', { name: '‹ Revenir au cours' }).click();
+  verifier(await fen.locator('.bouton-retenu[aria-pressed="true"]').count() === 2, 'le même « Retenu » dans le cours');
+  await ecran('6c-retenu');
+  await fen.getByRole('button', { name: 'Modifier ce cours' }).click();
+  await page.waitForSelector('.fenetre .bloc-ecole-edition');
+  verifier(await fen.locator('.segments[aria-label="Affichage"]').count() === 0, '« Modifier » : un petit crayon, plus de gros boutons');
+  await fen.getByRole('button', { name: 'Revenir au résultat' }).click();
+  await page.waitForSelector('.fenetre .bouton-retenu');
   await page.locator('.fenetre-entete').getByRole('button', { name: 'Fermer' }).click();
 
   // « Modifier » ouvre directement la modification ; une seule partie, avec sa demande à l'IA

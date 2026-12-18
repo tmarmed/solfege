@@ -84,6 +84,8 @@ export interface Cours {
   parties: Noeud[];
   /** Versions du cours entier. */
   historique?: Versionne<{ titre: string; parties: Noeud[] }>;
+  /** Les points « Retenus » (sus par cœur), repérés par leur texte : ils le restent d'une version à l'autre. */
+  retenus?: string[];
 }
 
 /** Réponse de l'IA, à plat (plus sûr qu'un arbre pour toutes les IA) : les blocs, puis les éléments. */
@@ -244,6 +246,25 @@ export function partFinalisee(c: Pick<Cours, 'sorte' | 'parties'>): number {
   return liste.length ? liste.filter((p) => p.statut === 'finalise').length / liste.length : 0;
 }
 
+/** Repère d'un point pour « Retenu » : son titre et ce qu'il faut retenir (pas son numéro, refait par l'IA). */
+export const cleRetenu = (e: Pick<Element, 'titre' | 'retenir'>): string => `${e.titre.trim()}\n${e.retenir.trim()}`;
+
+export const estRetenu = (c: Pick<Cours, 'retenus'>, e: Element): boolean => !!c.retenus?.includes(cleRetenu(e));
+
+/** Points retenus sur le total, pour tout le cours ou pour quelques blocs (une partie et ses sous-parties). */
+export function compterRetenus(c: Pick<Cours, 'retenus'>, blocs: Noeud[]): { retenus: number; total: number } {
+  const els = parcourir(blocs).flatMap((x) => x.noeud.elements);
+  return { retenus: els.filter((e) => estRetenu(c, e)).length, total: els.length };
+}
+
+/** Coche ou décoche « Retenu » ; les repères des points qui n'existent plus sont oubliés au passage. */
+export function basculerRetenu(c: Cours, e: Element): Cours {
+  const existants = new Set(parcourir(c.parties).flatMap((x) => x.noeud.elements.map(cleRetenu)));
+  const cle = cleRetenu(e);
+  const avant = (c.retenus ?? []).filter((k) => existants.has(k) && k !== cle);
+  return { ...c, retenus: estRetenu(c, e) ? avant : [...avant, cle] };
+}
+
 const pluriel = (n: number, mot: string, motPluriel = `${mot}s`) => `${n} ${n > 1 ? motPluriel : mot}`;
 
 /** Résumé gardé dans la ligne du Suivi (affiché sans ouvrir chaque cours). */
@@ -254,9 +275,9 @@ export function resume(c: Cours): { tonalite: string; mesure: string; instrument
     return { tonalite: c.specialite, mesure: LIBELLE_STATUT[avancement(c)], instruments: [pluriel(c.parties.length, 'exercice'), `${fin}/${qs.length} question${qs.length > 1 ? 's' : ''} finalisée${qs.length > 1 ? 's' : ''}`] };
   }
   const n = c.parties.length;
-  const m = nombreElements(c.parties);
+  const { retenus, total } = compterRetenus(c, c.parties);
   const finies = c.parties.filter((p) => p.statut === 'finalise').length;
-  return { tonalite: c.specialite, mesure: LIBELLE_STATUT[statutCours(c.parties)], instruments: [`${finies}/${n} partie${n > 1 ? 's' : ''} finalisée${n > 1 ? 's' : ''}`, `${m} à retenir`] };
+  return { tonalite: c.specialite, mesure: LIBELLE_STATUT[statutCours(c.parties)], instruments: [`${finies}/${n} partie${n > 1 ? 's' : ''} finalisée${n > 1 ? 's' : ''}`, `${retenus}/${total} retenu${total > 1 ? 's' : ''}`] };
 }
 
 /** Un élément trouvé par la recherche, avec le chemin de son bloc. */

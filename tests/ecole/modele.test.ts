@@ -2,7 +2,7 @@
 // Arbre construit à partir de la réponse à plat de l'IA, renumérotation, avancement, recherche, versions.
 
 import { MECANIQUE, exercicesDemo } from '../../src/ecole/demo';
-import { appliquerVersion, avancement, exercicesDepuisIA, pointsDesCours, questionsDe, usagesDansSerie, chercher, construireArbre, contenuDe, coursDepuisIA, nombreElements, parcourir, remplacerBloc, resume, statutCours, trouver, versionnerBloc } from '../../src/ecole/modele';
+import { appliquerVersion, avancement, basculerRetenu, compterRetenus, estRetenu, exercicesDepuisIA, pointsDesCours, questionsDe, usagesDansSerie, chercher, construireArbre, contenuDe, coursDepuisIA, nombreElements, parcourir, remplacerBloc, resume, statutCours, trouver, versionnerBloc } from '../../src/ecole/modele';
 import { allerA } from '../../src/socle/versionsBloc';
 
 let echecs = 0;
@@ -65,6 +65,18 @@ ok(avancement(serie) === 'a_lire' && resume(serie).instruments.join(' · ') === 
 const usages = usagesDansSerie('c1', serie, 's1');
 const centripete = [...points.values()].find((p) => p.titre === 'Accélération centripète')!;
 ok(usages.get(centripete.element)?.[0].chemin === 'Le manège › Question 2', `« Où il sert » (${usages.get(centripete.element)?.[0].chemin})`);
+
+// « Retenu » : par point, compté par partie et pour le cours, gardé d'une version à l'autre.
+const pt = cours.parties[0].enfants[0]?.elements[0] ?? parcourir(cours.parties).flatMap((x) => x.noeud.elements)[0];
+let cr = basculerRetenu(cours, pt);
+ok(estRetenu(cr, pt) && compterRetenus(cr, cr.parties).retenus === 1 && compterRetenus(cr, cr.parties).total === 11, 'un point retenu sur 11');
+ok(resume(cr).instruments[1] === '1/11 retenus', `résumé : ${resume(cr).instruments[1]}`);
+const autre = parcourir(cr.parties).find((x) => x.noeud.elements.length && x.noeud.elements[0] !== pt)!.noeud;
+ok(compterRetenus(cr, [autre]).retenus === 0, 'une autre partie : rien de retenu');
+const regenere = remplacerBloc(cr.parties, cr.parties[0].id, (n) => versionnerBloc(n, contenuDe(n), 'test'));
+ok(estRetenu({ ...cr, parties: regenere }, pt), 'toujours retenu après une nouvelle version au même texte');
+cr = basculerRetenu(cr, pt);
+ok(!estRetenu(cr, pt) && (cr.retenus ?? []).length === 0, 'décoché');
 
 if (echecs) { console.error(`${echecs} échec(s)`); process.exit(1); }
 console.log('École (modèle) : tout est bon');

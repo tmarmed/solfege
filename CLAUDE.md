@@ -57,7 +57,7 @@ Google Drive.
 - **Composants de Président** (17 déc. 2026, demandé : « vraiment les mêmes composants ») : l'application
   Président (dépôt tmarmed/default, `mobile/`, React Native) est reprise pour le web dans
   `src/socle/ui/President.tsx`, mêmes couleurs : `Puces` (Chips), `Segments` (Segmented), `CarteSuivi`
-  (TaskItem : bande de couleur, rond ✓, titre, infos, actions), `PetitBouton`, `BoutonFlottant` (+),
+  (TaskItem : bande de couleur, rond ✓, titre, infos, actions), `PetitBouton`, `BoutonDiscret` (petite icône seule, ex. crayon), `Rond` (✓), `BoutonFlottant` (+),
   `FeuilleBas` (bottom sheet), `TitreSection`. La coque l'utilise : grand titre, barre d'onglets en bas,
   ⚙︎ « Mon compte » en haut à droite. À utiliser pour tout nouvel écran.
 - **Mon compte** (`src/socle/ui/MonCompte.tsx`, ⚙︎ en haut) : le profil et « Se déconnecter », puis **le
@@ -187,6 +187,14 @@ Google Drive.
 - **Avancement par cours ET par partie** : À lire / En cours / Finalisé (toucher la pastille d'une partie
   la fait avancer) ; celui du cours se déduit de ses parties. Le plan de l'année (ou sur 5 ans) est dans la
   feuille de route de Président, pas ici : École montre seulement ce qui est fait, en cours, finalisé.
+- **« Retenu » et fiche mémoire** (18 déc. 2026) : deux étapes distinctes. La pastille d'une partie dit si
+  elle est **lue** (Finalisé) ; « Retenu » se met sur **chaque point** (su par cœur), jamais sur une partie
+  (elle affiche « 2/4 retenus », calculé). En haut du cours : « Retenus : x sur y » et « 🗂️ Fiche
+  mémoire » (seulement ce qu'il faut retenir, une ligne par point rangée par partie, rond ✓ = le même
+  « Retenu », segments Tout / À revoir / Retenus). Les points retenus sont gardés dans `Cours.retenus`,
+  repérés par titre + texte (pas par numéro : ils restent retenus d'une version à l'autre).
+- **« Modifier » dans un cours** = un petit crayon discret (`BoutonDiscret`), pas un bouton écrit : on
+  s'en sert peu. Même crayon pour chaque bloc en mode Modifier.
 - Suivi **par matière** : segments Tous / À lire / En cours / Finalisé, « Mes matières » (`ListeGroupes`) ;
   la page d'une matière : segments Tout / Cours / Exercices, sections « Cours (n) » et « Séries
   d'exercices (n) », une `CarteSuivi` par document, « + ». « 🔍 Chercher » (texte + **types cochés**, ex.

@@ -10,17 +10,17 @@ import type { SongRecord, SongStorage } from '../socle/types';
 import { useRenommerSupprimer } from '../socle/ui/Actions';
 import { Confirmation } from '../socle/ui/Confirmation';
 import { IconeCorbeille, IconeCrayon } from '../socle/ui/Icones';
-import { FeuilleBas, PetitBouton, Segments } from '../socle/ui/President';
+import { BoutonDiscret, FeuilleBas, Rond, Segments } from '../socle/ui/President';
 import { ErreurCopiable } from '../socle/ui/Travail';
 import { VersionsBloc } from '../socle/ui/VersionsBloc';
 import { ajouterVersion, allerA, garderVersion, premiereVersion, supprimerVersionBloc } from '../socle/versionsBloc';
 import type { Versionne } from '../socle/versionsBloc';
 import { chargerCours, documentsDeLaMatiere, enregistrerCours, pointsDeLaMatiere, sorteDe } from './cours';
 import { regenererBloc, regenererCours } from './ia';
-import { LIBELLE_STATUT, SORTES, STATUT_SUIVANT, TYPES, appliquerVersion, avancement as avancementDe, contenuDe, couleurSpecialite, nombreElements, questionsDe, remplacerBloc, renumeroterParties, trouver, usagesDansSerie, versionnerBloc } from './modele';
+import { LIBELLE_STATUT, SORTES, STATUT_SUIVANT, TYPES, appliquerVersion, avancement as avancementDe, basculerRetenu, compterRetenus, contenuDe, couleurSpecialite, estRetenu, nombreElements, parcourir, questionsDe, remplacerBloc, renumeroterParties, trouver, usagesDansSerie, versionnerBloc } from './modele';
 import type { Contenu, Cours, Element, Noeud, PointCours, Question, Sorte, Statut, TypeElement } from './modele';
 
-export type Mode = 'resultat' | 'modifier';
+export type Mode = 'resultat' | 'modifier' | 'fiche';
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const origineDemande = (demande: string) => (demande ? `demande : « ${demande.length > 60 ? `${demande.slice(0, 57)}…` : demande} »` : 'refait par l’IA');
 const SOURCE: Record<Cours['source']['genre'], string> = { fichiers: 'Document', lien: 'Lien', saisie: 'Saisie libre' };
@@ -132,6 +132,8 @@ export function FicheCours({ storage, element, modeInitial = 'resultat', onChang
   const avancement = avancementDe(cours);
   const questions = questionsDe(cours.parties);
   const sorteInfo = SORTES.find((x) => x.id === sorte)!;
+  const retenus = compterRetenus(cours, cours.parties);
+  const onRetenu = (e: Element) => changer(basculerRetenu(cours, e));
 
   return (
     <div className="fiche-ecole">
@@ -140,7 +142,12 @@ export function FicheCours({ storage, element, modeInitial = 'resultat', onChang
           <span className="pastille-specialite" style={{ background: couleurSpecialite(cours.specialite) }}>{cours.specialite}</span>
           <span className="discret petit">{sorteInfo.icone} {sorteInfo.nom}</span>
         </span>
-        <h2 className="fiche-ecole-titre">{cours.titre}</h2>
+        <div className="fiche-ecole-ligne-titre">
+          <h2 className="fiche-ecole-titre">{cours.titre}</h2>
+          <BoutonDiscret libelle={mode === 'modifier' ? 'Revenir au résultat' : `Modifier ${mots.ce}`} actif={mode === 'modifier'} onClick={() => setMode(mode === 'modifier' ? 'resultat' : 'modifier')}>
+            <IconeCrayon />
+          </BoutonDiscret>
+        </div>
         <p className="discret petit">
           {LIBELLE_STATUT[avancement]} · {sorte === 'exercices'
             ? `${cours.parties.length} exercice${cours.parties.length > 1 ? 's' : ''} · ${questions.filter((q) => q.statut === 'finalise').length}/${questions.length} question${questions.length > 1 ? 's' : ''} finalisée${questions.length > 1 ? 's' : ''}`
@@ -148,18 +155,25 @@ export function FicheCours({ storage, element, modeInitial = 'resultat', onChang
           {' · '}{SOURCE[cours.source.genre]}{cours.ia ? ` · par ${cours.ia}` : ''}
         </p>
       </header>
-      <Segments
-        libelle="Affichage"
-        options={[{ value: 'resultat', label: 'Résultat' }, { value: 'modifier', label: 'Modifier' }]}
-        value={mode}
-        onChange={setMode}
-      />
+      {sorte === 'cours' && mode !== 'modifier' && retenus.total > 0 && (
+        <div className="retenus-ecole">
+          <div className="retenus-ecole-compte">
+            <span className="discret">Retenus :</span> <strong>{retenus.retenus} sur {retenus.total}</strong>
+            <span className="barre-retenus" aria-hidden="true"><span style={{ width: `${Math.round((retenus.retenus / retenus.total) * 100)}%` }} /></span>
+          </div>
+          {mode === 'fiche'
+            ? <button type="button" className="bouton bouton-secondaire" onClick={() => setMode('resultat')}>‹ Revenir au cours</button>
+            : <button type="button" className="bouton bouton-secondaire" onClick={() => setMode('fiche')}>🗂️ Fiche mémoire</button>}
+        </div>
+      )}
       {erreur && <p className="message message-erreur" role="alert">{erreur}</p>}
       {actions.erreur && <p className="message message-erreur" role="alert">{actions.erreur}</p>}
-      {mode === 'resultat' ? (
+      {mode === 'fiche' ? (
+        <FicheMemoire cours={cours} onRetenu={onRetenu} />
+      ) : mode === 'resultat' ? (
         <div className="arbre-ecole">
           {cours.parties.map((p) => (
-            <BlocLecture key={p.id} noeud={p} niveau={0} usages={usages} onCorriger={setBlocOuvert} onStatut={(id, s) => changerBloc(id, (n) => ({ ...n, statut: s }))} />
+            <BlocLecture key={p.id} noeud={p} niveau={0} cours={cours} usages={usages} onCorriger={setBlocOuvert} onRetenu={onRetenu} onStatut={(id, s) => changerBloc(id, (n) => ({ ...n, statut: s }))} />
           ))}
         </div>
       ) : (
@@ -212,12 +226,14 @@ export function FicheCours({ storage, element, modeInitial = 'resultat', onChang
 }
 
 /** Une partie en lecture : titre, avancement (touché : À lire → En cours → Finalisé), éléments, sous-parties. */
-function BlocLecture({ noeud, niveau, usages, onStatut, onCorriger }: { noeud: Noeud; niveau: number; usages: Usages; onStatut: (id: string, s: Statut) => void; onCorriger: (id: string) => void }) {
+function BlocLecture({ noeud, niveau, cours, usages, onStatut, onCorriger, onRetenu }: { noeud: Noeud; niveau: number; cours: Cours; usages: Usages; onStatut: (id: string, s: Statut) => void; onCorriger: (id: string) => void; onRetenu: (e: Element) => void }) {
   const Titre = niveau === 0 ? 'h3' : 'h4';
+  const compte = niveau === 0 && cours.sorte !== 'exercices' ? compterRetenus(cours, [noeud]) : null;
   return (
     <section className={`bloc-ecole bloc-ecole-${Math.min(niveau, 3)}`} aria-label={`${noeud.id}. ${noeud.titre}`}>
       <div className="bloc-ecole-tete">
         <Titre className="bloc-ecole-titre"><span className="bloc-ecole-numero">{noeud.id}</span> {noeud.titre}</Titre>
+        {compte && compte.total > 0 && <span className={`retenus-partie${compte.retenus === compte.total ? ' retenus-partie-tous' : ''}`}>{compte.retenus}/{compte.total} retenu{compte.total > 1 ? 's' : ''}</span>}
         <button
           type="button"
           className={`statut-ecole statut-ecole-${noeud.statut}`}
@@ -234,8 +250,8 @@ function BlocLecture({ noeud, niveau, usages, onStatut, onCorriger }: { noeud: N
         </details>
       )}
       {noeud.question && <CarteQuestion question={noeud.question} onCorriger={() => onCorriger(noeud.id)} />}
-      {noeud.elements.map((e) => <CarteElement key={e.id} element={e} usages={usages.get(e.id)} />)}
-      {noeud.enfants.map((n) => <BlocLecture key={n.id} noeud={n} niveau={niveau + 1} usages={usages} onStatut={onStatut} onCorriger={onCorriger} />)}
+      {noeud.elements.map((e) => <CarteElement key={e.id} element={e} usages={usages.get(e.id)} retenu={estRetenu(cours, e)} onRetenu={() => onRetenu(e)} />)}
+      {noeud.enfants.map((n) => <BlocLecture key={n.id} noeud={n} niveau={niveau + 1} cours={cours} usages={usages} onStatut={onStatut} onCorriger={onCorriger} onRetenu={onRetenu} />)}
     </section>
   );
 }
@@ -268,9 +284,9 @@ function CarteQuestion({ question: q, onCorriger }: { question: Question; onCorr
 }
 
 /** Un élément à retenir : son type, son titre, ce qu'il faut retenir, le texte d'origine (replié), et où il sert. */
-export function CarteElement({ element: e, chemin, usages }: { element: Element; chemin?: string[]; usages?: { serieTitre: string; chemin: string }[] }) {
+export function CarteElement({ element: e, chemin, usages, retenu, onRetenu }: { element: Element; chemin?: string[]; usages?: { serieTitre: string; chemin: string }[]; retenu?: boolean; onRetenu?: () => void }) {
   return (
-    <article className="element-ecole">
+    <article className={`element-ecole${retenu ? ' element-ecole-retenu' : ''}`}>
       {chemin && <p className="discret petit element-ecole-chemin">{chemin.join(' › ')}</p>}
       <div className="element-ecole-tete">
         <span className={`type-ecole type-ecole-${TYPES.indexOf(e.type)}`}>{e.type}</span>
@@ -289,7 +305,54 @@ export function CarteElement({ element: e, chemin, usages }: { element: Element;
           <ul className="usages-ecole">{usages.map((u) => <li key={`${u.serieTitre}-${u.chemin}`}>{u.serieTitre} › {u.chemin}</li>)}</ul>
         </details>
       )}
+      {onRetenu && <BoutonRetenu retenu={!!retenu} titre={e.titre} onClick={onRetenu} />}
     </article>
+  );
+}
+
+/** « Retenu » : je sais ce point par cœur (le même réglage dans le cours et dans la fiche mémoire). */
+function BoutonRetenu({ retenu, titre, onClick }: { retenu: boolean; titre: string; onClick: () => void }) {
+  return (
+    <button type="button" className={`bouton-retenu${retenu ? ' bouton-retenu-fait' : ''}`} aria-pressed={retenu} aria-label={`Retenu : « ${titre} »`} onClick={onClick}>
+      {retenu ? '✓ Retenu' : 'Retenu ?'}
+    </button>
+  );
+}
+
+type Filtre = 'tout' | 'a_revoir' | 'retenus';
+
+/** La fiche mémoire d'un cours : seulement ce qu'il faut retenir, une ligne par point, rangé par partie. */
+function FicheMemoire({ cours, onRetenu }: { cours: Cours; onRetenu: (e: Element) => void }) {
+  const [filtre, setFiltre] = useState<Filtre>('tout');
+  const garder = (e: Element) => filtre === 'tout' || (filtre === 'retenus') === estRetenu(cours, e);
+  const groupes = parcourir(cours.parties)
+    .map((x) => ({ id: x.noeud.id, titre: [...x.chemin, x.noeud.titre].join(' › '), elements: x.noeud.elements.filter(garder) }))
+    .filter((g) => g.elements.length);
+  return (
+    <section className="fiche-memoire" aria-label="Fiche mémoire">
+      <Segments libelle="Afficher" options={[{ value: 'tout', label: 'Tout' }, { value: 'a_revoir', label: 'À revoir' }, { value: 'retenus', label: 'Retenus' }]} value={filtre} onChange={setFiltre} />
+      {groupes.length === 0 && <p className="discret centre">{filtre === 'a_revoir' ? 'Tout est retenu. Bravo !' : 'Aucun point retenu pour l’instant.'}</p>}
+      {groupes.map((g) => (
+        <div key={g.id} className="fiche-memoire-groupe">
+          <h3 className="titre-president">{g.id}. {g.titre}</h3>
+          {g.elements.map((e) => {
+            const fait = estRetenu(cours, e);
+            return (
+              <div key={e.id} className={`ligne-memoire${fait ? ' ligne-memoire-retenue' : ''}`}>
+                <span className={`ligne-memoire-bande type-ecole-${TYPES.indexOf(e.type)}`} aria-hidden="true" />
+                <div className="ligne-memoire-texte">
+                  <span className="discret petit">{e.type} · {e.titre}</span>
+                  <span className={`ligne-memoire-retenir${e.type === 'Formule' ? ' ligne-memoire-formule' : ''}`}>{e.retenir}</span>
+                </div>
+                <button type="button" className="ligne-memoire-rond" aria-pressed={fait} aria-label={`Retenu : « ${e.titre} »`} onClick={() => onRetenu(e)}>
+                  <Rond fini={fait} />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      ))}
+    </section>
   );
 }
 
@@ -310,7 +373,7 @@ function BlocEdition({ noeud, niveau, onModifier }: { noeud: Noeud; niveau: numb
             {versions > 1 ? ` · version ${noeud.historique!.active + 1} sur ${versions}` : ''}
           </span>
         </div>
-        <PetitBouton libelle={`Modifier « ${noeud.titre} »`} onClick={() => onModifier(noeud.id)}>Modifier</PetitBouton>
+        <BoutonDiscret libelle={`Modifier « ${noeud.titre} »`} onClick={() => onModifier(noeud.id)}><IconeCrayon /></BoutonDiscret>
       </div>
       {noeud.enfants.map((n) => <BlocEdition key={n.id} noeud={n} niveau={niveau + 1} onModifier={onModifier} />)}
     </div>
