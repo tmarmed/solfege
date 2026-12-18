@@ -11,7 +11,7 @@ import { Resultats } from './Resultats';
 import { Visionneuse } from './Visionneuse';
 import type { OuvertureVisionneuse } from './Visionneuse';
 
-const LIBELLE_TYPE: Record<FileKind, string> = { audio: 'Audio', pdf: 'PDF', musicxml: 'MusicXML', midi: 'MIDI', analyse: 'Analyse', image: 'Photo', scene: 'Lieu en 3D' };
+const LIBELLE_TYPE: Record<FileKind, string> = { audio: 'Audio', pdf: 'PDF', musicxml: 'MusicXML', midi: 'MIDI', analyse: 'Analyse', image: 'Photo', scene: 'Lieu en 3D', texte: 'Texte' };
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 

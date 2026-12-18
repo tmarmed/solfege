@@ -4,6 +4,28 @@
 // avec la page d'accueil (VITE_APPLICATION absent ou « atelier »).
 
 import type { Application } from './socle/application';
+import { SERVICES } from './services/catalogue';
+import type { Service } from './services/catalogue';
+
+/** Un service de l'Atelier (src/services) devient une application du socle : mêmes onglets pour tous. */
+function applicationDe(s: Service): Application {
+  return {
+    id: s.id,
+    nom: s.nom,
+    accroche: s.accroche,
+    rangement: `Vos fichiers et votre historique sont rangés dans votre compte Google. ${s.nom} n’accède qu’aux fichiers qu’il crée lui-même.`,
+    accueil: s.accueil,
+    prefixe: s.id,
+    dossier: s.nom,
+    tableur: `${s.nom} – Historique`,
+    exemples: `exemples-${s.id}/`,
+    logo: s.logo,
+    ecrans: {
+      Nouveau: () => import('./services/Ecrans').then((m) => ({ default: m.NouveauService })),
+      Historique: () => import('./services/Ecrans').then((m) => ({ default: m.HistoriqueService })),
+    },
+  };
+}
 
 export const APPLICATIONS = {
   solfege: {
@@ -101,4 +123,12 @@ export const APPLICATIONS = {
       Historique: () => import('./recherche/SuiviRecherche').then((m) => ({ default: m.SuiviRecherche })),
     },
   },
+  // Les services de l'ancien Atelier (src/services/catalogue.tsx).
+  karaoke: applicationDe(SERVICES.karaoke),
+  transcription: applicationDe(SERVICES.transcription),
+  scanner: applicationDe(SERVICES.scanner),
+  texte: applicationDe(SERVICES.texte),
+  detourage: applicationDe(SERVICES.detourage),
+  livret: applicationDe(SERVICES.livret),
+  mixage: applicationDe(SERVICES.mixage),
 } satisfies Record<string, Application>;

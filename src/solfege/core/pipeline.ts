@@ -5,13 +5,13 @@ import type { NoteOptions, RawNote } from './basicPitch';
 import { resample, rms, toMono } from './dsp';
 import { transcribeDrums } from './drums';
 import { detectKey } from './key';
-import type { OrtModule, OrtSession, Progress } from './ort';
+import type { OrtModule, OrtSession, Progress } from '../../socle/ia/ort';
 import { accentAt, addNoteOnsets, detectMeter, detectSubdivision, estimateTempo, makeBeatToTime, makeTimeToBeat, onsetEnvelope, smoothBeats, trackBeats } from './rhythm';
 import type { MeterInfo, MeterNote } from './rhythm';
 import { chooseGrid, FAMILY_LABEL, monophonic, quantizeNotes, splitHands, toStaffEvents, toTablature, unitsPerBeat } from './score';
 import type { Family, PartScore, QNote, Score, ScoreLayout } from './score';
-import { DEMUCS_SR, separate } from './separation';
-import type { Stems } from './separation';
+import { DEMUCS_SR, separate } from '../../socle/ia/separation';
+import type { Stems } from '../../socle/ia/separation';
 
 export interface AnalyzeInput {
   /** Canaux audio (1 ou 2). */

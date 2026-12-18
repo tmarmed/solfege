@@ -17,6 +17,8 @@
     "@anthropic-ai/sdk": "^1.21.0",
     "@sparkjsdev/spark": "^2.4.0",
     "@spotify/basic-pitch": "^1.0.1",
+    "@tesseract.js-data/ara": "^1.0.0",
+    "@tesseract.js-data/eng": "^1.0.0",
     "@tesseract.js-data/fra": "^1.0.0",
     "@tonejs/midi": "^2.0.28",
     "demucs": "^1.0.0",

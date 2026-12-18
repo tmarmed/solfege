@@ -5,11 +5,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { saveFile } from '../socle/navigateur/save';
 import type { SongRecord, SongStorage } from '../socle/types';
-import { useRenommerSupprimer } from '../socle/ui/Actions';
+import { BoutonRefaire, useRenommerSupprimer } from '../socle/ui/Actions';
 import { Libelle, useFichiers } from '../socle/ui/Fichiers';
 import { Resultats } from '../socle/ui/Resultats';
 import type { Sortie } from '../socle/ui/Resultats';
-import { IconeCorbeille, IconeCrayon, IconeCube, IconeRelancer } from '../socle/ui/Icones';
+import { IconeCorbeille, IconeCrayon, IconeCube } from '../socle/ui/Icones';
 import { Avancement, ErreurCopiable as ErreurLieu } from '../socle/ui/Travail';
 import { apercuDe, chargerLieu, nomScene, photoDe, sceneDe } from './lieux';
 import { Visite } from './Visite';
@@ -119,9 +119,7 @@ export function ActionsLieu({ storage, lieu, occupe, onRefaire, onChange, onSupp
         <button type="button" className="bouton bouton-secondaire" onClick={actions.renommer} disabled={bloque}>
           <IconeCrayon /><Libelle long="Renommer" court="Renommer" />
         </button>
-        <button type="button" className="bouton bouton-secondaire" onClick={onRefaire} disabled={bloque || !photoDe(lieu)}>
-          <IconeRelancer /><Libelle long="Refaire en 3D" court="Refaire" />
-        </button>
+        <BoutonRefaire libelle="Refaire en 3D" onRefaire={onRefaire} disabled={bloque || !photoDe(lieu)} />
         <button type="button" className="bouton bouton-secondaire bouton-danger-texte" onClick={actions.supprimer} disabled={bloque} aria-label="Supprimer le lieu">
           <IconeCorbeille /><Libelle long="Supprimer le lieu" court="Supprimer" />
         </button>

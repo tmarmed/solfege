@@ -18,6 +18,11 @@ const FICHIERS = {
   balade: ['models/profondeur.onnx', 'exemples-balade', 'manifest-balade.webmanifest', 'favicon-balade.svg', 'apple-touch-icon-balade.png', 'icone-balade-192.png', 'icone-balade-512.png', 'ort'],
   ecole: ['ocr', 'exemples-ecole', 'manifest-ecole.webmanifest', 'favicon-ecole.svg', 'apple-touch-icon-ecole.png', 'icone-ecole-192.png', 'icone-ecole-512.png'],
   recherche: ['exemples-recherche'],
+  // Les services de l'Atelier (src/services) ne sont publiés qu'avec l'atelier.
+  karaoke: ['models/htdemucs.onnx', 'ort'],
+  transcription: ['models/whisper', 'ort'],
+  texte: ['ocr'],
+  detourage: ['models/u2netp.onnx', 'ort'],
 };
 // L'atelier (par défaut) réunit toutes les applications : il garde tout.
 FICHIERS.atelier = [...Object.values(FICHIERS).flat(), 'manifest-atelier.webmanifest', 'favicon-atelier.svg', 'apple-touch-icon-atelier.png', 'icone-atelier-192.png', 'icone-atelier-512.png'];
@@ -38,8 +43,69 @@ function wasmData(bytes) {
 }
 // Taille des morceaux (Mo) : 28 par défaut (artefact Claude), plus petite pour un CDN qui préfère les petits fichiers.
 const PART = Math.round(Number(process.env.CHUNK_MB || 28) * 1024 * 1024);
+// Demi-précision (F16=htdemucs.onnx) : les poids du modèle (nombres à virgule sur 4 octets) voyagent sur
+// 2 octets, et le navigateur les remet sur 4 avant de charger le modèle (src/socle/modeles.ts). Le fichier
+// est deux fois plus léger, pour tenir dans la limite d'un lien Claude (256 Mo) ; le reste du fichier est inchangé.
+const F16 = (process.env.F16 ?? '').split(',').map((f) => f.trim()).filter(Boolean);
+function varint(b, i) { let v = 0, m = 1, x; do { x = b[i++]; v += (x & 0x7f) * m; m *= 128; } while (x & 0x80); return [v, i]; }
+function champs(b, debut, fin, rappel) {
+  for (let i = debut; i < fin;) {
+    let cle; [cle, i] = varint(b, i);
+    const no = Math.floor(cle / 8), type = cle & 7;
+    if (type === 0) { let v; [v, i] = varint(b, i); rappel(no, type, v, v); }
+    else if (type === 1) i += 8;
+    else if (type === 5) i += 4;
+    else if (type === 2) { let n; [n, i] = varint(b, i); rappel(no, type, i, i + n); i += n; }
+    else throw new Error('protobuf inattendu');
+  }
+}
+/** Plages [début, longueur] des poids float32 du modèle ONNX (initialiseurs du graphe). */
+function poidsFloat32(b) {
+  const plages = [];
+  champs(b, 0, b.length, (no, t, d, f) => {
+    if (no !== 7 || t !== 2) return; // ModelProto.graph
+    champs(b, d, f, (no2, t2, d2, f2) => {
+      if (no2 !== 5 || t2 !== 2) return; // GraphProto.initializer
+      let type = 0, brut = null;
+      champs(b, d2, f2, (no3, t3, d3, f3) => {
+        if (no3 === 2 && t3 === 0) type = d3;
+        if ((no3 === 9 || no3 === 4) && t3 === 2) brut = [d3, f3 - d3];
+      });
+      if (type === 1 && brut && brut[1] >= 4096 && brut[1] % 4 === 0) plages.push(brut);
+    });
+  });
+  return plages.sort((a, b2) => a[0] - b2[0]);
+}
+const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
+function versF16(x) {
+  f32[0] = x; const v = u32[0];
+  const signe = (v >>> 16) & 0x8000, e = ((v >>> 23) & 0xff) - 112, m = (v & 0x7fffff) | 0x800000;
+  if (((v >>> 23) & 0xff) === 0xff) return signe | 0x7c00 | (v & 0x7fffff ? 0x200 : 0);
+  if (e >= 31) return signe | 0x7c00;
+  const decalage = e > 0 ? 13 : 14 - e; // e <= 0 : nombre sous-normal en demi-précision
+  if (decalage > 24) return signe;
+  let h = m >>> decalage;
+  const reste = m & ((1 << decalage) - 1), moitie = 1 << (decalage - 1);
+  if (reste > moitie || (reste === moitie && (h & 1))) h++; // arrondi au plus proche, pair en cas d'égalité
+  return signe | (e > 0 ? ((e << 10) + h - 0x400) : h);
+}
+function demiPrecision(data) {
+  const plages = poidsFloat32(data);
+  const morceaux = []; let pos = 0;
+  for (const [d, n] of plages) {
+    morceaux.push(data.subarray(pos, d));
+    const src = new DataView(data.buffer, data.byteOffset + d, n), dst = Buffer.alloc(n / 2);
+    for (let k = 0; k < n / 4; k++) dst.writeUInt16LE(versF16(src.getFloat32(k * 4, true)), k * 2);
+    morceaux.push(dst); pos = d + n;
+  }
+  morceaux.push(data.subarray(pos));
+  return { donnees: Buffer.concat(morceaux), plages };
+}
 function emballer(fichier) {
-  const data = fs.readFileSync(fichier);
+  let data = fs.readFileSync(fichier);
+  const taille = data.length;
+  let f16 = undefined;
+  if (F16.includes(path.basename(fichier))) { const r = demiPrecision(data); data = r.donnees; f16 = r.plages; }
   const f = path.basename(fichier);
   const parts = [], sizes = [];
   for (let i = 0, n = 0; i < data.length; i += PART, n++) {
@@ -48,15 +114,32 @@ function emballer(fichier) {
     fs.writeFileSync(path.join(path.dirname(fichier), name), wasmData(chunk));
     parts.push(name); sizes.push(chunk.length);
   }
-  fs.writeFileSync(fichier + '.parts.json', JSON.stringify({ parts, sizes, size: data.length, encoding: 'wasm' }));
+  fs.writeFileSync(fichier + '.parts.json', JSON.stringify({ parts, sizes, size: taille, encoding: 'wasm', ...(f16 ? { f16 } : {}) }));
   fs.rmSync(fichier);
 }
-for (const f of ['htdemucs.onnx', 'basic-pitch.onnx', 'profondeur.onnx']) {
+// Transcription : WHISPER=aucun (lien Claude, trop petit pour ce modèle) le retire, et l'application le dit ;
+// WHISPER=tiny prend le modèle « tiny », plus léger que « base » (par défaut).
+const whisper = path.join(out, 'models/whisper');
+const modeleVoulu = (process.env.WHISPER ?? '').trim();
+if (fs.existsSync(whisper) && modeleVoulu === 'aucun') {
+  fs.rmSync(whisper, { recursive: true, force: true });
+  fs.mkdirSync(whisper, { recursive: true });
+  fs.writeFileSync(path.join(whisper, 'modele.json'), JSON.stringify({ nom: 'aucun' }));
+} else if (fs.existsSync(whisper) && modeleVoulu && modeleVoulu !== 'base') {
+  const { fichiersWhisper, modeleWhisper } = await import('./whisper.mjs');
+  const dossier = await modeleWhisper(modeleVoulu);
+  fs.rmSync(whisper, { recursive: true, force: true });
+  fs.mkdirSync(whisper, { recursive: true });
+  for (const f of fichiersWhisper(modeleVoulu)) fs.copyFileSync(path.join(dossier, f), path.join(whisper, f));
+  fs.writeFileSync(path.join(whisper, 'modele.json'), JSON.stringify({ nom: modeleVoulu }));
+}
+if (fs.existsSync(whisper)) for (const f of fs.readdirSync(whisper)) if (!f.endsWith('.json')) emballer(path.join(whisper, f));
+for (const f of ['htdemucs.onnx', 'basic-pitch.onnx', 'profondeur.onnx', 'u2netp.onnx']) {
   const model = path.join(out, 'models', f);
   if (fs.existsSync(model)) emballer(model);
 }
-// École : la langue de l'outil de lecture des photos (binaire).
-for (const f of ['ocr/fra.traineddata.gz']) {
+// École et Texte d'une photo : les langues de l'outil de lecture des photos (binaires).
+for (const f of ['ocr/fra.traineddata.gz', 'ocr/eng.traineddata.gz', 'ocr/ara.traineddata.gz']) {
   if (fs.existsSync(path.join(out, f))) emballer(path.join(out, f));
 }
 // Lieux en 3D des exemples de Balade (.spz) : même emballage (fichiers binaires refusés tels quels).

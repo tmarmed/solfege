@@ -30,6 +30,7 @@ const MIME_PAR_TYPE: Record<FileKind, string> = {
   analyse: 'application/json',
   image: 'image/jpeg',
   scene: 'application/octet-stream',
+  texte: 'text/plain',
 };
 
 /** Noms propres à chaque application du socle (voir `src/application.ts`). */

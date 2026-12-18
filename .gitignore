@@ -30,3 +30,4 @@ public/exemples/*.ogg
 public/exemples-balade/*.jpg
 !public/exemples-balade/*.apercu.jpg
 public/ocr/
+public/models/whisper/

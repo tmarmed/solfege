@@ -2,7 +2,7 @@
 // exécuté par ONNX Runtime. Le découpage en fenêtres et la création des notes reprennent
 // l'implémentation de référence (basic_pitch/inference.py et note_creation.py).
 
-import type { OrtModule, OrtSession, Progress } from './ort';
+import type { OrtModule, OrtSession, Progress } from '../../socle/ia/ort';
 
 export const BP_SAMPLE_RATE = 22050;
 const FFT_HOP = 256;

@@ -8,10 +8,10 @@ import { ChoixSource, LigneNom } from '../socle/ui/ChoixSource';
 import type { ReactNode } from 'react';
 import { analyze, decodeAudio } from './navigateur/engine';
 import { appareil, journalDebut, journalDetails, journalEfface, journalEtape } from '../socle/navigateur/journal';
-import { micBlockedByPage, micErrorOf, micSupported, openMic } from '../socle/navigateur/recorder';
+import { micErrorOf, openMic } from '../socle/navigateur/recorder';
 import type { MicSession } from '../socle/navigateur/recorder';
 import { renderScore, scoreToPdf } from '../socle/navigateur/render';
-import { inClaudeArtifact, saveFile } from '../socle/navigateur/save';
+import { saveFile } from '../socle/navigateur/save';
 import { toMidi } from './core/midi';
 import { toMusicXml } from './core/musicxml';
 import { buildScore } from './core/pipeline';
@@ -27,6 +27,8 @@ import type { ActionFiche } from './FenetreModification';
 import { InfosMorceau, Libelle, LigneEcoute, ListeFichiers, elementsInfos } from '../socle/ui/Fichiers';
 import { IconeCorbeille, IconeCrayon, IconeDrapeau, IconeFichier, IconeMicro, IconeReglages, IconeRelancer } from '../socle/ui/Icones';
 import { EnteteFenetre } from '../socle/ui/Fenetre';
+import { BoutonMicro, CarteEnregistrement, microImpossible, problemeMicro } from '../socle/ui/Micro';
+import type { EtatMicro } from '../socle/ui/Micro';
 import { FenetreNom } from '../socle/ui/FenetreNom';
 import { Navette } from '../socle/ui/Navette';
 import { ChampsReglages, FenetreReglages } from './Reglages';
@@ -45,7 +47,6 @@ export interface PropsNouveau extends PropsEcranNouveau {
 }
 
 type Phase = 'choix' | 'analyse' | 'fiche';
-type EtatMicro = 'repos' | 'ouverture' | 'enregistrement' | 'refuse' | 'aucun' | 'bloque';
 
 const REGLAGES_DEFAUT: Reglages = { instrument: 'auto', mesure: 'auto', decalage: 0, tablature: true, compte: 'non' };
 /** Réglages de départ de tout nouvel audio (fichier, enregistrement, réenregistrement) : tout en automatique. */
@@ -72,26 +73,6 @@ function noterEnCours(id: string, actif: boolean) {
   const ids = enCours().filter((x) => x !== id);
   if (actif) ids.push(id);
   try { localStorage.setItem(CLE_EN_COURS, JSON.stringify(ids)); } catch { /* stockage indisponible */ }
-}
-
-/** Le micro ne peut pas marcher sur cette page (démo hébergée par Claude, ou navigateur sans micro). */
-const microImpossible = () => inClaudeArtifact() || micBlockedByPage() || !micSupported();
-
-/** Message à afficher quand le micro ne marche pas (même texte sur l'écran de choix et sur la fiche). */
-function problemeMicro(etat: EtatMicro): { titre: string; texte: string } | null {
-  if (etat === 'bloque') {
-    return {
-      titre: 'Le micro ne fonctionne pas ici',
-      texte: inClaudeArtifact() || micBlockedByPage()
-        ? 'Cette page de démonstration est hébergée par Claude, qui interdit l’accès au micro. L’enregistrement fonctionnera dans la version installée de l’application. En attendant, importez un fichier audio.'
-        : 'Ce navigateur ne permet pas d’enregistrer avec le micro. Essayez Chrome ou Safari à jour, ou importez un fichier audio.',
-    };
-  }
-  if (etat === 'refuse') {
-    return { titre: 'Le micro est bloqué', texte: 'L’accès au micro a été refusé. Pour l’autoriser : touchez « aA » dans la barre d’adresse (iPhone) ou le cadenas (Android, ordinateur), puis Micro → Autoriser, et rechargez la page.' };
-  }
-  if (etat === 'aucun') return { titre: 'Aucun micro trouvé', texte: 'Aucun micro n’a été trouvé. Branchez un micro ou vérifiez les réglages de l’appareil.' };
-  return null;
 }
 
 /** Audio d'une version, en fichier (nom d'origine, sans le préfixe « V2 - »). */
@@ -561,6 +542,23 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
     }
   }
 
+  /** « Refaire » (Historique) : nouvelle analyse complète du même morceau, avec les mêmes réglages, en nouvelle version. */
+  async function refaireVersion(c: SongRecord) {
+    if (versionsDe(c).length >= MAX_VERSIONS) { setErreur(`${MAX_VERSIONS} versions au plus : supprimez-en une avant de refaire l’analyse.`); return; }
+    const v = derniereVersion(c);
+    setPhase('analyse');
+    setErreur(null);
+    setProgression({ fraction: 0, message: 'Récupération du morceau original (déjà enregistré)' });
+    try {
+      await storage.prepare?.().catch(() => {});
+      const f = await audioDeVersion(storage, c, v.numero);
+      await lancer({ fichier: f, titre: c.titre, chanson: c, origine: 'analyse refaite', dureeSecondes: v.dureeSecondes, reglages: v.reglages });
+    } catch (e) {
+      setErreur(`Impossible de refaire l’analyse : ${message(e)}`);
+      setPhase('fiche');
+    }
+  }
+
   /** « Appliquer » de « Corriger si besoin » : une nouvelle version, sans refaire l'écoute si l'analyse est gardée. */
   async function relancerReglages(r: Reglages, m: SeparationMode) {
     if (!chanson || !versionVue) return;
@@ -679,6 +677,7 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
       else void demarrerMicro();
     }
     if (ouvrir.action === 'relancer') void relancerVersion(c, derniereVersion(c).numero);
+    if (ouvrir.action === 'refaire') void refaireVersion(c);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ouvrir]);
 
@@ -716,7 +715,6 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
 
   // ---------------------------------------------------------------- Affichage
 
-  const temps = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
   const navette = chanson && versionVue ? (
     <Navette
       position={position}
@@ -772,25 +770,15 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
     );
   } else if (micro === 'enregistrement') {
     contenu = (
-      <section className="carte nouveau micro-carte" aria-live="polite">
-        <span className="micro-badge"><span className="micro-point" aria-hidden="true" />{chanson ? `Enregistrement de la version ${versions.length + 1}` : 'Enregistrement en cours'}</span>
-        <span className="micro-chrono">{temps(secondes)}</span>
-        <div className="micro-niveau" role="img" aria-label="Niveau du son">
-          {Array.from({ length: 48 }, (_, i) => {
-            const v = niveaux[niveaux.length - 48 + i] ?? 0;
-            return <span key={i} className={v > 0.85 ? 'fort' : undefined} style={{ height: `${Math.max(6, v * 100)}%` }} />;
-          })}
-        </div>
-        <p className="micro-consigne">
-          <strong>Donnez d’abord la pulsation à voix haute</strong> : « 1, 2, 3, 4 » (ou plus, en montant ou en descendant, dans la langue que vous voulez), puis enchaînez sans vous arrêter.
-        </p>
-        <button type="button" className="micro-stop" onClick={() => void arreterMicro()} aria-label="Arrêter l’enregistrement">
-          <svg aria-hidden="true" width="36" height="36" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2" /></svg>
-          <span>Arrêter</span>
-        </button>
-        <button type="button" className="lien" onClick={annulerMicro}>Annuler</button>
-        <p className="discret petit">Gardez cette page ouverte · 5 min au plus</p>
-      </section>
+      <CarteEnregistrement
+        badge={chanson ? `Enregistrement de la version ${versions.length + 1}` : 'Enregistrement en cours'}
+        secondes={secondes}
+        niveaux={niveaux}
+        consigne={<><strong>Donnez d’abord la pulsation à voix haute</strong> : « 1, 2, 3, 4 » (ou plus, en montant ou en descendant, dans la langue que vous voulez), puis enchaînez sans vous arrêter.</>}
+        note="Gardez cette page ouverte · 5 min au plus"
+        onArreter={() => void arreterMicro()}
+        onAnnuler={annulerMicro}
+      />
     );
   } else if (fichier && pret) {
     // Nouvel audio prêt : réécouter, recommencer ou analyser
@@ -1026,8 +1014,6 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
   // ---------------------------------------------------------------- Choix du morceau (fichier ou micro)
 
   function choix() {
-    const microPossible = !microImpossible();
-    const probleme = problemeMicro(micro);
     return (
       <ChoixSource
         titre="Nouveau morceau"
@@ -1040,34 +1026,7 @@ export function Nouveau({ storage, onSongChanged, onVoirHistorique, ouvrir, ouve
         }}
         onFichiers={(f) => choisir(f[0])}
         erreur={erreur}
-        second={<>
-            {probleme ? (
-              <>
-                <span className="micro-rond micro-rond-bloque" aria-hidden="true">
-                  <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="3" y1="3" x2="21" y2="21" /><path d="M9 9v2a3 3 0 0 0 5.1 2.1" /><path d="M15 9.3V5a3 3 0 0 0-5.9-.6" /><path d="M5 11a7 7 0 0 0 11 5.7" /><line x1="12" y1="18" x2="12" y2="22" /></svg>
-                </span>
-                <strong>{probleme.titre}</strong>
-                <span className="message message-erreur" role="alert">{probleme.texte}</span>
-                {micro !== 'bloque' && <button type="button" className="bouton bouton-secondaire" onClick={() => void demarrerMicro()}>Réessayer</button>}
-              </>
-            ) : (
-              <>
-                <button type="button" className={microPossible ? 'micro-rond' : 'micro-rond micro-rond-indisponible'} onClick={() => void demarrerMicro()} disabled={micro === 'ouverture'} aria-label="Enregistrer avec le micro">
-                  <IconeMicro taille={38} />
-                </button>
-                <strong>Enregistrer avec le micro</strong>
-                {microPossible ? (
-                  <span className="discret petit">
-                    {micro === 'ouverture'
-                      ? 'Autorisez l’accès au micro dans la fenêtre du navigateur. Si rien ne s’affiche, le micro est bloqué sur cette page.'
-                      : 'Comptez la pulsation à voix haute (1, 2, 3, 4…), puis chantez, jouez ou tapez dans les mains · 5 min au plus'}
-                  </span>
-                ) : (
-                  <span className="message message-info">{micSupported() ? 'Le micro ne fonctionne pas dans cette démo : Claude, qui héberge la page, l’interdit. Il fonctionnera dans la version installée.' : 'Ce navigateur ne permet pas d’enregistrer avec le micro.'}</span>
-                )}
-              </>
-            )}
-          </>}
+        second={<BoutonMicro etat={micro} onDemarrer={() => void demarrerMicro()} aide="Comptez la pulsation à voix haute (1, 2, 3, 4…), puis chantez, jouez ou tapez dans les mains · 5 min au plus" />}
       >
         <p className="discret petit">Le morceau est analysé sur votre appareil. Pour un enregistrement : pièce calme, téléphone posé près de l’instrument ou de la bouche. Lors de la première analyse d’un morceau à plusieurs instruments, un modèle d’environ 170 Mo est téléchargé une seule fois.</p>
       </ChoixSource>

@@ -1,12 +1,19 @@
 // Page d'accueil « Atelier » : toutes les applications, chacune s'ouvre sur son écran Nouveau, et le retour ramène à l'accueil.
 // Usage : serveur « npx vite --port 5199 » lancé, puis « node tests/atelier/e2e.cjs ».
 const { chromium } = require('playwright');
-const BASE = 'http://localhost:5199/?demo';
+const BASE = process.env.BASE || 'http://localhost:5199/?demo';
 const ATTENDU = [
   ['Partitions (Solfège)', 'solfege', 'Solfège'],
   ['Lieu en 3D (Balade)', 'balade', 'Balade'],
   ['Cours et points à retenir (À l’école)', 'ecole', 'À l’école'],
   ['Candidatures (Recherche de travail)', 'recherche', 'Recherche de travail'],
+  ['Enlever la voix (Karaoké)', 'karaoke', 'Karaoké'],
+  ['Transcrire une voix', 'transcription', 'Transcription'],
+  ['Scanner un document', 'scanner', 'Scanner'],
+  ['Texte d’une photo', 'texte', 'Texte d’une photo'],
+  ['Détourer une photo', 'detourage', 'Détourage'],
+  ['Faire un livret photo', 'livret', 'Livret photo'],
+  ['Mixer des voix', 'mixage', 'Mixage'],
 ];
 (async () => {
   const b = await chromium.launch();

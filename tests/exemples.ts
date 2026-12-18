@@ -7,7 +7,7 @@ import path from 'node:path';
 import * as ort from 'onnxruntime-node';
 import { toMidi } from '../src/solfege/core/midi';
 import { toMusicXml } from '../src/solfege/core/musicxml';
-import type { OrtModule } from '../src/solfege/core/ort';
+import type { OrtModule } from '../src/socle/ia/ort';
 import { analyzeAudio, buildScore } from '../src/solfege/core/pipeline';
 import type { RawAnalysis } from '../src/solfege/core/pipeline';
 
