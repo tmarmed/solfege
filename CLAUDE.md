@@ -312,6 +312,8 @@ Google Drive.
 - `npm run test:stockage` : stockage Google simulé (Sheet + Drive), versions comprises.
 - `npx tsx tests/session.ts` (serveur lancé, `.env.local` avec l'identifiant client) : rester connecté,
   jeton expiré (page de connexion directe), déconnexion (dans « Mon compte ») — contre un faux Google (`tests/fauxGoogle.ts`).
+- `npx tsx tests/connexion-commune.ts` (serveur lancé avec `VITE_GOOGLE_CLIENT_ID=essai`) : une seule connexion Google pour
+  toutes les applications, case « Google Drive » non cochée refusée avec un message clair, accès de plus pour Recherche.
 - `npm run test:corpus` : qualité sur les 18 morceaux de `tests/corpus`.
 - `node tests/e2e.cjs <morceau> solo <largeur>` : parcours complet dans Chromium (serveur
   `npx vite --port 5199` lancé avant, page `?demo`).

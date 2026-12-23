@@ -6,11 +6,15 @@ import type { UserInfo } from './types';
 
 export const CLIENT_ID: string = (import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '').trim();
 
-const SCOPES_SOCLE = 'https://www.googleapis.com/auth/drive.file openid email profile';
+const SCOPE_FICHIERS = 'https://www.googleapis.com/auth/drive.file';
+const SCOPES_SOCLE = `${SCOPE_FICHIERS} openid email profile`;
 /** Accès demandés à Google : ceux du socle, plus ceux de l'application ouverte (ex. lire un tableur existant). */
 export const SCOPES = [SCOPES_SOCLE, APPLICATION.scopes ?? ''].join(' ').trim();
-/** Accès propres à l'application : un jeton qui ne les a pas (accordé à une autre application) n'est pas gardé. */
-const SCOPES_EXIGES = (APPLICATION.scopes ?? '').split(/\s+/).filter(Boolean);
+/**
+ * Accès sans lesquels rien ne marche : les fichiers de l'utilisateur (toutes les applications ; Google laisse
+ * décocher cette case), plus ceux propres à l'application. Un jeton qui ne les a pas n'est pas gardé.
+ */
+const SCOPES_EXIGES = [SCOPE_FICHIERS, ...(APPLICATION.scopes ?? '').split(/\s+/).filter(Boolean)];
 
 const CLE_CONNECTE = 'solfege.connecte';
 const CLE_EMAIL = 'solfege.email';
@@ -51,9 +55,8 @@ interface Jeton {
   portee?: string;
 }
 
-/** Vrai si le jeton donne les accès propres à l'application. */
+/** Vrai si le jeton donne tous les accès indispensables. */
 function porteeSuffisante(portee: string | undefined): boolean {
-  if (!SCOPES_EXIGES.length) return true;
   const accordes = (portee ?? '').split(/\s+/);
   return SCOPES_EXIGES.every((s) => accordes.includes(s));
 }
@@ -114,6 +117,17 @@ function lireJetonSession(): Jeton | null {
     return typeof j.valeur === 'string' && typeof j.expire === 'number' ? j : null;
   } catch {
     return null;
+  }
+}
+
+/** Vrai si l'on est connecté (jeton encore bon) mais qu'il manque un accès propre à l'application ouverte. */
+export function accesManquant(): boolean {
+  if (jeton) return false;
+  try {
+    const j = JSON.parse(localStorage.getItem(CLE_JETON) ?? 'null') as Jeton | null;
+    return !!j && Date.now() < j.expire && !porteeSuffisante(j.portee);
+  } catch {
+    return false;
   }
 }
 
@@ -179,7 +193,7 @@ function preparerClient(): Promise<void> {
           return;
         }
         if (reponse.scope !== undefined && !porteeSuffisante(reponse.scope)) {
-          d?.reject(new Error(`Accès incomplet : cochez toutes les autorisations demandées par Google, ${APPLICATION.nom} en a besoin pour lire votre tableau de suivi.`));
+          d?.reject(new Error(`Accès incomplet : recommencez et cochez toutes les cases dans la fenêtre Google. ${APPLICATION.nom} en a besoin pour ranger votre travail dans votre compte.`));
           return;
         }
         const duree = Number(reponse.expires_in) || 3600;

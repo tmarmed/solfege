@@ -1,5 +1,6 @@
 // Écran de connexion : bouton Google + lien vers le mode démo.
 
+import { accesManquant } from '../auth';
 import { APPLICATION, ATELIER, ouvrirApplication } from '../application';
 import { Logo } from './Logo';
 
@@ -21,8 +22,9 @@ export function Connexion({ enCours, erreur, onConnexion, onDemo, expiree }: Pro
         <h1>{APPLICATION.nom}</h1>
         {expiree ? (
           <p className="message message-info">
-            Votre session Google a expiré (Google la limite à une heure). Reconnectez-vous : vous reprendrez là où vous
-            en étiez.
+            {accesManquant()
+              ? `Vous êtes déjà connecté, mais ${APPLICATION.nom} a besoin d’une autorisation de plus. Google vous la demande une seule fois.`
+              : 'Votre session Google a expiré (Google la limite à une heure). Reconnectez-vous : vous reprendrez là où vous en étiez.'}
           </p>
         ) : (
           <p className="discret">{APPLICATION.accroche}</p>
