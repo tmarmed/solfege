@@ -1,0 +1,48 @@
+# Publie le site (toutes les applications, avec la page d'accueil) sur GitHub Pages à chaque mise à jour de main.
+# À faire une fois sur GitHub : Settings → Pages → Source : « GitHub Actions ».
+# Même compilation que Netlify (netlify.toml) : modèles d'IA en morceaux de 9 Mo, pas de mode démo.
+name: Publier sur GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  compiler:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build && CHUNK_MB=9 node scripts/artefact.mjs
+        env:
+          VITE_DEMO: non
+          # Identifiant client Google (public, ce n'est pas un secret).
+          VITE_GOOGLE_CLIENT_ID: 305808183602-p8oo91ht0ea2spnup9t0ncp7bmabbbe4.apps.googleusercontent.com
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist-artefact
+
+  publier:
+    needs: compiler
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploiement.outputs.page_url }}
+    steps:
+      - id: deploiement
+        uses: actions/deploy-pages@v4

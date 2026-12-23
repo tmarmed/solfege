@@ -11,6 +11,17 @@ Le code est dans le dépôt privé `tmarmed/solfege` ; Netlify le compile et pub
 - Les modèles d'IA sont découpés en morceaux de 9 Mo (le CDN de Netlify préfère les petits fichiers).
 - Dans Google Cloud, ajouter l'adresse du site (ex. `https://solfeges.netlify.app`) aux « Origines JavaScript autorisées » de l'identifiant client Web.
 
+## Sur GitHub Pages (ajouté le 23 déc. 2026)
+
+Le fichier `.github/workflows/pages.yml` compile le site (toutes les applications, comme Netlify) et le publie
+à chaque mise à jour de `main`. À faire une fois :
+1. Sur GitHub : **Settings → Pages → Source : « GitHub Actions »**.
+2. Dans Google Cloud : ajouter `https://tmarmed.github.io` aux « Origines JavaScript autorisées » de l'identifiant
+   client Web (sinon la connexion Google est refusée sur cette adresse).
+
+Adresse : `https://tmarmed.github.io/solfege/`. Avec un compte GitHub gratuit, le site n'existe que tant que le
+dépôt est public : le repasser en privé le retire. Netlify, lui, fonctionne avec le dépôt privé.
+
 ## Balade (deuxième application, même dépôt)
 
 1. Sur Netlify : « Add new site » → « Import an existing project » → dépôt `tmarmed/solfege`,
