@@ -1,4 +1,4 @@
-// Fenêtre de l'Historique pour modifier, réenregistrer ou relancer un morceau, sans toucher à l'onglet
+// Fenêtre de l'Historique pour modifier, réenregistrer, relancer ou refaire un morceau, sans toucher à l'onglet
 // « Nouveau » : c'est le même écran (fiche avec ses versions), dans sa propre fenêtre, sur la même fiche.
 
 import { useCallback, useState } from 'react';
@@ -6,7 +6,7 @@ import type { SongRecord, SongStorage } from '../socle/types';
 import { Fenetre } from '../socle/ui/Fenetre';
 import { Nouveau } from './Nouveau';
 
-export type ActionFiche = 'modifier' | 'reenregistrer' | 'relancer';
+export type ActionFiche = 'modifier' | 'reenregistrer' | 'relancer' | 'refaire';
 
 interface Props {
   storage: SongStorage;

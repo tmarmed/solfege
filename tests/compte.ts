@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import * as ort from 'onnxruntime-node';
-import type { OrtModule } from '../src/solfege/core/ort';
+import type { OrtModule } from '../src/socle/ia/ort';
 import { analyzeAudio, buildScore } from '../src/solfege/core/pipeline';
 
 const om = ort as unknown as OrtModule;

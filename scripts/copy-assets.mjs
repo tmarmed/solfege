@@ -2,6 +2,7 @@
 // le moteur ONNX Runtime (WebAssembly) et le modèle de séparation Demucs.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fichiersWhisper, modeleWhisper } from './whisper.mjs';
 
 const root = path.dirname(path.dirname(new URL(import.meta.url).pathname));
 const copy = (from, to) => {
@@ -35,11 +36,28 @@ if (fs.existsSync(exemplesBalade)) {
   }
 }
 
-// École : l'outil de lecture du texte des photos (Tesseract) et sa langue, servis par l'application elle-même.
+// École et Texte d'une photo : l'outil de lecture du texte (Tesseract) et ses langues, servis par l'application elle-même.
 const ocr = path.join(root, 'public/ocr');
 copy(path.join(root, 'node_modules/tesseract.js/dist/worker.min.js'), path.join(ocr, 'worker.min.js'));
 for (const variante of ['', 'simd-', 'relaxedsimd-']) {
   const f = `tesseract-core-${variante}lstm.wasm.js`;
   copy(path.join(root, 'node_modules/tesseract.js-core', f), path.join(ocr, f));
 }
-copy(path.join(root, 'node_modules/@tesseract.js-data/fra/4.0.0_best_int/fra.traineddata.gz'), path.join(ocr, 'fra.traineddata.gz'));
+// Langues : le français (À retenir, Texte d'une photo), l'anglais et l'arabe (Texte d'une photo).
+for (const langue of ['fra', 'eng', 'ara']) {
+  copy(path.join(root, `node_modules/@tesseract.js-data/${langue}/4.0.0_best_int/${langue}.traineddata.gz`), path.join(ocr, `${langue}.traineddata.gz`));
+}
+
+// Transcription : le modèle Whisper « base » (~160 Mo), trop gros pour git : téléchargé une fois
+// (scripts/whisper.mjs). Sans réseau, la transcription est seulement indisponible : la compilation continue.
+const whisper = path.join(root, 'public/models/whisper');
+if (!fichiersWhisper('base').every((f) => fs.existsSync(path.join(whisper, f)))) {
+  try {
+    const dossier = await modeleWhisper('base');
+    for (const f of fichiersWhisper('base')) copy(path.join(dossier, f), path.join(whisper, f));
+  } catch (e) {
+    console.warn(`Modèle de transcription indisponible (${e.message}) : la transcription ne marchera pas sur ce site.`);
+  }
+}
+fs.mkdirSync(whisper, { recursive: true });
+fs.writeFileSync(path.join(whisper, 'modele.json'), JSON.stringify({ nom: 'base' }));

@@ -12,8 +12,9 @@ export const STATUS_LABEL: Record<SongStatus, string> = {
 /**
  * « analyse » : le résultat de l'écoute (notes, temps), gardé pour reprendre sans tout refaire.
  * « image » : la photo d'origine (Balade) ; « scene » : le lieu en 3D (Balade, format .spz).
+ * « texte » : un texte lu ou écrit (transcription, sous-titres).
  */
-export type FileKind = 'audio' | 'pdf' | 'musicxml' | 'midi' | 'analyse' | 'image' | 'scene';
+export type FileKind = 'audio' | 'pdf' | 'musicxml' | 'midi' | 'analyse' | 'image' | 'scene' | 'texte';
 
 export interface SongFile {
   name: string;

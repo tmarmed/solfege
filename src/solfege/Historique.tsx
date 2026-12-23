@@ -7,6 +7,7 @@ import { EnteteCarte, ListeHistorique, formatDate, useHistorique } from '../socl
 import type { SongRecord, SongStorage } from '../socle/types';
 import { derniereVersion, fichiersDeVersion, texteSuppressionPiece, versionAffichee, versionsDe } from '../socle/versions';
 import { Confirmation } from '../socle/ui/Confirmation';
+import { BoutonRefaire } from '../socle/ui/Actions';
 import { FenetreModification } from './FenetreModification';
 import type { ActionFiche } from './FenetreModification';
 import { InfosMorceau, Libelle, LigneEcoute, ListeFichiers, elementsInfos } from '../socle/ui/Fichiers';
@@ -174,6 +175,7 @@ function Carte({ chanson, storage, onSupprimer, onOuvrir }: PropsCarte) {
         <button type="button" className="bouton bouton-secondaire" onClick={() => onOuvrir(chanson, 'reenregistrer')} disabled={occupee}>
           <IconeMicro /><Libelle long="Réenregistrer" court="Réenregistrer" />
         </button>
+        <BoutonRefaire libelle="Refaire l’analyse" onRefaire={() => onOuvrir(chanson, 'refaire')} disabled={occupee || !relancable} />
         <button type="button" className="bouton bouton-secondaire bouton-danger-texte" onClick={() => setConfirmation(true)} aria-label="Supprimer la pièce">
           <IconeCorbeille /><Libelle long="Supprimer la pièce" court="Supprimer" />
         </button>

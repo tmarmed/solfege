@@ -264,6 +264,31 @@ Google Drive.
   refusés, « Chercher maintenant », tri, pastilles nommées, changement de CV, tout le tunnel, débordements 320/390/1280.
 - Maquette validée : artefact Design « Recherche de travail — maquette » (slug `d35b70b9-6da7-4a85-ba47-85276a961315`).
 
+## Services de l'ancien Atelier (ajoutés le 14 déc. 2026)
+- Karaoké, Transcription, Scanner, Texte d'une photo, Détourage, Livret photo, Mixage : l'ancien Atelier
+  (session « Extracteur d'instruments et solfège », jamais poussé) a été reconstruit depuis son lien Claude,
+  dans `src/services/` (voir `docs/socle.md`). Chaque service est une application du socle (page d'accueil,
+  Nouveau, Historique avec Renommer · Refaire · Supprimer, dossier Google à son nom).
+- Le fichier `traitement.json` de chaque élément garde ses entrées, ses réglages, ses sorties et ses infos
+  (pour « Relancer » et « Refaire » sans rien renvoyer).
+- Modèles : Détourage `public/models/u2netp.onnx` (rembg, versionné) ; Karaoké `htdemucs` (celui de Solfège) ;
+  Texte : Tesseract fra/eng/ara (npm `@tesseract.js-data/*`) ; Transcription : Whisper base int8 de
+  sherpa-onnx, téléchargé à la compilation depuis GitHub (`scripts/whisper.mjs`, trop gros pour git).
+- Pas repris : « Lire une photo (IA) » (demandait la clé Claude de l'utilisateur).
+- Test : `node tests/services/e2e.cjs [service…]` (serveur lancé ; la parole de test vient du modèle Whisper
+  tiny, `WAV_PAROLE=…`).
+
+## Lien Claude de l'Atelier (toutes les applications)
+- Artefact « Atelier » (slug `fd36cfb6-5341-4020-8323-7da466ea0049`). Construire avec
+  `npm run build && F16=htdemucs.onnx,u2netp.onnx WHISPER=aucun CHUNK_MB=9 node scripts/artefact.mjs`, puis publier `dist-artefact/`
+  en plusieurs envois (64 Mo au plus par envoi ; le premier en mode « replace »).
+- Limite d'un lien Claude : 256 Mo par version. Tout réuni pèse 300 Mo : `F16=htdemucs.onnx` fait voyager
+  les poids du modèle de séparation en demi-précision (84 Mo au lieu de 167) ; le navigateur les remet sur
+  4 octets (`src/socle/modeles.ts`). Vérifié : même résultat sur « 07_duo_guitare_piano » en mode groupe.
+  Netlify garde le modèle entier (sans `F16`).
+- `WHISPER=aucun` : le modèle de transcription (160 Mo) ne tient pas dans le lien Claude ; la Transcription
+  y dit qu'elle fonctionne sur le site. Netlify a le modèle « base ».
+
 ## Livraison
 
 - Dépôt `tmarmed/solfege`, branche `main`. Un push sur `main` publie tout seul sur Netlify
