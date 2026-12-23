@@ -18,8 +18,9 @@ function appareil(): { outils: OutilsDepot; notes: string[]; attentes: number[] 
   return { ...etat, outils: { lire, attendre: async (ms) => void etat.attentes.push(ms), deja: () => etat.notes, noter: (c) => { etat.notes.splice(0, etat.notes.length, ...c); }, pasMs: 0, repriseMs: 5 } };
 }
 
-verifier(liste.length >= 26 && liste.length % 2 === 0, 'la liste a un cours et une série par matière');
-verifier(!liste.some((p) => /^Exemple/.test(p.titre)), 'les exemples scolaires de la démo ne sont pas déposés');
+const demo = (await lire('index.json')) as { id: string; mesure: string; tonalite: string }[];
+egal(liste.map((p) => `exemple-${p.cle}`).sort().join(), demo.map((e) => e.id).sort().join(), 'tout ce que montre le lien de démo est déposé');
+verifier(!liste.some((p) => /^Exemple/.test(p.titre)), 'les titres sont sans « Exemple n — »');
 
 // 1. Premier dépôt : tout arrive dans le tableur, prêt à lire.
 const google = new FauxGoogle();
@@ -30,8 +31,8 @@ egal(await deposer(stockage, a.outils, () => { rafraichi++; }), liste.length, 't
 egal(rafraichi, liste.length, 'le Suivi est rafraîchi à chaque document');
 const suivi = await stockage.listSongs();
 egal(suivi.length, liste.length, 'une ligne par document');
-verifier(suivi.every((c) => c.statut === 'termine' && c.mesure === 'À lire'), 'tous « terminés », avancement « À lire »');
-egal(new Set(suivi.map((c) => c.tonalite)).size, liste.length / 2, 'une matière par cours');
+verifier(suivi.every((c) => c.statut === 'termine'), 'tous « terminés »');
+egal(suivi.map((c) => `${c.tonalite} ${c.mesure}`).sort().join(), demo.map((e) => `${e.tonalite} ${e.mesure}`).sort().join(), 'mêmes matières et même avancement que la démo');
 const sdd = suivi.find((c) => c.titre.includes('SDD') && c.fichiers[0].name === 'cours.json')!;
 const relu = JSON.parse(await (await stockage.getFile(sdd.id, sdd.fichiers[0])).text()) as Cours;
 egal(relu.specialite, 'Specification Driven Development', 'le cours se relit depuis le compte');
@@ -61,6 +62,17 @@ await stockage.deleteSong((await stockage.listSongs()).find((c) => c.tonalite ==
 egal(await deposer(stockage, a.outils, () => {}), 1, 'le nouveau cours est déposé');
 egal((await stockage.listSongs()).length, avant, 'et lui seul');
 console.log('ok 4 — nouveau cours');
+
+// 4 bis. Compte qui a reçu les cours avant l'ajout des exemples scolaires : seuls ces quatre-là arrivent.
+const ancien = appareil();
+const g3 = new FauxGoogle();
+const compte = new GoogleStorage({ fetch: g3.fetch, cache: fauxCache(), throttleMs: 60, noms });
+const scolaires = ['mecanique', 'suites', 'mouvements', 'revolution'];
+await deposer(compte, { ...ancien.outils, lire: async (nom) => (nom === 'bibliotheque.json' ? liste.filter((p) => !scolaires.includes(p.cle)) : lire(nom)) }, () => {});
+egal(await deposer(compte, ancien.outils, () => {}), 4, 'les quatre documents manquants sont ajoutés');
+egal((await compte.listSongs()).length, liste.length, 'sans doublon');
+egal(await deposer(new GoogleStorage({ fetch: g3.fetch, cache: fauxCache(), throttleMs: 60, noms }), appareil().outils, () => {}), 0, 'et reconnus depuis un autre appareil');
+console.log('ok 4 bis — compte déjà rempli');
 
 // 5. Google refuse une écriture (trop de demandes) : nouvel essai après une attente, sans doublon.
 const g2 = new FauxGoogle();

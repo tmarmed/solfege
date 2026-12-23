@@ -70,9 +70,9 @@ const index = exemples.map(({ cle, titre, date, cours }) => {
 });
 writeFileSync(new URL('index.json', DOSSIER), JSON.stringify(index));
 // Les cours préparés que la version Google dépose dans le compte de l'utilisateur (src/ecole/bibliotheque.ts) :
-// tout sauf les exemples scolaires de la démo (« Exemple n — … »), chaque cours suivi de sa série d'exercices.
-const prepares = exemples.filter((e) => !/^Exemple \d/.test(e.titre)).map(({ cle, titre, cours }) => ({
-  cle, fichier: `${cle}.${cours.sorte === 'exercices' ? 'exercices.json' : 'cours.json'}`, titre, specialite: cours.specialite, sorte: cours.sorte ?? 'cours',
+// exactement ce que montre le lien de démo. Le titre y est sans « Exemple n — », comme dans le document lui-même.
+const prepares = exemples.map(({ cle, titre, cours }) => ({
+  cle, fichier: `${cle}.${cours.sorte === 'exercices' ? 'exercices.json' : 'cours.json'}`, titre: titre.replace(/^Exemple \d — /, ''), specialite: cours.specialite, sorte: cours.sorte ?? 'cours',
 }));
 writeFileSync(new URL('bibliotheque.json', DOSSIER), JSON.stringify(prepares));
 console.log(`${index.length} exemples écrits dans public/exemples-ecole/`);
