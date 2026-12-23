@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { MECANIQUE, REVOLUTION, SUITES, exercicesDemo } from '../../src/ecole/demo';
 import { coursDepuisIA, exercicesDepuisIA, pointsDesCours, resume } from '../../src/ecole/modele';
 import type { Cours, Noeud, Statut } from '../../src/ecole/modele';
-import { ARCHITECTE, FDE, INGENIEUR, SERIE_ARCHITECTE, SERIE_FDE, SERIE_INGENIEUR, avecPoints } from './metiers';
+import { ARCHITECTE, FDE, INGENIEUR, SDD, SERIE_ARCHITECTE, SERIE_FDE, SERIE_INGENIEUR, SERIE_SDD, avecPoints } from './metiers';
 
 const DOSSIER = new URL('../../public/exemples-ecole/', import.meta.url);
 mkdirSync(DOSSIER, { recursive: true });
@@ -27,8 +27,8 @@ serie.parties[0].statut = 'en_cours';
 exemples.push({ cle: 'mouvements', titre: 'Exemple 4 — Mouvements', date: '2026-12-16T18:00:00.000Z', cours: serie });
 exemples.push({ cle: 'revolution', titre: 'Exemple 3 — La Révolution française', date: '2026-12-14T10:00:00.000Z', cours: revolution });
 
-// Les métiers demandés (17 déc. 2026) : un cours et une série d'exercices chacun, dans leur matière.
-for (const [cle, d, serieTitres, date] of [['fde', FDE, SERIE_FDE, '2026-12-17T18:00:00.000Z'], ['architecte', ARCHITECTE, SERIE_ARCHITECTE, '2026-12-17T18:05:00.000Z'], ['ingenieur', INGENIEUR, SERIE_INGENIEUR, '2026-12-17T19:00:00.000Z']] as const) {
+// Les métiers demandés (17 déc. 2026) et le SDD (23 déc. 2026) : un cours et une série d'exercices chacun, dans leur matière.
+for (const [cle, d, serieTitres, date] of [['fde', FDE, SERIE_FDE, '2026-12-17T18:00:00.000Z'], ['architecte', ARCHITECTE, SERIE_ARCHITECTE, '2026-12-17T18:05:00.000Z'], ['ingenieur', INGENIEUR, SERIE_INGENIEUR, '2026-12-17T19:00:00.000Z'], ['sdd', SDD, SERIE_SDD, '2026-12-23T10:00:00.000Z']] as const) {
   const cours = coursDepuisIA(d, { genre: 'saisie', detail: `Cours préparé : ${d.specialite}` }, 'Claude');
   const pts = pointsDesCours([{ id: `exemple-${cle}`, cours }]);
   const exos: Cours = { sorte: 'exercices', titre: serieTitres.titre, specialite: d.specialite, source: { genre: 'saisie', detail: `Exercices préparés : ${d.specialite}` }, ia: 'Claude', parties: exercicesDepuisIA(avecPoints(serieTitres, pts), pts) };
