@@ -66,6 +66,10 @@ export interface Noeud extends Contenu {
   historique?: Versionne<Contenu>;
 }
 
+/** Nom du fichier qui garde le découpage, selon la sorte du document. */
+export const NOM_COURS = 'cours.json';
+export const NOM_EXERCICES = 'exercices.json';
+
 export type GenreSource = 'fichiers' | 'lien' | 'saisie';
 export type Sorte = 'cours' | 'exercices';
 export const SORTES: { id: Sorte; nom: string; pluriel: string; icone: string }[] = [

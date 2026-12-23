@@ -7,11 +7,10 @@ import type { Progression } from '../socle/ui/Travail';
 import type { SongFile, SongRecord, SongStorage } from '../socle/types';
 import { decouper, decouperExercices } from './ia';
 import type { Source, SourcePrete } from './ia';
-import { coursDepuisIA, exercicesDepuisIA, pointsDesCours, resume } from './modele';
+import { NOM_COURS, NOM_EXERCICES, coursDepuisIA, exercicesDepuisIA, pointsDesCours, resume } from './modele';
 import type { Cours, PointCours, Sorte } from './modele';
 
-export const NOM_COURS = 'cours.json';
-export const NOM_EXERCICES = 'exercices.json';
+export { NOM_COURS, NOM_EXERCICES };
 const NOMS = [NOM_COURS, NOM_EXERCICES];
 export const fichierCours = (c: SongRecord): SongFile | undefined => c.fichiers.find((f) => f.kind === 'analyse' && NOMS.includes(f.name));
 /** La sorte d'un élément du Suivi, lue dans le nom de son fichier (sans l'ouvrir). */

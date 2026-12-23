@@ -219,6 +219,11 @@ Google Drive.
   projet IA, communication professionnelle. Ajouter un cours = un fichier de ce modèle + une ligne dans `exemples.ts`
   (un titre de point cité dans une question mais absent du cours fait échouer la génération) ; puis mettre à jour les
   deux nombres attendus dans `tests/ecole/e2e.cjs` (matières, résultats « Formule »).
+- **Version Google (site livré)** : à la connexion, les cours préparés (`public/exemples-ecole/bibliotheque.json`, tout sauf
+  les exemples scolaires de la démo) sont déposés dans le compte de l'utilisateur (`src/ecole/bibliotheque.ts`, branché par
+  `premiereConnexion`) : ils deviennent des documents ordinaires, dont l'avancement est gardé dans son tableur. Un cours
+  ajouté plus tard est déposé à la connexion suivante ; un cours supprimé ne revient pas sur cet appareil. Dépôt ralenti
+  (2,5 s par document) à cause de la limite d'écritures du tableur Google. Test : `npx tsx tests/ecole/bibliotheque.test.ts`.
 - Maquette validée : artefact Design « À l'école — maquette » (tableaux 7 à 10 : matières, exercices) (slug `a5c5c17a-1e6b-4f32-adab-542a7d3e1c5e`).
 
 ## Quatrième application : Recherche de travail (ajoutée le 15 déc. 2026)

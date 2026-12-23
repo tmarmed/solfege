@@ -75,6 +75,9 @@ export const APPLICATIONS = {
       Nouveau: () => import('./ecole/NouveauEcole').then((m) => ({ default: m.NouveauEcole })),
       Historique: () => import('./ecole/SuiviEcole').then((m) => ({ default: m.SuiviEcole })),
     },
+    // Version Google : les cours préparés sont déposés dans le compte, pour que l'avancement y soit gardé.
+    premiereConnexion: (storage, email, onChange) =>
+      import('./ecole/bibliotheque').then((m) => m.deposerCoursPrepares(storage, email, onChange)),
   },
   recherche: {
     id: 'recherche',
