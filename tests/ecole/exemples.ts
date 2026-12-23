@@ -5,6 +5,15 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { MECANIQUE, REVOLUTION, SUITES, exercicesDemo } from '../../src/ecole/demo';
 import { coursDepuisIA, exercicesDepuisIA, pointsDesCours, resume } from '../../src/ecole/modele';
 import type { Cours, Noeud, Statut } from '../../src/ecole/modele';
+import * as dimensionnel from './cours/dimensionnel';
+import * as culture from './cours/culture';
+import * as sql from './cours/sql';
+import * as donnees from './cours/donnees';
+import * as evaluation from './cours/evaluation';
+import * as agents from './cours/agents';
+import * as reglementation from './cours/reglementation';
+import * as cadrage from './cours/cadrage';
+import * as communication from './cours/communication';
 import { ARCHITECTE, FDE, INGENIEUR, SDD, SERIE_ARCHITECTE, SERIE_FDE, SERIE_INGENIEUR, SERIE_SDD, avecPoints } from './metiers';
 
 const DOSSIER = new URL('../../public/exemples-ecole/', import.meta.url);
@@ -28,7 +37,18 @@ exemples.push({ cle: 'mouvements', titre: 'Exemple 4 — Mouvements', date: '202
 exemples.push({ cle: 'revolution', titre: 'Exemple 3 — La Révolution française', date: '2026-12-14T10:00:00.000Z', cours: revolution });
 
 // Les métiers demandés (17 déc. 2026) et le SDD (23 déc. 2026) : un cours et une série d'exercices chacun, dans leur matière.
-for (const [cle, d, serieTitres, date] of [['fde', FDE, SERIE_FDE, '2026-12-17T18:00:00.000Z'], ['architecte', ARCHITECTE, SERIE_ARCHITECTE, '2026-12-17T18:05:00.000Z'], ['ingenieur', INGENIEUR, SERIE_INGENIEUR, '2026-12-17T19:00:00.000Z'], ['sdd', SDD, SERIE_SDD, '2026-12-23T10:00:00.000Z']] as const) {
+for (const [cle, d, serieTitres, date] of [['fde', FDE, SERIE_FDE, '2026-12-17T18:00:00.000Z'], ['architecte', ARCHITECTE, SERIE_ARCHITECTE, '2026-12-17T18:05:00.000Z'], ['ingenieur', INGENIEUR, SERIE_INGENIEUR, '2026-12-17T19:00:00.000Z'], ['sdd', SDD, SERIE_SDD, '2026-12-23T10:00:00.000Z'],
+  // Neuf cours demandés le 23 déc. 2026 (un fichier chacun dans tests/ecole/cours/).
+  ['dimensionnel', dimensionnel.COURS, dimensionnel.SERIE, '2026-12-23T14:00:00.000Z'],
+  ['culture', culture.COURS, culture.SERIE, '2026-12-23T14:05:00.000Z'],
+  ['sql', sql.COURS, sql.SERIE, '2026-12-23T14:10:00.000Z'],
+  ['donnees', donnees.COURS, donnees.SERIE, '2026-12-23T14:15:00.000Z'],
+  ['evaluation', evaluation.COURS, evaluation.SERIE, '2026-12-23T14:20:00.000Z'],
+  ['agents', agents.COURS, agents.SERIE, '2026-12-23T14:25:00.000Z'],
+  ['reglementation', reglementation.COURS, reglementation.SERIE, '2026-12-23T14:30:00.000Z'],
+  ['cadrage', cadrage.COURS, cadrage.SERIE, '2026-12-23T14:35:00.000Z'],
+  ['communication', communication.COURS, communication.SERIE, '2026-12-23T14:40:00.000Z'],
+] as const) {
   const cours = coursDepuisIA(d, { genre: 'saisie', detail: `Cours préparé : ${d.specialite}` }, 'Claude');
   const pts = pointsDesCours([{ id: `exemple-${cle}`, cours }]);
   const exos: Cours = { sorte: 'exercices', titre: serieTitres.titre, specialite: d.specialite, source: { genre: 'saisie', detail: `Exercices préparés : ${d.specialite}` }, ia: 'Claude', parties: exercicesDepuisIA(avecPoints(serieTitres, pts), pts) };

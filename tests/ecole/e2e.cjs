@@ -32,7 +32,7 @@ const { verifier: debords } = require('../debords.cjs');
   // Suivi par matière : une carte par matière, filtre d'avancement
   await page.getByRole('tab', { name: 'Suivi' }).click();
   await page.waitForSelector('.carte-groupe');
-  verifier(await page.locator('.carte-groupe').count() === 7, 'sept matières (Architecte IA, Forward Deployed Engineer, Histoire, Ingénieur IA, Mathématiques, Physique, Specification Driven Development)');
+  verifier(await page.locator('.carte-groupe').count() === 16, 'seize matières (les exemples scolaires, les trois métiers, le SDD et les neuf cours du 23 déc. 2026)');
   verifier((await page.locator('.carte-groupe', { hasText: 'Physique' }).innerText()).includes('1 série d’exercices'), 'Physique : 1 cours et 1 série d’exercices');
   await ecran('2-matieres');
   await page.getByRole('button', { name: 'Finalisé', exact: true }).click();
@@ -44,7 +44,7 @@ const { verifier: debords } = require('../debords.cjs');
   await page.getByLabel('Formule').check();
   await page.waitForSelector('text=/\\d+ résultats/');
   const n = Number((await page.getByRole('status').filter({ hasText: 'résultat' }).innerText()).match(/\d+/)[0]);
-  verifier(n === 28, `recherche « Formule » dans tous les cours : ${n} résultats`);
+  verifier(n === 52, `recherche « Formule » dans tous les cours : ${n} résultats`);
   verifier(await page.locator('.resultat-ecole .type-ecole').evaluateAll((l) => l.every((x) => x.textContent === 'Formule')), 'seulement des formules');
   await ecran('3-recherche');
   await page.getByRole('button', { name: '🔍 Chercher' }).click();

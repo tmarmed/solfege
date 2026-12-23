@@ -4,7 +4,7 @@
 
 import type { DecoupageIA, ExercicesIA, PointCours } from '../../src/ecole/modele';
 
-type SerieParTitres = Omit<ExercicesIA, 'questions'> & { questions: (Omit<ExercicesIA['questions'][number], 'points'> & { points: string[] })[] };
+export type SerieParTitres = Omit<ExercicesIA, 'questions'> & { questions: (Omit<ExercicesIA['questions'][number], 'points'> & { points: string[] })[] };
 
 /** Remplace les titres des points par leurs numéros P1, P2… ; un titre introuvable fait échouer la génération. */
 export function avecPoints(serie: SerieParTitres, points: Map<string, PointCours>): ExercicesIA {

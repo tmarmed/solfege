@@ -213,6 +213,12 @@ Google Drive.
   cours demandés par l'utilisateur, « Forward Deployed Engineer », « Architecte IA », « Ingénieur IA » et
   « Specification Driven Development » (SDD, 23 déc. 2026), chacun avec une série
   d'exercices du simple à l'avancé (`tests/ecole/metiers.ts`).
+  Et neuf cours ajoutés le 23 déc. 2026, un fichier chacun dans `tests/ecole/cours/` (exports `COURS` et `SERIE`,
+  déclarés dans `tests/ecole/exemples.ts`) : modélisation dimensionnelle, culture d'entreprise, SQL pour l'analyse,
+  architecture des données, évaluation des systèmes d'IA, agents et MCP, IA responsable et réglementation, cadrer un
+  projet IA, communication professionnelle. Ajouter un cours = un fichier de ce modèle + une ligne dans `exemples.ts`
+  (un titre de point cité dans une question mais absent du cours fait échouer la génération) ; puis mettre à jour les
+  deux nombres attendus dans `tests/ecole/e2e.cjs` (matières, résultats « Formule »).
 - Maquette validée : artefact Design « À l'école — maquette » (tableaux 7 à 10 : matières, exercices) (slug `a5c5c17a-1e6b-4f32-adab-542a7d3e1c5e`).
 
 ## Quatrième application : Recherche de travail (ajoutée le 15 déc. 2026)
