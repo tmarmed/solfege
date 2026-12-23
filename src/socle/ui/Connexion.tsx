@@ -1,6 +1,6 @@
 // Écran de connexion : bouton Google + lien vers le mode démo.
 
-import { APPLICATION } from '../application';
+import { APPLICATION, ATELIER, ouvrirApplication } from '../application';
 import { Logo } from './Logo';
 
 interface Props {
@@ -45,6 +45,12 @@ export function Connexion({ enCours, erreur, onConnexion, onDemo, expiree }: Pro
         {expiree && erreur && (
           <button type="button" className="lien" onClick={expiree.onAutreCompte}>
             Utiliser un autre compte
+          </button>
+        )}
+        {/* Site qui réunit toutes les applications : on peut revenir à la liste sans se connecter. */}
+        {ATELIER && !expiree && (
+          <button type="button" className="bouton" onClick={() => ouvrirApplication(null)}>
+            Toutes les applications
           </button>
         )}
         {onDemo && !expiree && (

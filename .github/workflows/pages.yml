@@ -32,6 +32,8 @@ jobs:
           VITE_DEMO: non
           # Identifiant client Google (public, ce n'est pas un secret).
           VITE_GOOGLE_CLIENT_ID: 305808183602-p8oo91ht0ea2spnup9t0ncp7bmabbbe4.apps.googleusercontent.com
+      # Adresse inconnue (ex. /solfege/solfege) : retour à la liste des applications.
+      - run: cp scripts/pages-404.html dist-artefact/404.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
